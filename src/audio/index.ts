@@ -1,4 +1,4 @@
-import type { AudioSys, Bus, CameraMode, Controls, Sim, SiteDef } from '../contracts';
+import type { AudioSys, Bus, CameraMode, Controls, Listener, Sim, SiteDef } from '../contracts';
 import { Ambience } from './ambience';
 import { prebake, SOUND_NAMES } from './bank';
 import { Machine } from './machine';
@@ -72,16 +72,16 @@ export function createAudio(bus: Bus, offline?: BaseAudioContext): AudioSys {
       }
       wake();
     },
-    update(dt: number, sim: Sim, c: Controls, camera: CameraMode) {
+    update(dt: number, sim: Sim, c: Controls, camera: CameraMode, listener?: Listener) {
       clock += dt; grace -= dt;
       if (!playing()) return;
       acc += dt; if (acc < 0.03) return; // 30 Hz is plenty: every parameter glides
       const r = rig!, m = r.mixer, t = m.ctx.currentTime, d = Math.min(acc, 0.1), job = scene === 'job'; acc = 0;
       if (fresh) { fresh = false; r.machine.sync(sim.state, c); }
       r.world.live = job && grace <= 0;
-      m.levels(vol, job ? 1 : 0, scene === 'menu' ? 0.45 : job ? 1 : 0.12, scene === 'menu' ? 1 : job ? 0.8 : 0.6, t);
+      m.levels(vol, job ? 1 : 0, scene === 'menu' ? 0.45 : job ? 1 : 0.12, scene === 'menu' ? 1 : job ? 0.8 : 0.6, t, job ? r.world.machineGain(sim.state.pos) : 1);
       m.cab(camera === 'cab' && scene !== 'menu', t);
-      if (job) { r.machine.update(d, sim.state, c, t); r.world.update(d, sim, camera, t); }
+      if (job) { r.machine.update(d, sim.state, c, t); r.world.update(d, sim, camera, t, listener); }
       r.ambience.update(d, t, camera === 'cab' && job, true); r.music.update(t); m.sweep(t);
     },
     setVolumes(v) { Object.assign(vol, v); },

@@ -163,7 +163,10 @@ export interface Input {
 }
 export interface InputOptions { pattern: 'excavator' | 'backhoe'; invertBoom: boolean; leftHanded: boolean; size: number; haptics: boolean; steering: 'wheel' | 'buttons' | 'tilt' }
 export type CameraMode = 'chase' | 'cab' | 'bucket' | 'orbit' | 'menu';
+/** Ears: camera world position and unit right vector, updated in place each frame. */
+export interface Listener { pos: V3; right: V3 }
 export interface View {
+  readonly listener?: Listener;
   loadSite(site: SiteDef, sim: Sim): void;
   update(dt: number, sim: Sim, c: Controls, look: { dx: number; dy: number; zoom: number; cycleCamera: boolean }): void; // also renders
   setCamera(m: CameraMode): void; readonly camera: CameraMode;
@@ -174,7 +177,7 @@ export interface View {
 }
 export interface AudioSys {
   unlock(): void; // call from a user gesture
-  update(dt: number, sim: Sim, c: Controls, camera: CameraMode): void;
+  update(dt: number, sim: Sim, c: Controls, camera: CameraMode, listener?: Listener): void;
   setVolumes(v: { master: number; machine: number; effects: number; ambience: number; music: number }): void;
   setScene(s: 'menu' | 'job' | 'paused', site?: SiteDef): void;
 }

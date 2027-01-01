@@ -79,10 +79,16 @@ function modal(sec: number, seed: number, modes: number[][], o: { thud?: number;
 }
 const variants = (name: string, f: (v: number) => Float32Array, n = 2) => { for (let v = 0; v < n; v++) B[name + v] = () => f(v); };
 variants('hit_steel', (v) => modal(0.8, 200 + v, [[172, 0.3, 0.6], [318, 0.42, 0.55], [527, 0.5, 0.5], [874, 0.42, 0.4], [1432, 0.3, 0.3], [2260, 0.2, 0.2], [3350, 0.12, 0.12]], { thud: 0.35, click: 0.5 }), 3);
-variants('hit_ground', (v) => modal(0.45, 210 + v, [[74, 0.2, 0.7], [310, 0.05, 0.2]], { thud: 0.8, grit: 0.7 }), 3);
+/** Band of noise with its own attack and decay: the part of a hit a phone speaker can show. */
+function thwack(x: Float32Array, r: Rng, t: number, f: number, q: number, attack: number, decay: number, g: number): void {
+  const n = Math.round((attack + decay) * SR), w = biquad(white(n, r), 'bp', f, q), at = Math.round(t * SR), k = g / (rmsOf(w) || 1) / 3;
+  for (let i = 0; i < n && at + i < x.length; i++) { const u = i / SR; x[at + i] += w[i] * k * Math.min(1, u / attack) * Math.exp((-6.9 * Math.max(0, u - attack)) / decay); }
+}
+// three hits that must not be confused: ground is one dull 500 Hz whump, concrete a bright 2-3 kHz crack, clods a crumbling patter round 1.5 kHz
+variants('hit_ground', (v) => { const r = rng(210 + v), x = buf(0.45); ping(x, 8, 105, 0.16, 0.45, false, 0.5); thwack(x, r, 0, 480, 0.9, 0.004, 0.2, 1.1); thwack(x, r, 0.012, 250, 0.8, 0.006, 0.22, 0.6); return shot(biquad(x, 'lp', 850)); }, 3);
 variants('hit_wood', (v) => modal(0.4, 220 + v, [[196, 0.13, 0.7], [402, 0.1, 0.6], [688, 0.075, 0.45], [1120, 0.05, 0.3]], { thud: 0.2, click: 0.4 }));
 variants('hit_plastic', (v) => modal(0.35, 230 + v, [[150, 0.1, 0.7], [335, 0.09, 0.6], [570, 0.06, 0.4], [980, 0.03, 0.2]], { click: 0.25, lp: 2600 }));
-variants('hit_concrete', (v) => modal(0.5, 240 + v, [[420, 0.05, 0.4], [960, 0.04, 0.5], [1730, 0.03, 0.4], [2900, 0.02, 0.25]], { thud: 0.35, click: 0.8, grit: 0.6 }));
+variants('hit_concrete', (v) => { const r = rng(240 + v), x = buf(0.5); ping(x, 8, 150, 0.07, 0.3, false, 0.7); for (const [f, d, g] of [[1180, 0.05, 0.45], [2240, 0.06, 0.55], [3350, 0.045, 0.4]]) ping(x, 8, f * range(r, 0.95, 1.05), d, g); thwack(x, r, 0, 2600, 0.7, 0.0005, 0.06, 0.9); for (let i = 0; i < 9; i++) thwack(x, r, 0.05 + 0.25 * r() ** 1.5, logRange(r, 2000, 4500), 2, 0.0004, 0.02, 0.28 * r()); return shot(x); });
 variants('hit_stone', (v) => modal(0.35, 245 + v, [[610, 0.05, 0.45], [1340, 0.04, 0.5], [2380, 0.03, 0.35]], { thud: 0.2, click: 0.7, grit: 0.25 }));
 variants('hit_brick', (v) => { const r = rng(250 + v), x = modal(0.6, 250 + v, [[900, 0.03, 0.3]], { thud: 0.6, click: 0.5 }); for (let i = 0; i < 16; i++) { const at = Math.floor(r() ** 1.5 * 0.4 * SR), a = 0.5 * r(); ping(x, at, logRange(r, 1500, 3600), range(r, 0.02, 0.05), a); burst(x, at, 0.01, a, 4000, r); } return shot(x); });
 variants('hit_sheet', (v) => modal(0.9, 260 + v, [[88, 0.35, 0.6], [143, 0.4, 0.6], [231, 0.45, 0.5], [352, 0.4, 0.5], [508, 0.35, 0.4], [731, 0.3, 0.35], [1090, 0.24, 0.25], [1660, 0.16, 0.16], [2480, 0.1, 0.1]], { thud: 0.15, click: 0.4, grit: 0.12, spread: 0.07 }));
@@ -99,7 +105,7 @@ B.seat = () => { const r = rng(314), x = buf(0.9), w = biquad(white(x.length, r)
 B.groan = () => { // steel under strain: slow stick-slip through arm modes
   const r = rng(315), x = buf(1.1); let t = 0.02; while (t < 0.95) { const e = Math.sin((t / 1) * Math.PI), at = Math.round(t * SR); for (const f of [118, 246, 391, 655]) ping(x, at, f, 0.06, 0.4 * e * range(r, 0.5, 1)); burst(x, at, 0.008, 0.25 * e, 1500, r); t += range(r, 0.014, 0.03); } return shot(x, 0.8, 0.1); };
 B.pad = () => modal(0.5, 316, [[96, 0.14, 0.6], [228, 0.1, 0.45], [472, 0.08, 0.3], [960, 0.05, 0.15]], { thud: 0.6, click: 0.25, grit: 0.15 });
-variants('clod', (v) => modal(0.25, 320 + v, [[150 + v * 40, 0.06, 0.4]], { thud: 0.6, grit: 0.8, lp: 2200 }), 3);
+variants('clod', (v) => { const r = rng(320 + v), x = buf(0.34); ping(x, 8, 130, 0.07, 0.25, false, 0.6); for (let i = 0; i < 7; i++) thwack(x, r, i * 0.03 + 0.014 * r(), logRange(r, 1100, 2100), 1.6, 0.002, range(r, 0.025, 0.05), (i ? 0.75 : 1) * range(r, 0.5, 1) * (1 - i * 0.07)); return shot(x); }, 3);
 variants('bed_boom', (v) => modal(1, 330 + v, [[78, 0.4, 0.6], [124, 0.45, 0.7], [197, 0.5, 0.6], [306, 0.4, 0.5], [470, 0.3, 0.35], [742, 0.2, 0.2]], { thud: 0.35, grit: 0.35, spread: 0.05 }));
 // utilities
 B.water_burst = () => { const r = rng(340), x = buf(1.6), a = biquad(white(x.length, r), 'bp', 1100, 0.4), b = biquad(white(x.length, r), 'lp', 300); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] = (a[i] * 1.2 + b[i] * 1.5) * Math.min(1, t * 200) * (Math.exp(-t * 2.2) + 0.9 * Math.exp(-t * 18)); } ping(x, 10, 110, 0.2, 1, false, 0.5); return shot(x, 0.9, 0.3); };
@@ -183,7 +189,7 @@ B.m_gtr_lo = () => string(110, 2.4, 601, 0.998, 3200);
 B.m_gtr_hi = () => string(246.94, 2, 602, 0.998, 4200);
 B.m_bass = () => { const x = buf(1.3); for (let h = 1; h < 8; h++) ping(x, 4, 73.42 * h, 1.1 / h ** 0.6, 0.8 / h ** 1.1); burst(x, 2, 0.01, 0.15, 1500, rng(603)); return shot(x, 0.8, 0.1); };
 B.m_ep = () => { const x = buf(2.6); let p = 0; const w = (2 * Math.PI * 293.66) / SR; for (let i = 0; i < x.length; i++) { const t = i / SR; p += w; x[i] = Math.sin(p + 1.1 * Math.exp(-t * 4) * Math.sin(p) + 0.25 * Math.exp(-t * 14) * Math.sin(7 * p)) * Math.exp(-t * 1.9) * Math.min(1, t * 300); } return shot(x, 0.8, 0.4); };
-B.m_pad = () => { const r = rng(604), x = buf(6); for (const dt of [0.997, 1, 1.0035]) for (let h = 1; h < 9; h++) { const w = (2 * Math.PI * 220 * dt * h) / SR, ph = r() * 6.28; for (let i = 0; i < x.length; i++) x[i] += Math.sin(w * i + ph) / h ** 1.6; } for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.min(1, t / 1.8) ** 1.5 * Math.min(1, (6 - t) / 2.4) ** 1.5; } return shot(x, 0.8, 0.1); };
+B.m_pad = () => { const r = rng(604), x = buf(6); for (const dt of [0.997, 1, 1.0035]) for (let h = 1; h < 9; h++) { const w = (2 * Math.PI * 220 * dt * h) / SR, ph = r() * 6.28, k = 2 * Math.cos(w), g = h ** -1.6; let a = g * Math.sin(ph - w), b = g * Math.sin(ph - 2 * w); for (let i = 0; i < x.length; i++) { const y = k * a - b; b = a; a = y; x[i] += y; } } for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.min(1, t / 1.8) ** 1.5 * Math.min(1, (6 - t) / 2.4) ** 1.5; } return shot(x, 0.8, 0.1); };
 B.m_reed = () => { const x = buf(1.8); let p = 0; for (let i = 0; i < x.length; i++) { const t = i / SR; p += (2 * Math.PI * 440 * (1 + 0.004 * clamp((t - 0.35) * 3) * Math.sin(t * 34))) / SR; let v = 0; for (let h = 1; h < 10; h++) v += Math.sin(p * h) * [1, 0.5, 0.55, 0.2, 0.25, 0.1, 0.1, 0.05, 0.04][h - 1]; x[i] = v * Math.min(1, t / 0.05) * Math.min(1, (1.8 - t) / 0.5) * (0.8 + 0.2 * Math.sin(t * 34)); } return shot(biquad(x, 'lp', 3200), 0.8, 0.1); };
 B.m_kick = () => { const x = buf(0.3); ping(x, 2, 130, 0.22, 1, false, 0.35); ping(x, 2, 260, 0.05, 0.3, false, 0.5); return shot(x); };
 B.m_brush = () => { const r = rng(606), x = biquad(white(Math.round(0.22 * SR), r), 'bp', 3000, 0.5); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.min(1, t * 120) * Math.exp(-t * 24); } return shot(x); };

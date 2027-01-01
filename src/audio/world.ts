@@ -1,23 +1,30 @@
 /** Sounds at a place: digging, pouring, impacts, broken utilities. Fed by bus events, gathered once a frame. */
-import type { Bus, CameraMode, MachineState, Sim, Soil, V3 } from '../contracts';
+import type { Bus, CameraMode, Listener, MachineState, Sim, Soil, V3 } from '../contracts';
 import { DIG_LOOP, HIT, POUR_LOOP } from './bank';
 import { clamp, smooth } from './dsp';
+import { SPEC } from '../spec';
 import { Loop, Mixer } from './mixer';
 
-/** Stand-in for the camera: the contract gives the mode but no position, so the ear sits where that camera normally does. */
+/** The ears ride on the camera. Until the view supplies one, they sit where that camera normally would. */
 export class Ear {
-  x = 0; z = 0; rx = 1; rz = 0; width = 1;
+  x = 0; y = 0; z = 0; rx = 1; rz = 0; width = 1;
   pan = 0; gain = 1; lp = 18000; dist = 0;
-  place(s: MachineState, cam: CameraMode, seatDig: boolean): void {
+  place(s: MachineState, cam: CameraMode, seatDig: boolean, at?: Listener): void {
+    if (at) {
+      const h = Math.hypot(at.right.x, at.right.z); // flat part only: height is not left or right
+      this.x = at.pos.x; this.y = at.pos.y; this.z = at.pos.z; this.width = 0.8;
+      if (h > 0.01) { this.rx = at.right.x / h; this.rz = at.right.z / h; }
+      return;
+    }
     const q = s.quat; let fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y); const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
     if (seatDig) { fx = -fx; fz = -fz; }
     const back = cam === 'cab' ? 0.3 : cam === 'bucket' ? -2 : 7.5;
-    this.x = s.pos.x - fx * back; this.z = s.pos.z - fz * back; this.rx = -fz; this.rz = fx; this.width = cam === 'orbit' || cam === 'menu' ? 0.35 : 0.8;
+    this.x = s.pos.x - fx * back; this.y = s.pos.y; this.z = s.pos.z - fz * back; this.rx = -fz; this.rz = fx; this.width = cam === 'orbit' || cam === 'menu' ? 0.35 : 0.8;
   }
   hear(p: V3): void {
-    const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz); this.dist = d;
+    const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, p.y - this.y, dz); this.dist = d;
     this.pan = clamp(((dx * this.rx + dz * this.rz) / (d + 2)) * this.width, -0.85, 0.85);
-    this.gain = d < 9 ? 1 : (9 / d) ** 1.15; this.lp = 18000 / (1 + (d / 28) ** 1.4);
+    this.gain = d < 12 ? 1 : (12 / d) ** 1.15; this.lp = 18000 / (1 + (d / 28) ** 1.4);
   }
 }
 class Follow { // event-fed level: fast up, slower down
@@ -29,6 +36,7 @@ export class World {
   ear = new Ear();
   live = false; // false in menus and while a site settles
   private dig = new Map<string, Follow>(); private pour = new Map<string, Follow>(); private digForce = 0;
+  private pads: Record<'L' | 'R', V3> = { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } };
   private bed: Follow; private scrape: Follow; private water: Follow; private buzz: Follow;
   private waterT = 0; private buzzT = 0; private waterAt: V3 = { x: 0, y: 0, z: 0 }; private buzzAt: V3 = { x: 0, y: 0, z: 0 };
   private lastHit = new Map<string, { t: number; g: number }>(); private now = 0; private clodT = 0; private groanT = 0; private bedFill = 0;
@@ -43,7 +51,7 @@ export class World {
     on('land', (e) => this.land(e.pos, e.soil, e.volume, e.on === 'truck'));
     on('scrape', (e) => { const s = Math.abs(e.speed); this.scrape.feed = Math.max(this.scrape.feed, smooth(0.03, 1.6, s) * (HARD[e.soil] ?? 0.35)); this.scrape.rate = clamp(0.78 + s * 0.22, 0.78, 1.3); this.aim(this.scrape, e.pos); });
     on('impact', (e) => this.impact(e));
-    on('stabTouch', (e) => this.m.play('pad', 'fx', 0.5, e.side === 'L' ? 0.3 : -0.3, 0.95 + Math.random() * 0.1, 20000, 2));
+    on('stabTouch', (e) => { const p = this.ear; p.hear(this.pads[e.side]); this.m.play('pad', 'fx', 0.5 * p.gain, p.pan, 0.95 + Math.random() * 0.1, p.lp, 2); });
     on('cylinderStop', (e) => { const g = clamp(Math.abs(e.speed) / 0.5) ** 0.6; if (this.gate('stop' + e.joint, g, 0.25)) this.m.play('stop_thunk', 'machine', 0.1 + 0.38 * g, 0, 0.92 + Math.random() * 0.14, 20000, 2); });
     on('utilityStrike', (e) => {
       const p = this.ear; p.hear(e.pos);
@@ -84,9 +92,11 @@ export class World {
     if (e.a === 'machine' && !e.kind && g > 0.3) this.m.play('crash', out, 0.35 * (g - 0.3) * p.gain, p.pan, 1.2, 6000, 2);
     if ((e.kind === 'car' || e.kind === 'house' || e.kind === 'lamp') && g > 0.45) this.m.play('glass', out, 0.5 * g * p.gain, p.pan, rate, p.lp, 2, this.m.ctx.currentTime + 0.04);
   }
-  update(dt: number, sim: Sim, cam: CameraMode, t: number): void {
+  update(dt: number, sim: Sim, cam: CameraMode, t: number, at?: Listener): void {
     const s = sim.state; this.now += dt;
-    this.ear.place(s, cam, s.seat === 'dig');
+    this.ear.place(s, cam, s.seat === 'dig', at);
+    const q = s.quat, lx = 1 - 2 * (q.y * q.y + q.z * q.z), lz = 2 * (q.x * q.z - q.w * q.y), L = this.pads.L, R = this.pads.R, st = SPEC.stabilizer; // +X is the machine's left, and +Z runs forward at right angles to it
+    const bx = s.pos.x - lz * st.z, bz = s.pos.z + lx * st.z; L.x = bx + lx * st.x; L.z = bz + lz * st.x; R.x = bx - lx * st.x; R.z = bz - lz * st.x; L.y = R.y = s.pos.y;
     this.bedFill = 0; for (const p of sim.props) if (p.def.kind === 'truck') this.bedFill = Math.max(this.bedFill, clamp(p.loadVolume / 5));
     const force = clamp(this.digForce / 45000), inv = 1 / Math.max(dt, 0.008);
     for (const f of this.dig.values()) { const q = f.feed > 0 ? clamp(f.feed * inv / 0.16) ** 0.45 : 0; f.step(dt, (f.feed > 0 ? 1.15 * (0.25 + 0.45 * q + 0.4 * force) : 0) * (this.att.get(f) ?? 1), t); }
@@ -101,6 +111,8 @@ export class World {
     if (this.live && s.hyd.relief && this.digForce > 18000 && this.now > this.groanT) { this.groanT = this.now + 1.6 + Math.random() * 2.5; this.m.play('groan', 'machine', 0.26, 0, 0.85 + Math.random() * 0.3, 20000, 2); }
     this.digForce *= Math.exp(-dt * 8);
   }
+  /** the engine thins out with distance by the same law as everything else */
+  machineGain(p: V3): number { this.ear.hear(p); return this.ear.gain; }
   hush(): void { this.waterT = this.buzzT = 0; this.digForce = 0; this.lastGear = 0; }
 }
 const HARD: Partial<Record<Soil, number>> = { rock: 1, concrete: 1, asphalt: 0.8, gravel: 0.55 };

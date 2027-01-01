@@ -14,9 +14,9 @@ import { World } from './world';
 
 type Tier = 'low' | 'medium' | 'high';
 const TIERS: Record<Tier, { pr: number; shadow: number; range: number; grid: number; grass: number; grassR: number; fx: number; scenery: number; env: boolean }> = {
-  low: { pr: 1, shadow: 1024, range: 10, grid: 48, grass: 0, grassR: 18, fx: 0.5, scenery: 0.45, env: false },
-  medium: { pr: 1.5, shadow: 1536, range: 12, grid: 64, grass: 2600, grassR: 22, fx: 0.8, scenery: 0.75, env: true },
-  high: { pr: 2, shadow: 2048, range: 14, grid: 96, grass: 8000, grassR: 30, fx: 1, scenery: 1, env: true },
+  low: { pr: 1, shadow: 1024, range: 10, grid: 40, grass: 0, grassR: 18, fx: 0.5, scenery: 0.45, env: false },
+  medium: { pr: 1.5, shadow: 1536, range: 12, grid: 52, grass: 1900, grassR: 22, fx: 0.8, scenery: 0.75, env: true },
+  high: { pr: 2, shadow: 2048, range: 14, grid: 88, grass: 7000, grassR: 30, fx: 1, scenery: 1, env: true },
 };
 /** Clumpy soil for heaps, loads and flying clods. Colour comes from material.color or the instance. */
 function soilMaterial(normal: THREE.Texture, noise: THREE.Texture) {
@@ -39,7 +39,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
   const focus = new THREE.Vector3(), fwd = new THREE.Vector3(), tip = new THREE.Vector3(), mq = new THREE.Quaternion();
 
   function size(force = false) { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === W && h === H) return; W = w; H = h; R.setPixelRatio(Math.min(devicePixelRatio || 1, TIERS[tier].pr) * scale); R.setSize(w, h, false); cams.resize(w, h); }
-  function bake() { scene.environment = TIERS[tier].env && site ? world.bakeEnv(R) : null; scene.environmentIntensity = 0.62; world.hemi.intensity = TIERS[tier].env ? 0.5 : 1.35; }
+  function bake() { scene.environment = TIERS[tier].env && site ? world.bakeEnv(R) : null; scene.environmentIntensity = 0.55; world.hemi.intensity = TIERS[tier].env ? 0.5 : 1.35; }
   function applyTier(rebuild = true) {
     const t = TIERS[tier], s = world.sun.shadow; if (s.mapSize.x !== t.shadow) { s.mapSize.set(t.shadow, t.shadow); s.map?.dispose(); s.map = null; } const c = s.camera; c.left = c.bottom = -t.range; c.right = c.top = t.range; c.near = 5; c.far = 90; c.updateProjectionMatrix();
     ground.setDetail(t.grid); grass.set(t.grass, t.grassR); fx.rate = t.fx; size(true); if (rebuild && site) { world.load(site, ground, props, fol, t.scenery); R.toneMappingExposure = world.exposure; bake(); } hist.length = 0; cool = 2;
@@ -56,7 +56,9 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
   addEventListener('resize', () => size()); addEventListener('orientationchange', () => setTimeout(() => size(true), 250));
   bus.on('impact', (e) => { if (e.a !== 'prop') cams.shake = Math.min(2, cams.shake + e.energy / 2500); }); bus.on('cylinderStop', (e) => { cams.shake = Math.min(1, cams.shake + Math.abs(e.speed) * 0.25); });
 
+  const listener = { pos: { x: 0, y: 2, z: 0 }, right: { x: 1, y: 0, z: 0 } };
   return {
+    listener,
     get camera() { return cams.mode; },
     setCamera(m: CameraMode) { cams.set(m); },
     setPaint(hex) { mach.setPaint(hex); },
@@ -71,7 +73,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
       if (lost || !site) return; if (sim !== live) live = sim; time += dt; shared.uTime.value = time % 3600; size(); tune(dt);
       const s = sim.state, inCab = cams.mode === 'cab'; ground.sync(R); hideT = inCab ? Math.min(1, hideT + dt * 2) : 0;
       dirt = Math.min(0.9, dirt + dt * (Math.abs(s.speed) * 0.00045 * (1 + 2 * shared.uWet.value) + (s.digForce > 2000 ? 0.0006 : 0))); mach.surf.u.uDirt.value = dirt; mach.surf.u.uBaseY.value = s.pos.y;
-      mach.update(dt, sim, c, inCab && hideT > 0.9); mach.root.updateMatrixWorld(); props.update(sim.props, dt); cams.update(dt, sim, ground, sim.props, look); const cam = cams.cam;
+      mach.update(dt, sim, c, inCab && hideT > 0.9); mach.root.updateMatrixWorld(); props.update(sim.props, dt); cams.update(dt, sim, ground, sim.props, look); const cam = cams.cam, me = cam.matrixWorld.elements; listener.pos.x = me[12]; listener.pos.y = me[13]; listener.pos.z = me[14]; listener.right.x = me[0]; listener.right.y = me[1]; listener.right.z = me[2];
       const on = c.lights; if (on !== lastLights) { lastLights = on; lf.visible = lr.visible = on; } if (on) { const k = 0.35 + 0.65 * world.night; lf.intensity = 130 * k; lr.intensity = 90 * k; }
       cam.getWorldDirection(fwd); const g = Math.hypot(fwd.x, fwd.z) || 1; focus.set(cam.position.x + fwd.x / g * 6.5, 0, cam.position.z + fwd.z / g * 6.5); grass.centre(cam.position.x + fwd.x / g * TIERS[tier].grassR * 0.34, cam.position.z + fwd.z / g * TIERS[tier].grassR * 0.34);
       mq.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); const f = backhoeFK(s).tip; tip.set(f.x, f.y, f.z).applyQuaternion(mq); tip.x += s.pos.x; tip.y += s.pos.y; tip.z += s.pos.z; marks.aim(s.seat === 'dig' && cams.mode !== 'menu', tip.x, tip.y, tip.z); marks.update(cam, mach.root.position, cams.mode === 'menu', cam.aspect);

@@ -52,13 +52,13 @@ export class Mixer {
     for (let i = 0; i < 14; i++) this.strips.push(new Strip(ctx, false));
   }
   /** gate = how open each group is for the current scene */
-  levels(v: Volumes, world: number, amb: number, music: number, t: number): void {
+  levels(v: Volumes, world: number, amb: number, music: number, t: number, near = 1): void {
     // in menus the machine graph is unplugged once it has faded, so it costs no battery
     if (world > 0) { this.idleAt = t + 1; if (!this.plugged) { this.plugged = true; for (const o of WORLD) this.bus[o].connect(o === 'machineIn' || o === 'fxIn' ? this.pre : this.ext); } }
     else if (this.plugged && t > this.idleAt) { this.plugged = false; for (const o of WORLD) this.bus[o].disconnect(); }
     const c = (x: number, ref: number) => (clamp(x) / ref) ** 1.5; // perceptual taper; the mix is balanced with every slider at its default
     this.master.set(c(v.master, DEFAULTS.master), t);
-    this.gates.machine.set(c(v.machine, DEFAULTS.machine) * world, t); this.gates.machineIn.set(c(v.machine, DEFAULTS.machine) * world, t);
+    this.gates.machine.set(c(v.machine, DEFAULTS.machine) * world * near, t); this.gates.machineIn.set(c(v.machine, DEFAULTS.machine) * world, t);
     this.gates.fx.set(c(v.effects, DEFAULTS.effects) * world, t); this.gates.fxIn.set(c(v.effects, DEFAULTS.effects) * world, t);
     this.gates.amb.set(c(v.ambience, DEFAULTS.ambience) * amb, t); this.gates.ambIn.set(c(v.ambience, DEFAULTS.ambience) * amb, t);
     this.gates.music.set(c(v.music, DEFAULTS.music) * music, t, 0.4); this.gates.ui.set(c(v.effects, DEFAULTS.effects), t);

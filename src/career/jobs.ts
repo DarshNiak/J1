@@ -90,7 +90,7 @@ export const JOBS: JobDef[] = [
     id: 'drain', chapter: 1, title: "Mrs Abara's Drain", client: 'Ife Abara', teaches: 'Stabilisers and trenching', fee: 380, par: 330,
     brief: [
       { who: 'client', name: 'Ife Abara', text: 'Every time it rains my kitchen becomes a pond. I would like it to stop becoming a pond.' },
-      { who: 'nora', text: 'Seventy deep, along the pegs. Spin the seat, legs down, and take small bites. The ground always wins an argument.' },
+      { who: 'nora', text: 'Sixty deep, along the pegs. Spin the seat, legs down, and take small bites. The ground always wins an argument.' },
     ],
     radio: [
       { stage: 3, line: { who: 'nora', text: 'Legs are down, wheels are light. Now she digs instead of hopping.' } },
@@ -104,7 +104,7 @@ export const JOBS: JobDef[] = [
     objectives: [
       { id: 's', stage: 1, kind: 'pose', pose: 'seatDig', text: 'Turn the seat to the backhoe' },
       { id: 'l', stage: 2, kind: 'pose', pose: 'stabsDown', text: 'Put both stabilisers down' },
-      { id: 't', stage: 3, kind: 'trench', marker: 'tr', depth: 0.7, text: 'Dig the drain, 0.7\u00a0m' },
+      { id: 't', stage: 3, kind: 'trench', marker: 'tr', depth: 0.6, text: 'Dig the drain, 0.6\u00a0m' },
       { id: 'u', stage: 4, kind: 'pose', pose: 'stabsUp', text: 'Lift the stabilisers' },
     ],
     site: {
@@ -115,7 +115,7 @@ export const JOBS: JobDef[] = [
         ...trees('t', [-20, -10], [-9, 10], [26, -4], [12, 12], [-24, 10]), p('brl', 'barrel', 8, -12), p('car', 'car', 12, 15.5, Q), p('pipe', 'pipe', -7, -7, Q), p('sign', 'sign', 5, 15),
       ],
       spawn: { x: 0, z: -2.5, yaw: 0 },
-      markers: [rect('tr', 'dig', 0, -8.2, 0.35, 2, 'Drain', { depth: 0.7 })],
+      markers: [rect('tr', 'dig', 0, -7.9, 0.35, 1.7, 'Drain', { depth: 0.6 })],
     },
   },
   // ===== 2 Wet Ground =====
@@ -123,18 +123,18 @@ export const JOBS: JobDef[] = [
     id: 'ditch', chapter: 2, title: 'The Long Ditch', client: 'Kola Abara', teaches: 'Moving along a trench', fee: 460, par: 480,
     brief: [
       { who: 'client', name: 'Kola Abara', text: 'My sister says you fixed her pond. I have a bigger pond. It used to be barley.' },
-      { who: 'nora', text: 'Long ditch, ninety deep. Dig what you can reach, legs up, pull forward two metres, legs down. Repeat until rich.' },
+      { who: 'nora', text: 'Long ditch, eighty deep. Dig what you can reach, legs up, pull forward two metres, legs down. Repeat until rich.' },
     ],
     radio: [{ stage: 1, line: { who: 'nora', text: 'Keep the spoil a metre back from the edge, or it slides home again.' } }],
     done: [{ who: 'client', name: 'Kola Abara', text: 'Look at it go! I can see the barley. I can see the tops of it, at least.' }],
     tips: [{ stage: 1, tip: 'digMove' }, { stage: 1, tip: 'spoilBack' }],
-    objectives: [{ id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.9, text: 'Dig the ditch, 0.9\u00a0m' }],
+    objectives: [{ id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.8, text: 'Dig the ditch, 0.8\u00a0m' }],
     site: {
       id: 'ditch', name: 'Abara Farm, low field', seed: 21, biome: 'farm', hour: 10, weather: 'rain', wetness: 0.7, layers: EARTH,
-      ground: [rough(0.07, 8), { type: 'hole', shape: { type: 'circle', x: 0, z: -17, r: 4.5 }, depth: 0.7, soft: 2 }],
+      ground: [rough(0.07, 8), { type: 'hole', shape: { type: 'circle', x: 0, z: -16, r: 4.5 }, depth: 0.7, soft: 2 }],
       props: [...fence('fn', -30, 24, 24, 'x'), ...fence('fw', -33, -20, 17, 'z'), ...trees('t', [-28, -26], [-10, 28], [14, 29], [30, 2], [29, -22]), p('shed', 'shed', 22, 15, Q), p('log', 'log', -10, -4, 0.5), p('log2', 'log', -11, -3, 0.9), p('brl', 'barrel', 17, 14)],
       spawn: { x: 0, z: -4, yaw: 0 },
-      markers: [rect('tr', 'dig', 0, -8.5, 0.35, 3.5, 'Ditch', { depth: 0.9 })],
+      markers: [rect('tr', 'dig', 0, -8.5, 0.35, 2.6, 'Ditch', { depth: 0.8 })],
     },
   },
   {
@@ -180,15 +180,15 @@ export const JOBS: JobDef[] = [
   {
     id: 'footings', chapter: 3, title: 'Two Footings', client: 'Larch Close Homes', teaches: 'Accurate depth', fee: 620, par: 540,
     brief: [
-      { who: 'imani', text: 'Imani Osei, county engineer. Two footings, eighty deep. Not eighty-five. Concrete costs money and I check.' },
+      { who: 'imani', text: 'Imani Osei, county engineer. Two footings, seventy deep. Not eighty. Concrete costs money and I check.' },
       { who: 'nora', text: 'She does check. Watch the staff on your screen. Stop when the pointer meets the line.' },
     ],
     radio: [{ stage: 1, line: { who: 'imani', text: 'If you go too deep, do not hide it with loose fill. I have a stick.' } }],
     done: [{ who: 'imani', text: 'Flat, straight, on depth. I will put a good word in the file. The file is quite small.' }],
     tips: [{ stage: 1, tip: 'staff' }],
     objectives: [
-      { id: 'a', stage: 1, kind: 'trench', marker: 'f1', depth: 0.8, text: 'Left footing, 0.8\u00a0m' },
-      { id: 'b', stage: 1, kind: 'trench', marker: 'f2', depth: 0.8, text: 'Right footing, 0.8\u00a0m' },
+      { id: 'a', stage: 1, kind: 'trench', marker: 'f1', depth: 0.7, text: 'Left footing, 0.7\u00a0m' },
+      { id: 'b', stage: 1, kind: 'trench', marker: 'f2', depth: 0.7, text: 'Right footing, 0.7\u00a0m' },
     ],
     site: {
       id: 'footings', name: 'Larch Close, plot 7', seed: 31, biome: 'suburb', hour: 9, weather: 'clear', wetness: 0.2, layers: EARTH,
@@ -198,7 +198,7 @@ export const JOBS: JobDef[] = [
         p('car', 'car', 16, 19, Q), p('lamp', 'lamp', -4, 19.5), p('lamp2', 'lamp', 26, 19.5), ...trees('t', [-28, 12], [28, 10], [-4, -32]),
       ],
       spawn: { x: -2.5, z: -2, yaw: 0 },
-      markers: [rect('f1', 'dig', -2.5, -7.8, 0.35, 1.9, 'Footing', { depth: 0.8 }), rect('f2', 'dig', 2.5, -7.8, 0.35, 1.9, 'Footing', { depth: 0.8 })],
+      markers: [rect('f1', 'dig', -2.5, -7.2, 0.35, 1.4, 'Footing', { depth: 0.7 }), rect('f2', 'dig', 2.5, -7.2, 0.35, 1.4, 'Footing', { depth: 0.7 })],
     },
   },
   {
@@ -230,18 +230,18 @@ export const JOBS: JobDef[] = [
     id: 'septic', chapter: 3, title: 'The Septic Pit', client: 'Ruth and Alan Moss', teaches: 'A deep pit', fee: 820, par: 660,
     brief: [
       { who: 'client', name: 'Ruth Moss', text: 'We were told there was mains drainage. There was not mains drainage. We have been very brave about it.' },
-      { who: 'nora', text: 'Metre and a half deep, square sides. Work it in strips and put the spoil well clear. Nobody climbs in. Ever.' },
+      { who: 'nora', text: 'Metre twenty deep, square sides. Work it in strips and put the spoil well clear. Nobody climbs in. Ever.' },
     ],
     radio: [{ stage: 1, line: { who: 'nora', text: 'When it stops coming easy, you are in clay. Shorter bites, more curl.' } }],
     done: [{ who: 'client', name: 'Ruth Moss', text: 'It is a beautiful hole. Alan has taken a photograph. We are so looking forward to not thinking about it.' }, { who: 'nora', text: 'Two more months like that and the lease is covered.' }],
     tips: [{ stage: 1, tip: 'strips' }],
-    objectives: [{ id: 'p', stage: 1, kind: 'pit', marker: 'pit', depth: 1.5, frac: 0.8, text: 'Dig the pit, 1.5\u00a0m' }],
+    objectives: [{ id: 'p', stage: 1, kind: 'pit', marker: 'pit', depth: 1.2, frac: 0.8, text: 'Dig the pit, 1.2\u00a0m' }],
     site: {
       id: 'septic', name: 'Moss Cottage', seed: 33, biome: 'suburb', hour: 16, weather: 'clear', wetness: 0.25, layers: EARTH,
       ground: [rough(0.05, 10), road(-24, 0, 3, 39, 'gravel', 0.12)],
       props: [p('house', 'house', 14, 12, -0.2), p('shed', 'shed', 17, -4), ...fence('fn', -14, -22, 14, 'x'), ...trees('t', [-12, 16], [-14, -15], [26, -14], [4, 22], [30, 4]), p('car', 'car', -18, 8), p('pipe', 'pipe', 6, -12, 0.3), p('brl', 'barrel', 14, -5)],
       spawn: { x: 0, z: 0, yaw: 0 },
-      markers: [rect('pit', 'dig', 0, -5.6, 0.9, 0.9, 'Septic pit', { depth: 1.5 })],
+      markers: [rect('pit', 'dig', 0, -5.6, 0.7, 0.7, 'Septic pit', { depth: 1.2 })],
     },
   },
   // ===== 4 Stone =====
@@ -297,7 +297,7 @@ export const JOBS: JobDef[] = [
     done: [{ who: 'nora', text: 'That is the lease paid. In full. I walked it round to the office myself, hip and all.' }, { who: 'pell', text: 'Congratulations on the shed. I have just won Route 9. Do wave when I drive past.' }],
     tips: [{ stage: 1, tip: 'mud' }],
     objectives: [
-      { id: 's', stage: 1, kind: 'pit', marker: 'sump', depth: 1.3, frac: 0.75, text: 'Dig the sump, 1.3\u00a0m' },
+      { id: 's', stage: 1, kind: 'pit', marker: 'sump', depth: 1.1, frac: 0.75, text: 'Dig the sump, 1.1\u00a0m' },
       { id: 'c', stage: 1, kind: 'trench', marker: 'ch', depth: 0.5, text: 'Cut the feed channel, 0.5\u00a0m' },
     ],
     site: {
@@ -306,12 +306,12 @@ export const JOBS: JobDef[] = [
       ground: [rough(0.09, 6), { type: 'hole', shape: { type: 'circle', x: 2, z: -14, r: 6 }, depth: 0.35, soft: 3 }],
       props: [p('pump', 'container', 14, 6), p('pp1', 'pipe', 10, -2, 1.2), p('pp2', 'pipe', 11, -3, 1.3), p('b1', 'boulder', -12, -8), p('b2', 'boulder', -13, -6.5), p('lamp', 'lamp', 9, 4), p('loo', 'portaloo', 15, 11), ...cones('c', [-5, -2], [5, -2])],
       spawn: { x: 0, z: 1, yaw: 0 },
-      markers: [rect('sump', 'dig', 0, -4.8, 0.75, 0.75, 'Sump', { depth: 1.3 }), rect('ch', 'dig', 0, -7.4, 0.35, 1.7, 'Channel', { depth: 0.5 })],
+      markers: [rect('sump', 'dig', 0, -4.8, 0.65, 0.65, 'Sump', { depth: 1.1 }), rect('ch', 'dig', 0, -6.9, 0.35, 1.2, 'Channel', { depth: 0.5 })],
     },
   },
   // ===== 5 Night Shift =====
   {
-    id: 'main', chapter: 5, title: 'Burst Main', client: 'County Water', teaches: 'Digging against the clock', fee: 1400, par: 480, timeLimit: 900, strikeFails: true, services: 'Water main, top 0.9 m down, between the two digs',
+    id: 'main', chapter: 5, title: 'Burst Main', client: 'County Water', teaches: 'Digging against the clock', fee: 1400, par: 480, timeLimit: 900, strikeFails: true, services: 'Water main, top 0.7 m down, between the two digs',
     brief: [
       { who: 'imani', text: 'Burst main under Route 9. Pell struck it, then went home. Two hundred houses with dry taps.' },
       { who: 'imani', text: 'I need a slot down each side of the pipe so the crew can clamp it. Fifteen minutes before the pressure drops at the hospital.' },
@@ -321,19 +321,19 @@ export const JOBS: JobDef[] = [
     done: [{ who: 'imani', text: 'Pressure is back. The hospital says thank you. Officially I say it too.' }],
     tips: [{ stage: 1, tip: 'asphalt' }],
     objectives: [
-      { id: 'a', stage: 1, kind: 'trench', marker: 'l', depth: 1.1, text: 'Right-hand slot, 1.1\u00a0m' },
-      { id: 'b', stage: 1, kind: 'trench', marker: 'r', depth: 1.1, text: 'Left-hand slot, 1.1\u00a0m' },
+      { id: 'a', stage: 1, kind: 'trench', marker: 'l', depth: 0.8, text: 'Right-hand slot, 0.8\u00a0m' },
+      { id: 'b', stage: 1, kind: 'trench', marker: 'r', depth: 0.8, text: 'Left-hand slot, 0.8\u00a0m' },
     ],
     site: {
       id: 'main', name: 'Route 9, junction 4', seed: 51, biome: 'highway', hour: 22, weather: 'rain', wetness: 0.6, layers: [{ soil: 'topsoil', thickness: 0.15 }, { soil: 'clay', thickness: 3 }, { soil: 'gravel', thickness: 99 }],
       ground: [road(0, 0, 6, 39)],
       props: [
-        p('wm1', 'buried_pipe', 0, -7, Q, { y: -1.2 }), p('wm2', 'buried_pipe', 0, -13, Q, { y: -1.2 }), p('wm3', 'buried_pipe', 0, -1, Q, { y: -1.2 }),
+        p('wm1', 'buried_pipe', 0, -7, Q, { y: -1 }), p('wm2', 'buried_pipe', 0, -13, Q, { y: -1 }), p('wm3', 'buried_pipe', 0, -1, Q, { y: -1 }),
         ...cones('c', [-5, -2], [-5, -6], [-5, -10], [5, -2], [5, -6], [5, -10], [-3, -13], [0, -13], [3, -13]), p('lp1', 'lamp', -7.5, -6), p('lp2', 'lamp', 7.5, -6), p('lp3', 'lamp', -7.5, 14), p('lp4', 'lamp', 7.5, 14),
         p('b1', 'barrier', -3.4, 16), p('b2', 'barrier', 0, 16), p('b3', 'barrier', 3.4, 16), p('sg', 'sign', -4.8, 14.5), p('truck', 'truck', 10.5, 5), p('hyd', 'hydrant', -8, 2), ...trees('t', [-18, 8], [18, -14], [-20, -18]),
       ],
       spawn: { x: -0.95, z: 0, yaw: 0 },
-      markers: [rect('l', 'dig', 0.95, -6.2, 0.3, 1.3, 'Slot', { depth: 1.1 }), rect('r', 'dig', -0.95, -6.2, 0.3, 1.3, 'Slot', { depth: 1.1 })],
+      markers: [rect('l', 'dig', 0.95, -6.2, 0.3, 0.9, 'Slot', { depth: 0.8 }), rect('r', 'dig', -0.95, -6.2, 0.3, 0.9, 'Slot', { depth: 0.8 })],
     },
   },
   {
@@ -349,8 +349,8 @@ export const JOBS: JobDef[] = [
     done: [{ who: 'imani', text: 'The county would like to talk about the rest of Route 9. All of it. Bring whoever does your paperwork.' }, { who: 'nora', text: 'That is me. I do the paperwork. Oh no.' }],
     tips: [{ stage: 1, tip: 'spoilLeft' }, { stage: 2, tip: 'rollPipe' }, { stage: 3, tip: 'backfill' }],
     objectives: [
-      { id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.8, text: 'Dig the trench, 0.8\u00a0m' },
-      { id: 'p', stage: 2, kind: 'place', marker: 'lay', props: ['pipe'], count: 1, below: 0.3, text: 'Roll the pipe into the trench' },
+      { id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.7, text: 'Dig the trench, 0.7\u00a0m' },
+      { id: 'p', stage: 2, kind: 'place', marker: 'lay', props: ['pipe'], count: 1, below: 0.25, text: 'Roll the pipe into the trench' },
       { id: 'f', stage: 3, kind: 'level', marker: 'tr', level: 'original', tol: 0.2, side: 'above', frac: 0.85, text: 'Backfill over the pipe' },
     ],
     site: {
@@ -361,7 +361,7 @@ export const JOBS: JobDef[] = [
         p('lp1', 'lamp', 25, -12), p('lp2', 'lamp', 25, 12), p('sg', 'sign', 10, 8), ...trees('t', [-18, -18], [-22, -2], [-16, 20]), ...fence('fw', -28, -20, 15, 'z'),
       ],
       spawn: { x: 0, z: -2, yaw: 0 },
-      markers: [rect('tr', 'dig', 0, -8.2, 0.4, 2, 'Trench', { depth: 0.8 }), rect('lay', 'place', 0, -8.2, 0.8, 2.2, 'Pipe')],
+      markers: [rect('tr', 'dig', 0, -8.2, 0.4, 1.8, 'Trench', { depth: 0.7 }), rect('lay', 'place', 0, -8.2, 0.8, 2.2, 'Pipe')],
     },
   },
   {
@@ -376,10 +376,10 @@ export const JOBS: JobDef[] = [
     objectives: [{ id: 'g', stage: 1, kind: 'level', marker: 'fill', level: 0, tol: 0.14, side: 'both', frac: 0.8, text: 'Fill the excavation level with the road' }],
     site: {
       id: 'reinstate', name: 'Route 9, junction 4', seed: 53, biome: 'highway', hour: 5.5, weather: 'clear', wetness: 0.2, layers: EARTH,
-      ground: [road(0, 0, 39, 6), { type: 'hole', shape: { type: 'rect', x: 4, z: 0, hx: 2, hz: 2 }, depth: 0.45, soft: 0.3 }, pile(-8, 0, 3.4, 1.5, 'gravel')],
+      ground: [road(0, 0, 39, 6), { type: 'hole', shape: { type: 'rect', x: 4, z: 0, hx: 1.6, hz: 1.6 }, depth: 0.35, soft: 0.3 }, pile(-8, 0, 3.4, 1.5, 'gravel')],
       props: [...cones('c', [8, 4], [8, -4], [-14, 4.5], [-14, -4.5]), p('b1', 'barrier', 22, -3, Q), p('b2', 'barrier', 22, 0, Q), p('b3', 'barrier', 22, 3, Q), p('lp1', 'lamp', -12, 7.5), p('lp2', 'lamp', 12, 7.5), p('truck', 'truck', -20, 10.5, Q), ...trees('t', [-20, -18], [10, -20], [25, 20])],
       spawn: { x: -18, z: 0, yaw: Q },
-      markers: [rect('fill', 'grade', 4, 0, 2, 2, 'Fill level', { level: 0 })],
+      markers: [rect('fill', 'grade', 4, 0, 1.6, 1.6, 'Fill level', { level: 0 })],
     },
   },
   // ===== 6 The Cut =====
@@ -430,7 +430,7 @@ export const JOBS: JobDef[] = [
   {
     id: 'cut', chapter: 6, title: 'The Cut', client: 'The people of Saltmere', teaches: 'The long dig', fee: 2800, par: 600, timeLimit: 1200,
     brief: [
-      { who: 'imani', text: 'The lagoon is over its bank and rising on the school. It needs a way to the sea. A cut, a metre deep, through the bar.' },
+      { who: 'imani', text: 'The lagoon is over its bank and rising on the school. It needs a way to the sea. A cut, ninety deep, through the bar.' },
       { who: 'nora', text: 'I dug that line in ninety-one, in the same machine, in the same weather. She knows the way.' },
       { who: 'nora', text: 'Twenty minutes to the top of the tide. Your call how you do it, boss.' },
     ],
@@ -441,13 +441,13 @@ export const JOBS: JobDef[] = [
       { who: 'nora', text: 'Thirty years I ran that yard, and I never had a day like this one. Go on, boss. Get her washed. We have work on Monday.' },
     ],
     tips: [{ stage: 1, tip: 'digMove' }],
-    objectives: [{ id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 1, text: 'Dig the cut, 1\u00a0m' }],
+    objectives: [{ id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.9, text: 'Dig the cut, 0.9\u00a0m' }],
     site: {
       id: 'cut', name: 'Saltmere bar', seed: 63, biome: 'coast', hour: 20, weather: 'rain', wetness: 0.85, layers: SANDY,
-      ground: [rough(0.06, 9), { type: 'hole', shape: { type: 'circle', x: 0, z: -19.5, r: 6.5 }, depth: 0.9, soft: 2.5 }],
+      ground: [rough(0.06, 9), { type: 'hole', shape: { type: 'circle', x: 0, z: -18.5, r: 6.5 }, depth: 0.9, soft: 2.5 }],
       props: [p('lp1', 'lamp', -6, -6), p('lp2', 'lamp', 6, -6), p('lp3', 'lamp', 7, 6), p('box', 'container', 18, 8), p('truck', 'truck', -16, 10, 0.4), p('car', 'car', -22, 14), p('car2', 'car', 20, 16, 0.5), p('b1', 'barrier', -5, 10), p('b2', 'barrier', 0, 10.5), p('log', 'log', 9, -2, 0.8)],
       spawn: { x: 0, z: -4.5, yaw: 0 },
-      markers: [rect('tr', 'dig', 0, -9, 0.4, 3.5, 'The cut', { depth: 1 })],
+      markers: [rect('tr', 'dig', 0, -9, 0.4, 2.6, 'The cut', { depth: 0.9 })],
     },
   },
 ];

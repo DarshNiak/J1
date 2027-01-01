@@ -23,7 +23,7 @@ async function boot() {
     if (!game.paused) sim.step(dt, input.controls);
     game.update(dt);
     view.update(dt, sim, input.controls, input.takeLook());
-    audio.update(dt, sim, input.controls, view.camera);
+    audio.update(dt, sim, input.controls, view.camera, view.listener);
   };
   requestAnimationFrame(frame);
   (window as unknown as Record<string, unknown>).__game = { bus, sim, input, view, audio, game }; // for tests

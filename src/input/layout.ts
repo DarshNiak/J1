@@ -1,0 +1,40 @@
+/** Where each touch control sits. Pure maths, so it can be checked on any screen size without a browser. */
+import type { Seat } from '../contracts';
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Insets { t: number; r: number; b: number; l: number }
+export type Spot = 'wheel' | 'steerL' | 'steerR' | 'shuttle' | 'throttle' | 'brake' | 'loader' | 'stickL' | 'stickR' | 'rpm' | 'stabLD' | 'stabLU' | 'stabRD' | 'stabRU' | 'seat' | 'cam' | 'more' | 'tray';
+export type Layout = Partial<Record<Spot, Rect>>;
+const PAD = 10, GAP = 8, MIN = 48;
+
+export function layout(W: number, H: number, ins: Insets, size: number, lefty: boolean, seat: Seat, steering: 'wheel' | 'buttons' | 'tilt'): Layout {
+  const wide = W > H, aw = W - ins.l - ins.r - 2 * PAD, x0 = ins.l + PAD, x1 = W - ins.r - PAD, y0 = H - ins.b - PAD, o: Layout = {};
+  const room = wide ? Math.min(aw / (seat === 'dig' ? 626 : 654), (H - ins.b - PAD - 172) / 146) : aw / (seat === 'dig' ? 350 : 334);
+  const s = Math.max(0.7, Math.min(size * (Math.min(W, H) > 700 ? 1.3 : Math.min(W, H) > 480 ? 1.15 : 1.02), room));
+  const B = Math.max(MIN, 50 * s), put = (k: Spot, x: number, y: number, w: number, h: number) => { o[k] = { x, y, w, h }; };
+  const utils = (x: number, y: number) => { put('seat', x, y, B, B); put('cam', x + B + GAP, y, B, B); put('more', x + 2 * (B + GAP), y, B, B); };
+  const utilW = 3 * B + 2 * GAP; let top = y0;
+  if (seat === 'drive') {
+    const D = 140 * s, P = Math.max(MIN, 56 * s), T = 146 * s;
+    if (steering === 'wheel') put('wheel', x0, y0 - D, D, D);
+    else if (steering === 'buttons') { const b = (D - GAP) / 2; put('steerL', x0, y0 - D * 0.72, b, D * 0.72); put('steerR', x0 + b + GAP, y0 - D * 0.72, b, D * 0.72); }
+    const sh = Math.max(T, 3 * MIN), shx = steering === 'tilt' ? x0 : x0 + D + GAP; put('shuttle', shx, y0 - sh, B, sh);
+    put('throttle', x1 - P, y0 - T, P, T); put('brake', x1 - 2 * P - GAP, y0 - T * 0.7, P, T * 0.7);
+    const L = 132 * s;
+    if (wide) { const lx = x1 - 2 * P - 2 * GAP - L - 4; put('loader', lx, y0 - L, L, L); const a = shx + B + GAP; utils(a + Math.max(0, (lx - GAP - a - utilW) / 2), y0 - B); top = y0 - sh; }
+    else { const y = y0 - sh - 12; put('loader', x1 - L, y - L, L, L); utils(x0, y - B); top = y - L; }
+    if (lefty) for (const k of Object.keys(o) as Spot[]) { const r = o[k]!; r.x = x0 + x1 - r.x - r.w; }
+    if (lefty && o.steerL && o.steerR) { const t = o.steerL; o.steerL = o.steerR; o.steerR = t; }
+  } else {
+    const D = Math.min(146 * s, wide ? 1e3 : (aw - MIN - 2 * GAP) / 2); put('stickL', x0, y0 - D, D, D); put('stickR', x1 - D, y0 - D, D, D);
+    if (wide) {
+      const c = y0 - 2 * B - GAP, a = x0 + D + GAP, b = x1 - D - GAP - B; put('stabLU', a, c, B, B); put('stabLD', a, y0 - B, B, B); put('stabRU', b, c, B, B); put('stabRD', b, y0 - B, B, B);
+      const gw = B + GAP + utilW, gx = (a + B + b - gw) / 2; put('rpm', gx, c, B, 2 * B + GAP); utils(gx + B + GAP, y0 - B); top = y0 - D;
+    } else {
+      put('rpm', (x0 + x1 - B) / 2, y0 - D, B, D); let y = y0 - D - 12 - B;
+      put('stabLD', x0, y, B, B); put('stabLU', x0 + B + 4, y, B, B); put('stabRU', x1 - 2 * B - 4, y, B, B); put('stabRD', x1 - B, y, B, B);
+      if (aw < 4 * B + 8 + utilW + 2 * GAP) y -= B + GAP; utils((x0 + x1 - utilW) / 2, y); top = y;
+    }
+  }
+  const tw = Math.min(aw, 344), th = 2 * MIN + 3 * 6 + 8; put('tray', (x0 + x1 - tw) / 2, top - th - GAP, tw, th);
+  return o;
+}

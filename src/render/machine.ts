@@ -6,7 +6,7 @@ import { Geo, clamp, lerp, noise2, rng, type Surf } from './geo';
 import { DECAL, SOIL_HEX, surfMaterial, type SurfMat } from './materials';
 import { ANCH, RAMS, add, bucketLinkage, rot, tiltLinkage, type P2, type Ram } from './linkage';
 
-const PAINT: Surf = { c: 0xffffff, r: 0.42, p: 1 }, PAINT2: Surf = { c: 0xd8d8d8, r: 0.5, p: 1 }, DARK: Surf = { c: 0x2b2d30, r: 0.62 }, BLACK: Surf = { c: 0x17181a, r: 0.8 }, RUB: Surf = { c: 0x222326, r: 0.93, d: 1.9 },
+const PAINT: Surf = { c: 0xffffff, r: 0.42, p: 1 }, PAINT2: Surf = { c: 0xd8d8d8, r: 0.5, p: 1 }, DARK: Surf = { c: 0x2b2d30, r: 0.62 }, BLACK: Surf = { c: 0x17181a, r: 0.8 }, RUB: Surf = { c: 0x222326, r: 0.93, d: 1.25 },
   STEEL: Surf = { c: 0x77797a, r: 0.42, m: 0.75, d: 0.7 }, WORN: Surf = { c: 0xa9aaa6, r: 0.33, m: 0.85, d: 0.3 }, CHROME: Surf = { c: 0xdfe3e6, r: 0.14, m: 1, d: 0 }, PIN: Surf = { c: 0x8b8d8c, r: 0.4, m: 0.8, d: 0.6 },
   BUCKET: Surf = { c: 0x3a3b3c, r: 0.55, m: 0.45, d: 1 }, INNER: Surf = { c: 0x6f6a62, r: 0.5, m: 0.55, d: 1.2 }, RIM: Surf = { c: 0xd8cfb4, r: 0.55, d: 1.4 }, TRIM: Surf = { c: 0x3b3d40, r: 0.75, d: 0.25 }, TRIM2: Surf = { c: 0x56585a, r: 0.8, d: 0.25 }, SEATF: Surf = { c: 0x26272b, r: 0.9, d: 0.2 },
   HOSE: Surf = { c: 0x141516, r: 0.7, d: 0.5 };
@@ -27,7 +27,7 @@ function buildBody(): Geo {
   // frame
   both((s) => { g.box(s * 0.3, 0.66, -0.05, 0.1, 0.24, 3.3, DARK, 0.015); });
   g.box(0, 0.6, 0.1, 0.5, 0.3, 1.5, BLACK, 0.03); g.box(0, 0.56, -1.085, 0.34, 0.34, 0.42, DARK, 0.07); g.rod([-0.66, 0.72, -1.085], [0.66, 0.72, -1.085], 0.1, DARK, 10);
-  g.rod([0, 0.6, -0.6], [0, 0.56, -1], 0.05, STEEL, 8); both((s) => g.lathe([[s * 0.5, 0.18], [s * 0.62, 0.18], [s * 0.64, 0.1]], DARK, 14, 0, S.rear.radius, -1.085));
+  g.rod([0, 0.6, -0.6], [0, 0.56, -1], 0.05, STEEL, 8); both((s) => g.lathe([[s * 0.5, 0.18], [s * 0.62, 0.18], [s * 0.64, 0.1]], DARK, 14, 0, S.rear.radius, -1.085, s < 0));
   g.box(0, 0.62, 1.085, 0.3, 0.16, 0.34, DARK, 0.02); // front axle cradle
   g.box(0, 0.72, 1.58, 0.72, 0.34, 0.16, DARK, 0.03); g.box(0, 0.5, 1.6, 0.5, 0.14, 0.14, BLACK, 0.02); both((s) => g.prism([[1.5, 0.5], [1.74, 0.56], [1.74, 0.74], [1.5, 0.74]], s * 0.2, 0.04, DARK)); // nose plate + tow jaws
   // bonnet
@@ -35,7 +35,7 @@ function buildBody(): Geo {
   g.box(0, 1.06, 1.672, 0.66, 0.3, 0.03, BLACK, 0.008); for (let i = 0; i < 7; i++) g.box(0, 0.945 + i * 0.039, 1.69, 0.62, 0.012, 0.022, TRIM2, 0.004);
   both((s) => { // headlights, side vents, latches
     g.box(s * 0.36, 1.285, 1.645, 0.15, 0.1, 0.05, BLACK, 0.012); g.box(s * 0.36, 1.285, 1.674, 0.12, 0.072, 0.012, { c: 0xf4f6f4, r: 0.1, e: 1, d: 0.1 }, 0.004);
-    for (let i = 0; i < 6; i++) g.box(s * 0.462, 1.03 + i * 0.045, 1.1, 0.014, 0.02, 0.56, BLACK, 0.003);
+    for (let i = 0; i < 6; i++) g.box(s * 0.462, 0.99 + i * 0.042, 1.1, 0.014, 0.02, 0.56, BLACK, 0.003);
     g.box(s * 0.462, 1.17, 0.62, 0.012, 0.03, 0.09, BLACK, 0.004);
     g.decal([s * 0.4625, 1.38, 0.86], [0, 0, -s * 0.3], [0, 0.075, 0], DECAL.name, { c: 0xffffff, r: 0.45, d: 0.6 });
     g.decal([s * 0.4625, 1.27, 0.99], [0, 0, -s * 0.17], [0, 0.026, 0], DECAL.sub, { c: 0xffffff, r: 0.45, d: 0.6 });
@@ -147,7 +147,7 @@ function wheelGeo(R: number, W: number, lugs: number, rimR: number, seg: number)
   }
   // rim: outside face is +X; both faces dished
   for (const s of [1, -1]) {
-    g.lathe([[s * h * 0.74, rimR + 0.012], [s * h * 0.8, rimR - 0.004], [s * h * 0.72, rimR - 0.02], [s * h * 0.5, rimR - 0.035], [s * h * (s > 0 ? 0.28 : 0.1), rimR * 0.66], [s * h * (s > 0 ? 0.34 : 0.1), rimR * 0.34], [s * h * (s > 0 ? 0.55 : 0.1), rimR * 0.3], [s * h * (s > 0 ? 0.6 : 0.1), 0]], RIM, 20);
+    g.lathe([[s * h * 0.74, rimR + 0.012], [s * h * 0.8, rimR - 0.004], [s * h * 0.72, rimR - 0.02], [s * h * 0.5, rimR - 0.035], [s * h * (s > 0 ? 0.28 : 0.1), rimR * 0.66], [s * h * (s > 0 ? 0.34 : 0.1), rimR * 0.34], [s * h * (s > 0 ? 0.55 : 0.1), rimR * 0.3], [s * h * (s > 0 ? 0.6 : 0.1), 0]], RIM, 20, 0, 0, 0, s < 0);
   }
   for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832, r = rimR * 0.5; g.rod([h * 0.3, Math.cos(a) * r, Math.sin(a) * r], [h * 0.4, Math.cos(a) * r, Math.sin(a) * r], 0.017, STEEL, 6); }
   g.rod([h * 0.55, 0, 0], [h * 0.66, 0, 0], rimR * 0.19, DARK, 10);
@@ -167,7 +167,7 @@ function loaderArmGeo(): THREE.BufferGeometry {
     g.prism([[ANCH.tiltBase[0] - 0.09, 0.2], [ANCH.tiltBase[0] + 0.09, 0.26], [ANCH.tiltBase[0] + 0.05, 0.38], [ANCH.tiltBase[0] - 0.05, 0.38]], s * (ARMX - 0.058), 0.018, PAINT2);
     g.rod([s * (TILTX - 0.07), ANCH.tiltBase[1], ANCH.tiltBase[0]], [s * (ARMX - 0.04), ANCH.tiltBase[1], ANCH.tiltBase[0]], 0.028, PIN, 10); g.rod([s * (TILTX - 0.09), ANCH.tiltPivot[1], ANCH.tiltPivot[0]], [s * (ARMX - 0.04), ANCH.tiltPivot[1], ANCH.tiltPivot[0]], 0.034, PIN, 10);
     g.rod([s * (LIFTX - 0.06), ANCH.liftArm[1], ANCH.liftArm[0]], [s * (ARMX + 0.06), ANCH.liftArm[1], ANCH.liftArm[0]], 0.03, PIN, 10); g.rod([x - 0.09, 0, LARM], [x + 0.09, 0, LARM], 0.036, PIN, 12);
-    g.decal([s * (ARMX + 0.0505), 0.33 - 0.03, 0.85], [0, -s * -0.117 * 1, -s * 0.32], [0, 0.05, -0.0185 * 1], DECAL.model, { c: 0xffffff, r: 0.45, d: 0.6 });
+    g.decal([s * (ARMX + 0.0505), 0.185, 0.5], [0, -s * 0.085, -s * 0.26], [0, 0.052, -0.017], DECAL.model, { c: 0xffffff, r: 0.45, d: 0.6 });
     g.tube([[s * (ARMX - 0.03), 0.13, 0.05], [s * (ARMX - 0.02), 0.475, 0.92], [s * (ARMX - 0.02), v1 + 0.15, u1 - 0.1], [s * (ARMX - 0.04), v1 - 0.02, u1 + 0.3]], 0.014, HOSE, 14, 5);
   });
   g.rod([-ARMX, 0.2, LARM - 0.44], [ARMX, 0.2, LARM - 0.44], 0.062, PAINT, 14, 0.062, false); // torque tube, ahead of the nose
@@ -388,7 +388,7 @@ export class Machine {
     this.soilTint(s.front, this.soilF, this.tint.f, dt); this.soilTint(s.rear, this.soilR, this.tint.r, dt);
     // lamps
     const e = this.surf.u.uEm.value, on = c.lights, run = s.engineOn; e[1].setRGB(1, 0.95, 0.82).multiplyScalar(on ? 6 : 0.0); e[2].copy(e[1]); this.beaconT += dt; const fl = c.beacon ? Math.pow(Math.max(0, Math.sin(this.beaconT * 7)), 4) : 0; e[3].setRGB(1, 0.35, 0.02).multiplyScalar(c.beacon ? 0.7 + fl * 9 : 0);
-    e[4].setRGB(1, 0.05, 0.02).multiplyScalar(c.brake > 0.1 || c.parkBrake && run ? 3 : on ? 0.8 : 0); e[5].setRGB(1, 0.4, 0.02).multiplyScalar(0); e[6].setRGB(0.5, 0.55, 0.5).multiplyScalar(on ? 0.5 : 0.1); this.beacon = fl;
+    e[4].setRGB(1, 0.05, 0.02).multiplyScalar(c.brake > 0.1 || c.parkBrake && run ? 1.3 : on ? 0.5 : 0); e[5].setRGB(1, 0.4, 0.02).multiplyScalar(0); e[6].setRGB(0.5, 0.55, 0.5).multiplyScalar(on ? 0.5 : 0.1); this.beacon = fl;
   }
   beacon = 0;
   private soilTint(p: Payload, m: THREE.MeshStandardMaterial, c: THREE.Color, dt: number) { if (p.fill <= 0.01) c.set(SOIL_HEX[p.soil] ?? SOIL_HEX.topsoil); m.color.lerp(tC.set(SOIL_HEX[p.soil] ?? SOIL_HEX.topsoil), 1 - Math.exp(-dt * 4)); }

@@ -79,11 +79,11 @@ export class Geo {
     }
     return this;
   }
-  /** Surface of revolution about X. pts are [x, radius]; sharp profile corners stay sharp. */
-  lathe(pts: P2[], s: Surf | Surf[], seg = 24, cx = 0, cy = 0, cz = 0): this {
+  /** Surface of revolution about X. pts are [x, radius], faces to the left of the direction of travel (outwards when x rises); flip reverses. */
+  lathe(pts: P2[], s: Surf | Surf[], seg = 24, cx = 0, cy = 0, cz = 0, flip = false): this {
     for (let k = 0; k + 1 < pts.length; k++) {
       const [x0, r0] = pts[k], [x1, r1] = pts[k + 1], dx = x1 - x0, dr = r1 - r0, l = Math.hypot(dx, dr) || 1;
-      let nx = -dr / l, nr = dx / l; if (nr < 0 && Math.abs(nr) > 1e-6 && dx < 0) { nr = -nr; nx = -nx; }
+      const f = flip ? -1 : 1, nx = -dr / l * f, nr = dx / l * f;
       const sf = Array.isArray(s) ? s[k] : s; let pa = 0, pb = 0;
       for (let i = 0; i <= seg; i++) {
         const t = i / seg * Math.PI * 2, c = Math.cos(t), q = Math.sin(t);

@@ -9,7 +9,7 @@ export const shared = {
   uLamp: { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, -100, 0, 0)) }, uNight: { value: 0 }, uFogSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
 };
 /** Soil colours, sRGB. Order of SOILS. */
-export const SOIL_HEX: Record<string, number> = { topsoil: 0x5d4329, clay: 0x9b6136, sand: 0xcdaa6c, gravel: 0x918b80, rock: 0x77736d, asphalt: 0x3d3e41, concrete: 0xa6a39b };
+export const SOIL_HEX: Record<string, number> = { topsoil: 0x5d4329, clay: 0x8f603d, sand: 0xcdaa6c, gravel: 0x918b80, rock: 0x77736d, asphalt: 0x3d3e41, concrete: 0xa6a39b };
 
 const wrapIdx = (v: number, n: number) => ((v % n) + n) % n;
 /** Tileable noise. R fine grain, G cellular clods (1 = clod centre), B soft clouds, A streaks. Also a matching normal map from R+G. */
@@ -43,7 +43,7 @@ export function makeDecals(): THREE.Texture {
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, 300);
   const box = (r: readonly number[]) => [r[0] * W + 4, (1 - r[3]) * H + 4, (r[2] - r[0]) * W - 8, (r[3] - r[1]) * H - 8] as const;
   const text = (r: readonly number[], t: string, col: string, font = '900 100px "Arial Black","Roboto Condensed",Arial,sans-serif', fill = 1) => {
-    const [x, y, w, h] = box(r); g.save(); g.font = font; const m = g.measureText(t), a = m.actualBoundingBoxAscent || 74, s = h / a * fill; g.translate(x, y + h * (0.5 + fill / 2)); g.scale(Math.min(w / m.width, s * 1.25), s); g.fillStyle = col; g.fillText(t, 0, 0); g.restore();
+    const [x, y, w, h] = box(r); g.save(); g.font = font; const m = g.measureText(t), a = m.actualBoundingBoxAscent || 74, dd = Math.max(0, m.actualBoundingBoxDescent || 0), s = h / (a + dd) * fill; g.translate(x, y + h * (0.5 + fill / 2) - dd * s); g.scale(Math.min(w / m.width, s * 1.25), s); g.fillStyle = col; g.fillText(t, 0, 0); g.restore();
   };
   text(DECAL.name, 'QUILL', '#23211d'); text(DECAL.model, 'OB-4', '#23211d'); text(DECAL.sub, 'GROUNDWORKS', '#23211d');
   { const [x, y, w, h] = box(DECAL.hazard); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = '#e9b41e'; g.fillRect(x, y, w, h); g.fillStyle = '#1b1a18'; for (let i = -2; i < 22; i++) { g.beginPath(); const o = x + i * 44; g.moveTo(o, y + h); g.lineTo(o + 22, y + h); g.lineTo(o + 22 + h * 0.7, y); g.lineTo(o + h * 0.7, y); g.fill(); } g.restore(); }
@@ -91,7 +91,7 @@ export function surfMaterial(opts: { decals?: THREE.Texture; side?: THREE.Side; 
       vec3 wN = normalize(vWN);
       vec4 nz = texture2D(uNoise, vObj.zy * .43 + vObj.x * .31), nf = texture2D(uNoise, vObj.zy * 2.3 + vObj.x * 1.7);
       { float h = clamp((vWP.y - uBaseY) / 2.6, 0., 1.);
-        float lvl = uDirt * vSrf.w * (1.35 - 1.05 * h + .35 * max(0., wN.y));
+        float lvl = uDirt * vSrf.w * (1.12 - .82 * h + .35 * max(0., wN.y));
         gDirt = smoothstep(.62, .98, nz.b * .55 + nf.r * .5 + lvl * .75 - .05) * clamp(lvl * 2.2, 0., .93);
         float film = clamp(uDirt * vSrf.w * .33 * (1.2 - h), 0., .4);
         float chip = smoothstep(.69, .74, nf.r * .6 + nz.r * .5) * vSrf.z * smoothstep(.05, .5, uDirt + .15) * .55;
