@@ -9,7 +9,7 @@ export const shared = {
   uLamp: { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Vector4(0, -100, 0, 0)) }, uNight: { value: 0 }, uFogSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
 };
 /** Soil colours, sRGB. Order of SOILS. */
-export const SOIL_HEX: Record<string, number> = { topsoil: 0x5d4329, clay: 0x8f603d, sand: 0xcdaa6c, gravel: 0x918b80, rock: 0x77736d, asphalt: 0x3d3e41, concrete: 0xa6a39b };
+export const SOIL_HEX: Record<string, number> = { topsoil: 0x5d4329, clay: 0x8f603d, sand: 0xcdaa6c, gravel: 0x918b80, rock: 0x77736d, asphalt: 0x3d3e41, concrete: 0xa6a39b, mud: 0x3f2e1d };
 
 const wrapIdx = (v: number, n: number) => ((v % n) + n) % n;
 /** Tileable noise. R fine grain, G cellular clods (1 = clod centre), B soft clouds, A streaks. Also a matching normal map from R+G. */

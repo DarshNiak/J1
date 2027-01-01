@@ -3,8 +3,8 @@ import type { PropKind, Soil } from '../contracts';
 import { B, bakeSound } from './recipes';
 import Baker from './bake.worker?worker&inline';
 
-export const DIG_LOOP: Record<Soil, string> = { topsoil: 'dig_topsoil', clay: 'dig_clay', sand: 'dig_sand', gravel: 'dig_gravel', rock: 'dig_rock', asphalt: 'dig_asphalt', concrete: 'dig_rock' };
-export const POUR_LOOP: Record<Soil, string> = { topsoil: 'pour_soft', clay: 'pour_soft', sand: 'pour_grain', gravel: 'pour_grain', rock: 'pour_rock', asphalt: 'pour_rock', concrete: 'pour_rock' };
+export const DIG_LOOP: Record<Soil, string> = { topsoil: 'dig_topsoil', clay: 'dig_clay', sand: 'dig_sand', gravel: 'dig_gravel', rock: 'dig_rock', asphalt: 'dig_asphalt', concrete: 'dig_rock', mud: 'dig_clay' };
+export const POUR_LOOP: Record<Soil, string> = { topsoil: 'pour_soft', clay: 'pour_soft', sand: 'pour_grain', gravel: 'pour_grain', rock: 'pour_rock', asphalt: 'pour_rock', concrete: 'pour_rock', mud: 'pour_soft' };
 export const HIT: Record<PropKind, string> = {
   truck: 'hit_sheet', cone: 'hit_plastic', barrier: 'hit_plastic', pipe: 'hit_pipe', pallet: 'hit_wood', boulder: 'hit_stone', barrel: 'hit_sheet', log: 'hit_wood',
   trench_box: 'hit_steel', concrete_block: 'hit_concrete', house: 'hit_brick', shed: 'hit_wood', tree: 'hit_wood', fence: 'hit_wood', portaloo: 'hit_plastic', sign: 'hit_thin',

@@ -23,7 +23,7 @@ export interface Controls {
 }
 
 // ---------- simulation state ----------
-export type Soil = 'topsoil' | 'clay' | 'sand' | 'gravel' | 'rock' | 'asphalt' | 'concrete';
+export type Soil = 'topsoil' | 'clay' | 'sand' | 'gravel' | 'rock' | 'asphalt' | 'concrete' | 'mud';
 export interface WheelState { // order: frontLeft, frontRight, rearLeft, rearRight
   pos: V3; steer: number; spin: number; // pos = hub, machine frame; spin = accumulated roll angle
   load: number; slip: number; sink: number; contact: boolean; surface: Soil;
@@ -163,7 +163,7 @@ export interface Sim {
   /** Put the machine upright at the spawn, or here. */
   recover(at?: { x: number; z: number; yaw: number }): void;
 }
-export const SOILS: Soil[] = ['topsoil', 'clay', 'sand', 'gravel', 'rock', 'asphalt', 'concrete'];
+export const SOILS: Soil[] = ['topsoil', 'clay', 'sand', 'gravel', 'rock', 'asphalt', 'concrete', 'mud'];
 export interface Input {
   readonly controls: Controls;
   update(dt: number, s: MachineState): void;

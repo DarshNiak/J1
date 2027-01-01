@@ -6,7 +6,7 @@ import { ENGINE_BASE_RPM } from './engine-samples';
 import { Loop, Mixer, Param, slow } from './mixer';
 import { SPEC } from '../spec';
 
-const SURFACE: Record<Soil, 0 | 1 | 2> = { topsoil: 2, clay: 2, sand: 2, gravel: 1, rock: 1, asphalt: 0, concrete: 0 };
+const SURFACE: Record<Soil, 0 | 1 | 2> = { topsoil: 2, clay: 2, sand: 2, gravel: 1, rock: 1, asphalt: 0, concrete: 0, mud: 2 };
 /** Convolvers insist on the context's own rate. */
 function atRate(c: BaseAudioContext, b: AudioBuffer): AudioBuffer {
   const x = b.getChannelData(0), k = b.sampleRate / c.sampleRate, out = c.createBuffer(1, Math.ceil(x.length / k) + 1, c.sampleRate), y = out.getChannelData(0);

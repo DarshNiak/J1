@@ -27,6 +27,7 @@ export const SOIL: Record<Soil, SoilParams> = {
   rock: S(2400, 4e6, 600, 42, 2e7, 400e3, 41, 99, 0.75, 0.02, true, 0),
   asphalt: S(2300, 130e3, 500, 40, 2.5e6, 300e3, 40, 99, 0.92, 0.014, true, 0),
   concrete: S(2400, 5e6, 500, 42, 2e7, 400e3, 41, 99, 0.86, 0.014, true, 0),
+  mud: S(1650, 2.5e3, 1200, 8, 45e3, 30e3, 14, 0.3, 0.32, 0.16, false, 0.85),
 };
 export const SP: SoilParams[] = SOILS.map((s) => SOIL[s]);
 export const SI = Object.fromEntries(SOILS.map((s, i) => [s, i])) as Record<Soil, number>;

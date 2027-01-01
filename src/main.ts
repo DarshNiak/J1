@@ -7,6 +7,7 @@ import { createAudio } from './audio';
 import { createGame } from './career';
 
 async function boot() {
+  if (location.hash.startsWith('#offroad')) return (await import('./offroad/boot')).bootOffroad(document.getElementById('view') as HTMLCanvasElement, document.getElementById('controls')!, document.getElementById('ui')!);
   const bus = createBus();
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const sim = await createSim(bus);

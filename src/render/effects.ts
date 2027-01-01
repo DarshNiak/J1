@@ -7,7 +7,7 @@ import { SOIL_HEX, castInstanced, shared } from './materials';
 import { HEIGHT_GLSL, type Ground } from './terrain';
 import type { Machine } from './machine';
 
-const MAX = 420, R = rng(99), DUST: Record<Soil, number> = { topsoil: 0x8a7458, clay: 0xb18660, sand: 0xdcc596, gravel: 0xb5afa4, rock: 0xaaa69f, asphalt: 0x8b8a88, concrete: 0xc4c1ba };
+const MAX = 420, R = rng(99), DUST: Record<Soil, number> = { topsoil: 0x8a7458, clay: 0xb18660, sand: 0xdcc596, gravel: 0xb5afa4, rock: 0xaaa69f, asphalt: 0x8b8a88, concrete: 0xc4c1ba, mud: 0x5a432c };
 const tc = new THREE.Color(), v = new THREE.Vector3(), w = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e3 = new THREE.Euler(), s3 = new THREE.Vector3();
 class Particles {
   mesh: THREE.Mesh; light = new THREE.Color(1, 1, 1); private p = new Float32Array(MAX * 4); private c = new Float32Array(MAX * 4); private k = new Float32Array(MAX * 2); private vel = new Float32Array(MAX * 3); private life = new Float32Array(MAX); private max = new Float32Array(MAX); private grow = new Float32Array(MAX); private al = new Float32Array(MAX); private g = new Float32Array(MAX); private head = 0; private geo = new THREE.InstancedBufferGeometry();

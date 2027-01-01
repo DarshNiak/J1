@@ -6,7 +6,7 @@ import { clamp, smooth } from './dsp';
 import { Loop, Mixer } from './mixer';
 import type { Ear } from './world';
 
-const BLOW: Record<Soil, [string, number]> = { rock: ['blow_rock', 1], concrete: ['blow_concrete', 1], asphalt: ['blow_asphalt', 0.95], gravel: ['blow_soil', 0.9], topsoil: ['blow_soil', 0.75], clay: ['blow_soil', 0.75], sand: ['blow_soil', 0.65] };
+const BLOW: Record<Soil, [string, number]> = { rock: ['blow_rock', 1], concrete: ['blow_concrete', 1], asphalt: ['blow_asphalt', 0.95], gravel: ['blow_soil', 0.9], topsoil: ['blow_soil', 0.75], clay: ['blow_soil', 0.75], sand: ['blow_soil', 0.65], mud: ['blow_soil', 0.6] };
 const WOODEN: PropKind[] = ['pallet', 'bricks', 'log'];
 export class Tools {
   /** 0..1, how much the breaker asks of the engine; the engine voice reads it */
