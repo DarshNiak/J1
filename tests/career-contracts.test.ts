@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PROPS, type Controls } from '../src/contracts';
 import { contractAt, dayKey, faults, levelFor, openSlots, SLOTS, TRADES } from '../src/career/daily';
 import { applyResult, boardOpen, CONTRACT_REP, chapterState, hiredFor, invoice, jobOpen, startKit, TIERS, toolFrom, TOOLS, tuningOf, type Outcome } from '../src/career/economy';
+import { gauge } from '../src/career/objectives';
 import { JOBS } from '../src/career/jobs';
 import { ADVICE, device, drive, Frames, RUN, testSite, verdict, WARM } from '../src/career/phonetest';
 import { freshSave, parseSave } from '../src/career/save';
@@ -70,6 +71,12 @@ describe('contract board', () => {
 });
 
 describe('breaker and forks', () => {
+  it('a load on its side is explained, and a smashed one is neither counted nor waited for in silence', () => {
+    const sim = fakeSim(), j = job('feed'), o = j.objectives[0]; sim.loadSite(j.site); const g = gauge(o, j.site, sim), [a, b] = ['p1', 'p2'].map((id) => sim.props.find((p) => p.def.id === id)!);
+    expect(g(sim).why).toBeUndefined(); a.quat = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }; expect(g(sim).why).toMatch(/side its top is facing/); a.quat = { x: 0, y: 0, z: 0, w: 1 };
+    const m = markerOf(j.site, 'store').shape; for (const q of [a, b]) { q.pos.x = m.x; q.pos.z = m.z; } expect(g(sim).done).toBe(true);
+    b.pos = { x: 500, y: -50, z: 500 }; expect(g(sim)).toMatchObject({ done: false, text: 'Broken' });
+  });
   const done = (s: ReturnType<typeof freshSave>, ...ids: string[]) => { for (const id of ids) s.jobs[id] = { stars: 3, best: 200, plays: 1 }; };
   it('the first job for each tool lends it, later ones hire it, and an owner pays nothing', () => {
     for (const t of ['breaker', 'forks'] as const) {

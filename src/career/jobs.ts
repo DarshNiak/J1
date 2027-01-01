@@ -173,7 +173,7 @@ export const JOBS: JobDef[] = [
         ...fence('fn', -30, 27, 24, 'x'), ...trees('t', [-25, 20], [-18, 23], [20, 22], [27, 12], [-28, -4], [30, -20]), p('shed', 'shed', -24, -22),
       ],
       spawn: { x: 0, z: -12, yaw: 0 },
-      markers: [rect('burn', 'place', 0, 17, 7, 4, 'Burn patch')],
+      markers: [rect('burn', 'place', 0, 17, 8, 4, 'Burn patch')],
     },
   },
   {
@@ -184,7 +184,7 @@ export const JOBS: JobDef[] = [
       { who: 'nora', text: 'Tines flat and low, drive right in, tip back, then lift. Carry it by your knees, not over your head.' },
     ],
     radio: [
-      { stage: 1, line: { who: 'nora', text: 'If the back wheels feel light, they are. Put it down and have a think.' } },
+      { stage: 1, line: { who: 'nora', text: 'If a pallet ends up on its side, do not swear at it. Push it high up, from the side its top is facing.' } },
     ],
     done: [
       { who: 'client', name: 'Kola Abara', text: 'Two pallets, no split bags. The last man left a trail. The crows still ask about him.' },
@@ -289,7 +289,7 @@ export const JOBS: JobDef[] = [
     tips: [{ stage: 1, tip: 'breakStand' }, { stage: 1, tip: 'breakPress' }, { stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'stabsUp' }],
     objectives: [
       { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.14, frac: 0.92, text: 'Break up the patio' },
-      { id: 'h', stage: 2, kind: 'heap', marker: 'tip', m3: 0.4, text: 'Scoop the rubble into the patch' },
+      { id: 'h', stage: 2, kind: 'heap', marker: 'tip', m3: 0.3, text: 'Scoop the rubble into the patch' },
     ],
     site: {
       id: 'patio', name: 'Larch Close, number 9', seed: 34, biome: 'suburb', hour: 10.5, weather: 'clear', wetness: 0.15, layers: EARTH,

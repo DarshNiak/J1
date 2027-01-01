@@ -49,6 +49,9 @@ const m = (v: number) => `${v.toFixed(2)} m`;
 
 /** A trench station counts when it is this close to the target depth. */
 export const DEPTH_TOL = 0.06;
+/** The breaker can smash a block or a boulder. The physics keeps it in the list, parked far below the map. */
+const broken = (q: PropState) => q.pos.y < -20;
+const fork = (q: PropState) => q.def.kind === 'pallet' || q.def.kind === 'bricks';
 const HARD = new Set(['rock', 'concrete', 'asphalt']);
 /** Slack on how deep ground must be cracked. */
 export const BREAK_TOL = 0.03;
@@ -163,8 +166,11 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
       return { done: tt >= o.tonnes, progress: clamp(tt / o.tonnes), text: `${tt.toFixed(1)} / ${o.tonnes.toFixed(1)} t`, accuracy: clamp(1 - Math.max(0, tt / o.tonnes - 1.15) * 1.5) };
     };
     case 'place': return (sim) => {
-      let c = 0, text = '', why: string | undefined;
-      for (const q of sim.props) if (o.props.includes(q.def.id)) {
+      let c = 0, text = '', why: string | undefined, left = 0;
+      for (const q of sim.props) if (o.props.includes(q.def.id) && !broken(q)) {
+        left++;
+        // off its feet, the tines cannot get under it
+        if (fork(q) && 1 - 2 * (q.quat.x ** 2 + q.quat.z ** 2) < 0.5) why = 'That load has gone over. Push it high up, from the side its top is facing, and it stands again. Pushing at the bottom only rolls it further.';
         const b = bodyOf(q); if (!inShape(shape!, b.x, b.z)) continue;
         if (sim.state.forks?.ids.includes(q.def.id)) { text = 'Set it down'; continue; }
         if (o.below === undefined) { c++; continue; }
@@ -173,12 +179,12 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
         if (mid >= o.below && proud <= 0) c++;
         else if (mid >= 0.1) { text = proud > 0 ? 'Sticking up' : 'Not down yet'; why = 'Part of it is above the ground. Push the high end along the trench, or dig that end out, until it lies flat in the bottom.'; }
       }
-      const done = c >= o.count;
+      const done = c >= o.count; if (left < o.count) { text = 'Broken'; why = 'Too many are in pieces to finish this. Pause and start again.'; }
       return { done, progress: clamp(c / o.count), text: done || !text ? `${c} / ${o.count}` : text, accuracy: null, why: done ? undefined : why };
     };
     case 'clear': return (sim) => {
       let c = 0;
-      for (const q of sim.props) if (o.props.includes(q.def.id) && !inShape(shape!, bodyOf(q).x, bodyOf(q).z)) c++;
+      for (const q of sim.props) if (o.props.includes(q.def.id) && !broken(q) && !inShape(shape!, bodyOf(q).x, bodyOf(q).z)) c++;
       return { done: c >= o.props.length, progress: c / o.props.length, text: `${c} / ${o.props.length}`, accuracy: null };
     };
   }
