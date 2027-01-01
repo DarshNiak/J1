@@ -8,6 +8,8 @@ import { shapeDist, TILE, TILES, type TerrainImpl } from './terrain';
 /** Contacts between machine links and props, refreshed after every world step and solved by the machine. */
 /** Collision groups, member bits << 16 | bits it meets: 1 ground, 2 stands on the ground, 4 props and machine. */
 const GROUND = 0x10002, FOOT = 0x20001, THING = 0x40004, BOTH = 0x60005;
+/** Fork pockets under pallet and bricks, metres: clear height, half thickness of the four corner blades, and their length along the diagonal from the corner. */
+export const POCKET = { height: 0.22, foot: 0.01, flare: 0.06 };
 export const MAXC = 40, MAXB = 24;
 export class Contacts {
   n = 0;
@@ -100,8 +102,14 @@ export class PropWorld {
     else if (def.kind === 'car') { box(0, 0.5, 0, hx, 0.32, hz); box(0, 1.1, -0.2, hx * 0.8, 0.32, hz * 0.5); }
     else if (def.kind === 'cone') { box(0, 0.03, 0, hx, 0.03, hz); put(RAPIER.ColliderDesc.cone(hy - 0.03, hx * 0.7).setTranslation(0, hy, 0)); }
     else if (pockets) { // load on feet: fork pockets from all four sides
-      const P = 0.115, f = 0.06; put(RAPIER.ColliderDesc.roundCuboid(hx - 0.02, hy - P / 2 - 0.02, hz - 0.02, 0.02).setTranslation(0, hy + P / 2, 0));
-      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) put(RAPIER.ColliderDesc.roundCuboid(f - 0.02, P / 2 - 0.02, f - 0.02, 0.02).setTranslation(a * (hx - f), P / 2, b * (hz - f)));
+      const P = POCKET.height, f = POCKET.foot, g = POCKET.flare, e = 0.03, pts: number[] = [];
+      for (const x of [-hx, hx]) for (const z of [-hz, hz]) { const i = x - Math.sign(x) * e, k = z - Math.sign(z) * e; pts.push(x, hy * 2, z, x, P + e, z, i, P, k); } // the deck's lower edge is chamfered: a tine nose rides in under it
+      put(RAPIER.ColliderDesc.convexHull(new Float32Array(pts))!);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { // a thin blade from each corner pointing at the middle: whichever side the tines come from, it nudges the load into line
+        const X = (d: number, n: number) => a * (hx - d * Math.SQRT1_2 - n * Math.SQRT1_2), Z = (d: number, n: number) => b * (hz - d * Math.SQRT1_2 + n * Math.SQRT1_2), h: number[] = [];
+        for (const y of [0, P]) h.push(a * hx, y, b * hz, X(f, f), y, Z(f, f), X(f, -f), y, Z(f, -f), X(g, f), y, Z(g, f), X(g, -f), y, Z(g, -f));
+        put(RAPIER.ColliderDesc.convexHull(new Float32Array(h))!);
+      }
       put(RAPIER.ColliderDesc.roundCuboid(hx - 0.05, hy - 0.05, hz - 0.05, 0.05).setTranslation(0, hy, 0)); cols[cols.length - 1].setCollisionGroups(FOOT); // one plain block for the ground
     }
     else if (k.mass >= 500 && dyn) put(RAPIER.ColliderDesc.roundCuboid(hx - 0.05, hy - 0.05, hz - 0.05, 0.05).setTranslation(0, hy, 0)); // chamfered, so a cutting edge can wedge underneath
@@ -137,10 +145,11 @@ export class PropWorld {
     this.boxes = boxes; this.mcols = []; this.linkBodies = [];
     for (let i = 0; i < 10; i++) this.linkBodies.push(i === 4 ? null : this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 500, 0)));
     const lw = L.width / 2, wedge = new Float32Array([lw, 0, 0, -lw, 0, 0, lw, -0.05, 0, -lw, -0.05, 0, lw, -0.05, L.depth - 0.25, -lw, -0.05, L.depth - 0.25, lw, 0, L.depth, -lw, 0, L.depth, lw, -0.006, L.depth, -lw, -0.006, L.depth]);
-    const fw = K2.width / 2, tine = new Float32Array([fw, 0, 0, -fw, 0, 0, fw, -K2.thickness, 0, -fw, -K2.thickness, 0, fw, 0, K2.length - 0.35, -fw, 0, K2.length - 0.35, fw, -K2.thickness, K2.length, -fw, -K2.thickness, K2.length, fw * 0.8, 0.008 - K2.thickness, K2.length, -fw * 0.8, 0.008 - K2.thickness, K2.length]);
+    // tines taper to a low, narrow nose, more on the outside, so they find the pocket and centre the load
+    const fw = K2.width / 2, th = K2.thickness, tl = K2.length, tine = (o: number) => new Float32Array([fw, 0, 0, -fw, 0, 0, fw, -th, 0, -fw, -th, 0, fw, 0, tl - 0.35, -fw, 0, tl - 0.35, fw, -th, tl - 0.35, -fw, -th, tl - 0.35, -o * fw, 0.008 - th, tl, -o * fw, -th, tl, -o * fw * 0.5, 0.008 - th, tl, -o * fw * 0.5, -th, tl]);
     const firstRear = boxes.findIndex((b) => b[0] === 7);
     boxes.forEach((b, i) => {
-      const id = this.breaker && i === firstRear ? CHISEL : i, tip = this.forks && (i === 8 || i === 9), d = tip ? RAPIER.ColliderDesc.convexHull(tine)! : i === 8 ? RAPIER.ColliderDesc.convexHull(wedge)! : b[8] ? RAPIER.ColliderDesc.cylinder(b[1], b[3]).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }) : RAPIER.ColliderDesc.cuboid(b[1], b[2], b[3]).setRotation({ x: Math.sin((b[7] ?? 0) / 2), y: 0, z: 0, w: Math.cos((b[7] ?? 0) / 2) });
+      const id = this.breaker && i === firstRear ? CHISEL : i, tip = this.forks && (i === 8 || i === 9), d = tip ? RAPIER.ColliderDesc.convexHull(tine(Math.sign(b[4])))! : i === 8 ? RAPIER.ColliderDesc.convexHull(wedge)! : b[8] ? RAPIER.ColliderDesc.cylinder(b[1], b[3]).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }) : RAPIER.ColliderDesc.cuboid(b[1], b[2], b[3]).setRotation({ x: Math.sin((b[7] ?? 0) / 2), y: 0, z: 0, w: Math.cos((b[7] ?? 0) / 2) });
       d.setCollisionGroups(THING); (tip ? d.setTranslation(b[4], 0, 0) : d.setTranslation(b[4], b[5], b[6])).setSolverGroups(0).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL).setDensity(0);
       this.mcols.push({ col: this.world.createCollider(d, this.linkBodies[b[0]]!), link: b[0], id });
     });

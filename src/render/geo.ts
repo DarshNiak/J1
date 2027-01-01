@@ -96,6 +96,12 @@ export class Geo {
     return this;
   }
   /** Extrudes a side-view polygon [a, y] along X, width w centred on x. z = a * dir. Chamfered rims, smooth round corners under ~40 deg. */
+  /** Flat-faced solid between two four-cornered ends listed in the same order round. */
+  loft(a: number[][], b: number[][], s: Surf): this {
+    const mid = [0, 1, 2].map((k) => (a.reduce((t, p) => t + p[k], 0) + b.reduce((t, p) => t + p[k], 0)) / 8);
+    const face = (q: number[][]) => { const u = q[2].map((v, k) => v - q[0][k]), w = q[3].map((v, k) => v - q[1][k]); let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; if (n.reduce((t, v, k) => t + v * (q[0][k] + q[2][k] - 2 * mid[k]), 0) < 0) n = n.map((v) => -v); const i = q.map((c) => this.v(c[0], c[1], c[2], n[0], n[1], n[2], s)); this.quad(i[0], i[1], i[2], i[3]); };
+    face(a); face(b); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; face([a[i], a[j], b[j], b[i]]); } return this;
+  }
   prism(poly: P2[], x: number, w: number, s: Surf, b = 0.008, dir = 1): this {
     let area = 0; const n = poly.length;
     for (let i = 0; i < n; i++) { const p = poly[i], q = poly[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }

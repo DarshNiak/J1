@@ -72,8 +72,9 @@ export function briefScreen(s: Save, job: JobDef, a: { back: Act; start: Act; fi
   return h('div', { class: 'screen page brief', testid: 'screen-brief' },
     h('header', { class: 'bar' }, back(a.back, job.contract ? 'Contracts' : 'Jobs'), head(job.title)),
     h('div', { class: 'cols' },
-      h('section', {}, first ? h('p', { class: 'intro' }, ch.intro) : null, radioLog(job.brief), job.services ? h('p', { class: 'hazard' }, h('b', {}, 'In the ground: '), job.services) : null,
-        swap ? h('div', { class: 'hazard kit-warn', testid: 'kit-warning' }, h('p', {}, h('b', {}, 'Wrong tool on: '), `this job starts with ${swap}.`), btn(`Fit ${swap}`, 'btn-fit', () => a.fit(wrong))) : null, h('h3', {}, 'The job'), h('ol', { class: 'steps' }, steps)),
+      h('section', {}, swap ? h('div', { class: 'hazard kit-warn', testid: 'kit-warning' }, h('p', {}, h('b', {}, 'Wrong tool on: '), `this job starts with ${swap}.`), btn(`Fit ${swap}`, 'btn-fit', () => a.fit(wrong))) : null,
+        first ? h('p', { class: 'intro' }, ch.intro) : null, radioLog(job.brief), job.services ? h('p', { class: 'hazard' }, h('b', {}, 'In the ground: '), job.services) : null,
+        h('h3', {}, 'The job'), h('ol', { class: 'steps' }, steps)),
       h('section', {}, h('div', { class: 'plan-box', html: sitePlan(job) }),
         h('dl', { class: 'facts' }, fact('Pays', s.jobs[job.id] ? 'Repeat rate' : money(job.fee)), fact('Time star', `under ${mmss(job.par)}`), fact('Fuel star', `under ${fuelPar(job).toFixed(1)} L`), job.timeLimit ? fact('Hard limit', mmss(job.timeLimit)) : fact('Hard limit', 'None'), ...(job.tools ?? []).map((t) => { const f = toolFrom(s, job, t)!; return fact(TOOLS[t].name, f === 'hire' ? `Hire ${money(TOOLS[t].hire)}` : source[f]); })))),
     h('footer', { class: 'foot' }, btn(s.jobs[job.id] ? 'Do it again' : 'Climb in', 'btn-start', a.start, 'go big')));

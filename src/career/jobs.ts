@@ -288,18 +288,18 @@ export const JOBS: JobDef[] = [
     ],
     tips: [{ stage: 1, tip: 'breakStand' }, { stage: 1, tip: 'breakPress' }, { stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'stabsUp' }],
     objectives: [
-      { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.14, frac: 0.85, text: 'Break up the patio' },
+      { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.14, frac: 0.92, text: 'Break up the patio' },
       { id: 'h', stage: 2, kind: 'heap', marker: 'tip', m3: 0.4, text: 'Scoop the rubble into the patch' },
     ],
     site: {
       id: 'patio', name: 'Larch Close, number 9', seed: 34, biome: 'suburb', hour: 10.5, weather: 'clear', wetness: 0.15, layers: EARTH,
-      ground: [road(0, 24, 39, 3.2), road(0, -5, 1.3, 1, 'concrete', 0.14)],
+      ground: [road(0, 24, 39, 3.2), road(0, -5, 1.05, 0.85, 'concrete', 0.14)],
       props: [
         p('house', 'house', -15, -14, 0.1), p('house2', 'house', 22, -12), p('shed', 'shed', 13, -17), ...fence('fb', -14, -22, 11, 'x'), ...trees('t', [-26, 8], [27, 8], [3, -28], [-20, 14]),
         p('car', 'car', -12, 19.5, Q), p('lamp', 'lamp', 4, 19.5), p('loo', 'portaloo', -11, 9), p('brk', 'bricks', -12, 5), p('pal', 'pallet', -13, 2.5),
       ],
       spawn: { x: 0, z: 0, yaw: 0 },
-      markers: [rect('slab', 'dig', 0, -5, 1.2, 0.9, 'Patio', { depth: 0.14 }), rect('tip', 'dump', 10, -6, 2.6, 3.4, 'Tip here')],
+      markers: [rect('slab', 'dig', 0, -5, 1.1, 0.9, 'Patio', { depth: 0.14 }), rect('tip', 'dump', 10, -6, 2.6, 3.4, 'Tip here')],
     },
   },
   // ===== 4 Stone =====

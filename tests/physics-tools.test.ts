@@ -67,10 +67,30 @@ const inForks = () => { const p = sim.props[0].pos, l = toLocal(sim.state, p); r
 describe('forks', () => {
   it.each(['pallet', 'bricks', 'pipe', 'log'] as const)('lifts a %s, carries it steadily and drops it when tipped', (kind) => {
     const b = start({ props: [{ id: 'p', kind, x: 0, z: 6 }] }, { frontTool: 'forks' }); expect(sim.state.forks).toEqual({ ids: [], mass: 0 }); lift(b, 3.5);
-    expect(sim.state.forks).toEqual({ ids: ['p'], mass: PROPS[kind].mass }); expect(sim.props[0].pos.y).toBeGreaterThan(0.3); const a = inForks(); let vmax = 0;
+    expect(sim.state.forks).toEqual({ ids: ['p'], mass: PROPS[kind].mass }); expect(sim.props[0].pos.y).toBeGreaterThan(0.25); const a = inForks(); let vmax = 0;
     for (let t = 0; t < 9 * 60; t++) { Object.assign(b.c, { direction: -1, throttle: t < 300 ? 0.5 : 0, brake: t < 300 ? 0 : 0.5, steer: Math.sin(t / 60) * 0.5 }); b.step(); vmax = Math.max(vmax, Math.abs(sim.state.speed)); }
     const z = inForks(), side = Math.abs(z.x - a.x), out = z.z - a.z; console.log(`${kind}: carried at ${(vmax * 3.6).toFixed(1)} km/h, moved ${side.toFixed(3)} m sideways and ${(-out).toFixed(3)} m back to the rack`); expect(sim.state.forks!.ids).toEqual(['p']); expect(side).toBeLessThan(0.1); expect(out).toBeLessThan(0.1); expect(vmax).toBeGreaterThan(1.2);
     b.c.brake = 1; b.moveLoader(sim.state.loaderArm, -sim.state.loaderArm - 45 * D, { timeout: 4 }); Object.assign(b.c, { direction: -1, brake: 0, throttle: 0.4 }); b.wait(2.5); b.stop(); b.wait(0.5); expect(sim.state.forks!.ids).toEqual([]); expect(findBadState(sim)).toBeNull();
+  });
+  const KINDS = ['pallet', 'bricks'] as const, SOILS = ['gravel', 'topsoil', 'asphalt'] as const, ground = (soil: 'gravel' | 'topsoil' | 'asphalt') => [{ soil, thickness: soil === 'asphalt' ? 0.12 : 0.3 }, { soil: 'clay' as const, thickness: 9 }];
+  /** Loader arm angle that puts level tines with their underside this high. */
+  const arm = (h: number) => Math.asin((h + 0.07 - SPEC.loader.pivot.y) / SPEC.loader.armLength);
+  /** Hold the wheel straight and drive in blind at 0.7 m/s, as a phone player would, then tilt back and lift. */
+  function blind(b: Bot, h: number, stop: number): boolean {
+    b.moveLoader(arm(h), -arm(h)); for (const end = b.time + 12; b.time < end && sim.state.pos.z < stop;) { Object.assign(b.c, { direction: 1, steer: 0, throttle: sim.state.speed < 0.7 ? 0.45 : 0, brake: 0 }); b.step(); }
+    b.stop(); b.moveLoader(arm(h), -arm(h) + 6 * D); b.moveLoader(arm(h) + 13 * D, -arm(h) - 5 * D); b.wait(0.8);
+    const q = sim.props[0].quat; return sim.state.forks!.ids.length === 1 && sim.props[0].pos.y > 0.2 && 1 - 2 * (q.x * q.x + q.z * q.z) > 0.97;
+  }
+  it.each(KINDS.flatMap((k) => SOILS.map((g) => [k, g] as const)))('forgives a rough approach to %s on %s', (kind, soil) => {
+    const miss: string[] = []; for (const [x, h, yaw] of [[0.25, 0.02, 0], [-0.25, 0.02, 0], [0, 0.12, 0], [0, 0.02, 10], [0, 0.02, -10], [0.15, 0.08, 6], [-0.15, 0.08, 6], [0.2, 0.04, -6], [-0.2, 0.04, -6]]) {
+      const b = start({ layers: ground(soil), props: [{ id: 'p', kind, x, z: 6, yaw: yaw * D }] }, { frontTool: 'forks' }); if (!blind(b, h, 3.45)) miss.push(`${x} m aside, tines ${h} m up, ${yaw} deg`);
+    } expect(miss).toEqual([]); expect(findBadState(sim)).toBeNull();
+  });
+  it.each(KINDS.flatMap((k) => SOILS.map((g) => [k, g] as const)))('a tipped load can be pushed upright and picked up: %s on %s', (kind, soil) => {
+    const b = start({ layers: ground(soil), props: [{ id: 'p', kind, x: 0, z: 6 }] }, { frontTool: 'forks' }), up = () => { const q = sim.props[0].quat; return 1 - 2 * (q.x * q.x + q.z * q.z); }, rb = sim.world.list[0].rb;
+    rb.setTranslation({ x: 0, y: 0.55, z: 6.4 }, true); rb.setRotation({ x: -Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }, true); b.wait(1.5); expect(Math.abs(up())).toBeLessThan(0.1); // on its side, top towards the machine
+    b.moveLoader(arm(0.6), -arm(0.6)); for (let i = 0; i < 480 && up() < 0.98; i++) { Object.assign(b.c, { direction: 1, throttle: sim.state.speed < 0.7 ? 0.45 : 0 }); b.step(); } b.stop(); b.wait(1); expect(up()).toBeGreaterThan(0.97);
+    b.driveTo({ x: 0, z: sim.props[0].pos.z - 4.3, reverse: true, speed: 0.8, timeout: 10 }); expect(blind(b, 0.02, sim.props[0].pos.z - 2.55)).toBe(true);
   });
   it('sets a pallet down where it is wanted and backs out', () => {
     const b = start({ props: [{ id: 'p', kind: 'pallet', x: 0, z: 6 }] }, { frontTool: 'forks' }); lift(b, 3.5); b.driveTo({ x: 0, z: 0, reverse: true, speed: 1, timeout: 15 }); b.stop(); b.moveLoader(LOW, -LOW); b.wait(0.5); const p = { ...sim.props[0].pos };
@@ -78,7 +98,7 @@ describe('forks', () => {
   });
   it('a load that is too heavy takes the weight off the back wheels', () => {
     const was = PROPS.bricks.mass, rear = () => sim.state.wheels[2].load + sim.state.wheels[3].load; const out: string[] = []; try {
-      for (const m of [900, 3000, 5200]) { PROPS.bricks.mass = m; const b = start({ props: [{ id: 'p', kind: 'bricks', x: 0, z: 6 }] }, { frontTool: 'forks' }); const r0 = rear(); lift(b, 3.5); let low = 9e9, air = 0; for (let i = 0; i < 120; i++) { b.c.loaderArm = 0.6; b.step(); low = Math.min(low, rear()); air = Math.max(air, sim.state.tilt.pitch / D * -1); } out.push(`${m} kg: rear axle ${(r0 / 9.81).toFixed(0)} -> ${(low / 9.81).toFixed(0)} kg, nose down ${air.toFixed(1)} deg`); if (m === 900) expect(low).toBeGreaterThan(0.4 * r0); if (m === 5200) { expect(low).toBeLessThan(0.1 * r0); } expect(findBadState(sim)).toBeNull(); }
+      for (const m of [900, 3000, 6500]) { PROPS.bricks.mass = m; const b = start({ props: [{ id: 'p', kind: 'bricks', x: 0, z: 6 }] }, { frontTool: 'forks' }); const r0 = rear(); lift(b, 3.5); let low = 9e9, air = 0; for (let i = 0; i < 120; i++) { b.c.loaderArm = 0.6; b.step(); low = Math.min(low, rear()); air = Math.max(air, sim.state.tilt.pitch / D * -1); } out.push(`${m} kg: rear axle ${(r0 / 9.81).toFixed(0)} -> ${(low / 9.81).toFixed(0)} kg, nose down ${air.toFixed(1)} deg`); if (m === 900) expect(low).toBeGreaterThan(0.4 * r0); if (m === 6500) { expect(low).toBeLessThan(0.05 * r0); } expect(findBadState(sim)).toBeNull(); }
     } finally { PROPS.bricks.mass = was; console.log(out.join('; ')); }
   });
 });

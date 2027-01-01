@@ -247,7 +247,10 @@ export function faults(j: JobDef): string[] {
       if (o.count > o.props.length) bad(`${o.id} wants more than there is`);
       for (const id of o.props) {
         const p = s.props.find((e) => e.id === id)!, face = Math.atan2(m!.x - p.x, m!.z - p.z); if (!stand(p.x - Math.sin(face) * 5, p.z - Math.cos(face) * 5, face) && !j.tools?.length && !o.below) bad(`cannot get behind ${id}`);
-        const L = Math.hypot(m!.x - p.x, m!.z - p.z); for (const w of solid) for (let v = 0; v < L; v += 0.5) if (edge(body(w), p.x + Math.sin(face) * v, p.z + Math.cos(face) * v) < 1) { bad(`${w.id} is between ${id} and the line`); break; }
+        // forks go in square to a side, or across a pipe or log
+        if (j.tools?.includes('forks') && !(PROPS[p.kind].shape === 'cyl' ? [0, 2] : [0, 1, 2, 3]).some((a) => { const w = (p.yaw ?? 0) + a * Q; return stand(p.x - Math.sin(w) * 5, p.z - Math.cos(w) * 5, w); })) bad(`no way to get the forks under ${id}`);
+        const L = Math.hypot(m!.x - p.x, m!.z - p.z); if (j.tools?.includes('forks')) { if (![0, 1, 2, 3].some((a) => stand(m!.x - Math.sin(a * Q) * 6, m!.z - Math.cos(a * Q) * 6, a * Q))) bad(`cannot carry ${id} to the line`); }
+        else for (const w of solid) for (let v = 0; v < L; v += 0.5) if (edge(body(w), p.x + Math.sin(face) * v, p.z + Math.cos(face) * v) < 1) { bad(`${w.id} is between ${id} and the line`); break; }
       }
     } else if (m && o.kind !== 'heap') { if (!stand(m.x, m.z, yaw) && !stand(m.x, m.z, yaw + Q)) bad(`cannot drive to ${o.id}`); }
     else if (m) { if (![0, 1, 2, 3].some((a) => stand(m.x - Math.sin(a * Q) * (shapeR(m) + 2.6), m.z - Math.cos(a * Q) * (shapeR(m) + 2.6), a * Q))) bad(`cannot drive to ${o.id}`); }

@@ -265,7 +265,8 @@ function forksGeo(): THREE.BufferGeometry {
   const g = new Geo(), t = FK.thickness, L = FK.length, h = FK.rackHeight - t, w = FK.rackWidth / 2, ex = FORK_EAR[0] * Math.cos(FORK_EAR[1]), ey = FORK_EAR[0] * Math.sin(FORK_EAR[1]), B = -0.035;
   both((s) => {
     const x = s * FK.spacing / 2; // tine: shank hooked over the carriage bars, then the blade, thinning to the tip
-    g.prism([[-t, 0.5], [-t, -0.02], [-t + 0.014, -t], [L - 0.02, -t], [L, -t + 0.003], [L - 0.008, -t + 0.011], [L - 0.35, 0], [0.03, 0], [0, 0.025], [0, 0.5]], x, FK.width, WORN, 0.005);
+    g.prism([[-t, 0.5], [-t, -0.02], [-t + 0.014, -t], [L - 0.35, -t], [L - 0.35, 0], [0.03, 0], [0, 0.025], [0, 0.5]], x, FK.width, WORN, 0.005);
+    { const e = FK.width / 2, z = L - 0.35, T = -t + 0.008; g.loft([[x - e, 0, z - 0.004], [x + e, 0, z - 0.004], [x + e, -t, z - 0.004], [x - e, -t, z - 0.004]], s > 0 ? [[x - e, T, L], [x - e / 2, T, L], [x - e / 2, -t, L], [x - e, -t, L]] : [[x + e / 2, T, L], [x + e, T, L], [x + e, -t, L], [x + e / 2, -t, L]], WORN); } // narrows towards the middle, like the collider
     g.prism([[-t - 0.025, 0.44], [0.004, 0.44], [0.004, 0.52], [-t - 0.025, 0.52]], x, FK.width * 1.25, DARK, 0.005);
     g.box(s * (w - 0.03), h / 2, B, 0.06, h, 0.05, PAINT, 0.008); g.box(s * 0.2, h * 0.76, B, 0.035, h * 0.46, 0.035, PAINT, 0.005); // frame uprights
     for (const q of [-1, 1]) g.prism([[-0.07, 0.03], [-0.04, -0.045], [0.04, -0.045], [0.05, 0.03], [0.01, 0.2], [-0.07, 0.2]], s * ARMX + q * 0.07, 0.022, BUCKET, 0.005); // arm lugs

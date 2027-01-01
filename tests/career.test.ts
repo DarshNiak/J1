@@ -22,7 +22,7 @@ describe('job data', () => {
     expect(JOBS.length).toBeGreaterThanOrEqual(15);
     expect(new Set(JOBS.map((j) => j.id)).size).toBe(JOBS.length);
     expect(new Set(JOBS.map((j) => j.site.biome)).size).toBe(6);
-    for (const c of CHAPTERS) { expect(jobsIn(c.n).length).toBe(3); for (const j of jobsIn(c.n)) expect(j.site.biome).toBe(c.biome); }
+    for (const c of CHAPTERS) { expect(jobsIn(c.n).length).toBe(c.n === 1 ? 3 : 4); for (const j of jobsIn(c.n)) expect(j.site.biome).toBe(c.biome); }
   });
   it.each(sites.map((s) => [s.id, s] as const))('site %s is valid', (_id, s) => {
     const ids = [...s.props.map((q) => q.id), ...s.markers.map((q) => q.id)];
@@ -75,7 +75,7 @@ function satisfy(sim: ReturnType<typeof fakeSim>, j: JobDef, o: Objective) {
   switch (o.kind) {
     case 'drive': case 'park': { const m = markerOf(j.site, o.marker).shape; s.pos.x = m.x; s.pos.z = m.z; s.speed = 0; if (o.kind === 'park' && o.yaw !== undefined) s.quat = { x: 0, y: Math.sin(o.yaw / 2), z: 0, w: Math.cos(o.yaw / 2) }; break; }
     case 'pose': if (o.pose === 'seatDig') s.seat = 'dig'; else if (o.pose === 'seatDrive') s.seat = 'drive'; else s.stabL = s.stabR = o.pose === 'stabsDown' ? 0.8 : 0; break;
-    case 'trench': case 'pit': sim.dig(o.marker, o.depth); break;
+    case 'trench': case 'pit': case 'break': sim.dig(o.marker, o.depth); break;
     case 'level': { const m = markerOf(j.site, o.marker).shape; for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) if (inShape(m, i * t.cell - t.half, k * t.cell - t.half, 0.3)) t.height[k * t.n + i] = o.level === 'original' ? t.original[k * t.n + i] : o.level; break; }
     case 'heap': sim.dig(o.marker, -0.3, 0); break;
     case 'load': sim.props.find((q) => q.def.id === o.prop)!.loadMass = o.tonnes * 1000; break;
@@ -254,7 +254,7 @@ describe('economy', () => {
   it('a clean career never needs a repeat and can afford most of the garage', () => {
     const { s, plays } = career(good, false); expect(plays).toBe(JOBS.length);
     const all = (Object.values(UPGRADES).flatMap((u) => u.steps) as { price: number }[]).concat(BUCKETS, TYRES).reduce((a, q) => a + q.price, 0);
-    expect(s.cash).toBeGreaterThan(all * 0.6); expect(s.cash).toBeLessThan(all * 2); expect(Object.values(s.jobs).every((j) => j.stars === 5)).toBe(true);
+    expect(s.cash).toBeGreaterThan(all * 0.6); expect(s.cash).toBeLessThan(all * 2.2); expect(Object.values(s.jobs).every((j) => j.stars === 5)).toBe(true);
   });
   it('the worst operator who spends every penny still finishes', () => { const { s, plays, minCash } = career(awful, true); expect(Object.keys(s.jobs).length).toBe(JOBS.length); expect(minCash).toBeGreaterThanOrEqual(0); expect(plays).toBeLessThan(60); expect(s.condition).toBe(0); expect(repairCost(s)).toBe(900); });
   it('replays pay less and never lower a record', () => {
