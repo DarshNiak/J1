@@ -147,6 +147,8 @@ export interface Sim {
   readonly clods: { count: number; max: number; pos: Float32Array; radius: Float32Array; soil: Uint8Array };
   loadSite(site: SiteDef): void;
   setTuning(t: Partial<Tuning>): void;
+  /** Fitted upgrades, for the renderer to show. */
+  readonly tuning?: Readonly<Tuning>;
   step(dt: number, c: Controls): void; // variable frame dt; fixed substeps inside
   /** Put the machine upright at the spawn, or here. */
   recover(at?: { x: number; z: number; yaw: number }): void;

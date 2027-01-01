@@ -73,8 +73,9 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
       if (lost || !site) return; if (sim !== live) live = sim; time += dt; shared.uTime.value = time % 3600; size(); tune(dt);
       const s = sim.state, inCab = cams.mode === 'cab'; ground.sync(R); hideT = inCab ? Math.min(1, hideT + dt * 2) : 0;
       dirt = Math.min(0.9, dirt + dt * (Math.abs(s.speed) * 0.00045 * (1 + 2 * shared.uWet.value) + (s.digForce > 2000 ? 0.0006 : 0))); mach.surf.u.uDirt.value = dirt; mach.surf.u.uBaseY.value = s.pos.y;
+      if (sim.tuning) mach.setRearBucket(sim.tuning.rearBucket);
       mach.update(dt, sim, c, inCab && hideT > 0.9); mach.root.updateMatrixWorld(); props.update(sim.props, dt, sim.terrain); cams.update(dt, sim, ground, sim.props, look); const cam = cams.cam, me = cam.matrixWorld.elements; listener.pos.x = me[12]; listener.pos.y = me[13]; listener.pos.z = me[14]; listener.right.x = me[0]; listener.right.y = me[1]; listener.right.z = me[2];
-      const on = c.lights; if (on !== lastLights) { lastLights = on; lf.visible = lr.visible = on; } if (on) { const k = 0.35 + 0.65 * world.night; lf.intensity = 130 * k; lr.intensity = 90 * k; }
+      const on = c.lights; if (on !== lastLights) { lastLights = on; lf.visible = lr.visible = on; } if (on) { const k = 0.35 + 0.65 * world.night; lf.intensity = 24 * k; lr.intensity = 11 * k; }
       cam.getWorldDirection(fwd); const g = Math.hypot(fwd.x, fwd.z) || 1; focus.set(cam.position.x + fwd.x / g * 6.5, 0, cam.position.z + fwd.z / g * 6.5); grass.centre(cam.position.x + fwd.x / g * TIERS[tier].grassR * 0.34, cam.position.z + fwd.z / g * TIERS[tier].grassR * 0.34);
       mq.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); const f = backhoeFK(s).tip; tip.set(f.x, f.y, f.z).applyQuaternion(mq); tip.x += s.pos.x; tip.y += s.pos.y; tip.z += s.pos.z; marks.aim(s.seat === 'dig' && cams.mode !== 'menu', tip.x, tip.y, tip.z); marks.update(cam, mach.root.position, cams.mode === 'menu', cam.aspect);
       // finest ground cells go where the work is: around the machine, pulled towards the working end

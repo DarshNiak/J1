@@ -36,6 +36,7 @@ export class SimImpl implements Sim {
     this.utils = this.world.states.filter((p) => p.def.kind === 'buried_pipe' || p.def.kind === 'buried_cable');
     this.recover(); this.safe.yaw = site.spawn.yaw;
   }
+  get tuning(): Readonly<Tuning> { return this.machine.tuning; }
   setTuning(t: Partial<Tuning>): void {
     this.machine.setTuning(t); this.spoil.rear.cap = SPEC.backhoe.capacity * this.machine.widthFactor(); this.spoil.rear.sum(); this.spoil.sync(); this.world.setBucketWidth(this.machine.widthFactor()); this.spoil.rebase();
   }

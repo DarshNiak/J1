@@ -63,7 +63,7 @@ export class Bot {
   }
   wait(seconds: number): void { for (const end = this.time + seconds; this.time < end;) this.step(); }
   /** Tick `each` then the sim until `done`, or the time runs out. */
-  private until(done: () => boolean, timeout: number, each: () => void = () => {}): boolean {
+  until(done: () => boolean, timeout: number, each: () => void = () => {}): boolean {
     for (const end = this.time + timeout; this.time < end;) { if (done()) return true; each(); this.step(); }
     return done();
   }
@@ -251,11 +251,17 @@ export class Bot {
     const ok = this.until(() => Math.abs(this.sim.state.speed) < 0.03, timeout);
     return ok;
   }
-  private pedals(dir: 1 | -1, want: number): void {
+  pedals(dir: 1 | -1, want: number): void {
     const v = this.sim.state.speed * dir;
     this.c.direction = dir; this.c.parkBrake = false;
     this.c.throttle = clamp((want - v) * 0.9 + 0.08, 0, 1);
     this.c.brake = v > want + 0.5 ? clamp((v - want) * 0.5, 0, 1) : 0;
+  }
+  /** Pure pursuit from the rear axle, the point that follows the steered arc exactly in both directions. */
+  steerAt(ax: number, az: number): void {
+    const s = this.sim.state, yaw = yawOf(s.quat), dx = ax - s.pos.x - Math.sin(yaw) * SPEC.rear.z, dz = az - s.pos.z - Math.cos(yaw) * SPEC.rear.z;
+    const left = dx * Math.cos(yaw) - dz * Math.sin(yaw), d2 = Math.max(1.5, dx * dx + dz * dz);
+    this.c.steer = clamp(Math.atan((2 * left * WHEELBASE) / d2) / SPEC.front.maxSteer, -1, 1);
   }
   /** Steer to a world point. With `yaw`, follow the line through the point so the machine ends up facing that way.
    *  `hold` runs each tick, e.g. to work the loader while moving. */
@@ -278,9 +284,7 @@ export class Bot {
         const back = Math.max(2.5, Math.abs(s.speed) * 1.3) - rem;
         ax += Math.sin(o.yaw) * dir * back; az += Math.cos(o.yaw) * dir * back;
       }
-      const yaw = yawOf(s.quat), dx = ax - s.pos.x, dz = az - s.pos.z;
-      const left = dx * Math.cos(yaw) - dz * Math.sin(yaw), d2 = Math.max(0.25, dx * dx + dz * dz);
-      this.c.steer = clamp(Math.atan((2 * left * WHEELBASE) / d2) / SPEC.front.maxSteer, -1, 1);
+      this.steerAt(ax, az);
       this.pedals(dir, Math.min(vmax, 0.35 + rem * 0.7));
       o.hold?.(); this.step();
     }
@@ -322,7 +326,9 @@ export class Bot {
     r = this.driveTo({ x: start.x, z: start.z, yaw, reverse: true, speed: 1.5 });
     return { ...r, time: this.time - t0, volume: s.front.volume - v0 };
   }
-  /** With the loader loaded and the machine square to the truck's side, lift, creep in, tip, back out. */
+  /** With the loader loaded and the machine square to the truck's side, lift, creep in, tip, back out.
+   *  The lip stops over the near half: chassis (1.75 m) plus half a truck (1.25 m) keeps the machine 3 m from the centreline,
+   *  and the lip only reaches 2.8 m ahead. */
   loaderDumpInTruck(truck: PropState): Result & { added: number } {
     this.driveSeat();
     const s = this.sim.state, t0 = this.time, v0 = truck.loadVolume, a = SPEC.loader.arm.max - 2 * DEG;
@@ -330,8 +336,8 @@ export class Bot {
     const from = { ...s.pos }, yaw = Math.atan2(c.x - from.x, c.z - from.z), level = 45 * DEG - a;
     // keep the bucket crowded back while it rises, so nothing rolls out
     let r = this.moveLoader(a, level, { timeout: 15 });
-    const lip = loaderFK(a, SPEC.loader.bucket.min + 3 * DEG).lip.z;
-    if (r.ok) r = this.driveTo({ x: c.x - Math.sin(yaw) * lip, z: c.z - Math.cos(yaw) * lip, yaw, speed: 0.8, tol: 0.15 });
+    const gap = 3.25;
+    if (r.ok) r = this.driveTo({ x: c.x - Math.sin(yaw) * gap, z: c.z - Math.cos(yaw) * gap, yaw, speed: 0.8, tol: 0.15 });
     if (r.ok) { r = this.moveLoader(a, SPEC.loader.bucket.min + 3 * DEG); this.wait(1.5); }
     this.moveLoader(a, level);
     this.driveTo({ x: from.x, z: from.z, yaw, reverse: true, speed: 1.2 });

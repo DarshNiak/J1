@@ -358,7 +358,7 @@ export class Machine {
     this.heapR = new Heap(RB_IN.slice(), BH.width - 0.05, -1, -Math.PI / 2, this.soilR, 0.13); this.bucket.add(this.heapR.mesh);
   }
   setRearBucket(k: 'narrow' | 'standard' | 'wide') {
-    if (k === this.rearKind) return; this.rearKind = k; const w = BH.width * (k === 'narrow' ? 0.62 : k === 'wide' ? 1.5 : 1); this.rearMesh.geometry.dispose(); this.rearMesh.geometry = rearBucketGeo(w); this.heapR.setWidth(w - 0.05);
+    if (k === this.rearKind) return; this.rearKind = k; const w = BH.width * (k === 'narrow' ? 0.5 : k === 'wide' ? 1.5 : 1); this.rearMesh.geometry.dispose(); this.rearMesh.geometry = rearBucketGeo(w); this.heapR.setWidth(w - 0.05);
   }
   setPaint(hex: string) { this.surf.u.uPaint.value.set(hex); }
   /** Blue-black exhaust tip etc. are static; everything that moves is set here. */
