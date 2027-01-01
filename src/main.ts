@@ -18,7 +18,7 @@ async function boot() {
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
     input.update(dt, sim.state);
     if (!game.paused) sim.step(dt, input.controls);
     game.update(dt);

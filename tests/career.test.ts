@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { createBus } from '../src/bus';
+import { PROPS } from '../src/contracts';
+import { SPEC } from '../src/spec';
+import { BUCKETS, PAINTS, TYRES, UPGRADES, applyResult, chapterState, invoice, jobOpen, jobsIn, nextJob, repairCost, stars, tuningOf, type Outcome, type UpgradeId } from '../src/career/economy';
+import { JOBS, MENU_SITE, SANDBOX_BIOMES, sandboxSite } from '../src/career/jobs';
+import { gauge } from '../src/career/objectives';
+import { JobRun } from '../src/career/run';
+import { SAVE_KEY, SAVE_VERSION, freshSave, loadSave, parseSave, resetSave, writeSave, type Save } from '../src/career/save';
+import { CAST, CHAPTERS, TITLE } from '../src/career/story';
+import { TIPS } from '../src/career/tips';
+import { inShape, markerOf, toLocal, toWorld, type JobDef, type Objective } from '../src/career/types';
+import { lettering } from '../src/ui/lettering';
+import { fakeSim, recordBus } from './career-fakes';
+
+const job = (id: string) => JOBS.find((j) => j.id === id)!;
+const sites = [...JOBS.map((j) => j.site), MENU_SITE, ...SANDBOX_BIOMES.map((b) => sandboxSite(b.biome))];
+
+describe('job data', () => {
+  it('has at least 15 jobs over all six biomes with unique ids', () => {
+    expect(JOBS.length).toBeGreaterThanOrEqual(15);
+    expect(new Set(JOBS.map((j) => j.id)).size).toBe(JOBS.length);
+    expect(new Set(JOBS.map((j) => j.site.biome)).size).toBe(6);
+    for (const c of CHAPTERS) { expect(jobsIn(c.n).length).toBe(3); for (const j of jobsIn(c.n)) expect(j.site.biome).toBe(c.biome); }
+  });
+  it.each(sites.map((s) => [s.id, s] as const))('site %s is valid', (_id, s) => {
+    const ids = [...s.props.map((q) => q.id), ...s.markers.map((q) => q.id)];
+    expect(ids.filter((q, i) => ids.indexOf(q) !== i)).toEqual([]);
+    expect(s.layers.length).toBeGreaterThan(0);
+    for (const q of [...s.props, s.spawn, ...s.markers.map((m) => m.shape)]) { expect(Math.abs(q.x)).toBeLessThan(38); expect(Math.abs(q.z)).toBeLessThan(38); }
+    for (const q of s.props) {
+      const l = toLocal({ type: 'rect', x: q.x, z: q.z, hx: 1, hz: 1, yaw: q.yaw }, s.spawn.x, s.spawn.z), b = PROPS[q.kind].half;
+      if (!q.kind.startsWith('buried')) expect(Math.abs(l.u) > b[0] + 1.3 || Math.abs(l.v) > b[2] + 1.3, `${q.id} is on the spawn point`).toBe(true);
+      // nothing solid standing in a dig, grade or dump area
+      for (const m of s.markers) if (['dig', 'grade', 'park'].includes(m.kind) && !q.kind.startsWith('buried')) expect(inShape(m.shape, q.x, q.z, 0.3), `${q.id} stands in ${m.id}`).toBe(false);
+    }
+  });
+  it.each(JOBS.map((j) => [j.id, j] as const))('job %s is achievable and written up', (_id, j) => {
+    expect(j.par).toBeGreaterThanOrEqual(120); expect(j.par).toBeLessThanOrEqual(720);
+    if (j.timeLimit) expect(j.timeLimit).toBeGreaterThan(j.par * 1.7);
+    const st = [...new Set(j.objectives.map((o) => o.stage))];
+    expect(st).toEqual(st.map((_, i) => i + 1));
+    for (const o of j.objectives) {
+      if ('marker' in o) markerOf(j.site, o.marker);
+      if ('depth' in o) { expect(o.depth).toBeLessThan(2); expect(markerOf(j.site, o.marker).depth).toBe(o.depth); }
+      if ('props' in o) { for (const q of o.props) expect(j.site.props.some((r) => r.id === q)).toBe(true); if (o.kind === 'place') expect(o.count).toBeLessThanOrEqual(o.props.length); for (const q of o.props) expect(PROPS[j.site.props.find((r) => r.id === q)!.kind].mass).toBeGreaterThan(0); }
+      if (o.kind === 'load') expect(j.site.props.find((r) => r.id === o.prop)!.kind).toBe('truck');
+    }
+    for (const r of j.radio) expect(st).toContain(r.stage);
+    for (const t of j.tips) { expect(st).toContain(t.stage); expect(TIPS[t.tip]).toBeTruthy(); }
+    for (const l of [...j.brief, ...j.done, ...j.radio.map((r) => r.line)]) { expect(CAST[l.who]).toBeTruthy(); expect(l.text).not.toMatch(/\u2014/); expect(l.text.length).toBeLessThan(190); }
+  });
+  it('has enough soil in the heaps for every load job', () => {
+    for (const j of JOBS) for (const o of j.objectives) if (o.kind === 'load') {
+      const kg = j.site.ground.reduce((a, g) => a + (g.type === 'pile' && g.shape.type === 'circle' ? (Math.PI * g.shape.r ** 2 * g.height) / 3 : 0), 0) * 1400;
+      expect(kg / 1000, j.id).toBeGreaterThan(o.tonnes * 1.2);
+    }
+  });
+  it('keeps buried services clear of every dig', () => {
+    for (const j of JOBS) for (const q of j.site.props) if (q.kind.startsWith('buried')) {
+      const [hx, , hz] = PROPS[q.kind].half;
+      for (const m of j.site.markers) if (m.kind === 'dig') for (let u = -hx; u <= hx; u += 0.25) {
+        const w = toWorld({ type: 'rect', x: q.x, z: q.z, hx, hz, yaw: q.yaw }, u, 0);
+        expect(inShape(m.shape, w.x, w.z, 0.3), `${j.id}: ${q.id} under ${m.id}`).toBe(false);
+      }
+    }
+  });
+  it('the title can be drawn in the sign lettering', () => { expect(lettering(TITLE).ratio).toBeGreaterThan(3); for (const j of JOBS) for (const ch of j.title.toUpperCase().replace(/ /g, '')) expect(lettering(ch).svg, ch).toMatch(/d="M/); });
+});
+
+/** Puts the fake world into the state an objective asks for. */
+function satisfy(sim: ReturnType<typeof fakeSim>, j: JobDef, o: Objective) {
+  const s = sim.state, t = sim.terrain;
+  switch (o.kind) {
+    case 'drive': case 'park': { const m = markerOf(j.site, o.marker).shape; s.pos.x = m.x; s.pos.z = m.z; s.speed = 0; if (o.kind === 'park' && o.yaw !== undefined) s.quat = { x: 0, y: Math.sin(o.yaw / 2), z: 0, w: Math.cos(o.yaw / 2) }; break; }
+    case 'pose': if (o.pose === 'seatDig') s.seat = 'dig'; else if (o.pose === 'seatDrive') s.seat = 'drive'; else s.stabL = s.stabR = o.pose === 'stabsDown' ? 0.8 : 0; break;
+    case 'trench': case 'pit': sim.dig(o.marker, o.depth); break;
+    case 'level': { const m = markerOf(j.site, o.marker).shape; for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) if (inShape(m, i * t.cell - t.half, k * t.cell - t.half, 0.3)) t.height[k * t.n + i] = o.level === 'original' ? t.original[k * t.n + i] : o.level; break; }
+    case 'heap': sim.dig(o.marker, -0.3, 0); break;
+    case 'load': sim.props.find((q) => q.def.id === o.prop)!.loadMass = o.tonnes * 1000; break;
+    case 'place': { const m = markerOf(j.site, o.marker).shape; for (const id of o.props) { const q = sim.props.find((r) => r.def.id === id)!; q.pos.x = m.x; q.pos.z = m.z; q.pos.y = o.below ? -o.below - 0.1 : 0; } break; }
+    case 'clear': for (const id of o.props) sim.props.find((r) => r.def.id === id)!.pos.x = 39; break;
+  }
+}
+const start = (id: string) => {
+  const sim = fakeSim(), { bus, log } = recordBus(createBus), j = job(id), seen: number[] = [];
+  sim.loadSite(j.site); const run = new JobRun(j, sim, bus, (s) => seen.push(s));
+  const tick = (sec: number) => { for (let i = 0; i < sec * 30; i++) run.update(1 / 30); };
+  return { sim, bus, log, j, run, tick, seen };
+};
+
+describe('objectives', () => {
+  it.each(JOBS.map((j) => j.id))('%s starts unfinished, then completes stage by stage', (id) => {
+    const { sim, run, tick, log, j, seen } = start(id);
+    tick(2);
+    expect(run.state).toBe('running'); expect(run.stage).toBe(1); expect(run.progress).toBeLessThan(0.75);
+    expect(run.markers.length + +(j.objectives[0].kind === 'pose')).toBeGreaterThan(0);
+    for (let st = 1; st <= run.stages; st++) { expect(run.stage).toBe(st); for (const o of j.objectives) if (o.stage === st) satisfy(sim, j, o); tick(1.5); }
+    expect(run.state).toBe('done'); expect(run.progress).toBe(1); expect(seen.length).toBe(run.stages - 1);
+    expect(log.filter((l) => l === 'objectiveDone').length).toBe(j.objectives.length);
+  });
+  it('a shallow, half-length or off-line trench does not pass, and progress says so', () => {
+    const { sim, run, tick } = start('ditch');
+    sim.dig('tr', 0.5); tick(2);
+    expect(run.state).toBe('running'); expect(run.rows[0].read.progress).toBeLessThan(0.4); expect(run.rows[0].read.text).toBe('0% at depth');
+    const { terrain: t } = sim;
+    for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) { const x = i * t.cell - t.half, z = k * t.cell - t.half; t.height[k * t.n + i] = Math.abs(x) < 0.5 && z > -8.5 && z < -5 ? -0.95 : 0; }
+    tick(2);
+    expect(run.state).toBe('running'); expect(run.rows[0].read.progress).toBeGreaterThan(0.3); expect(run.rows[0].read.progress).toBeLessThan(0.7);
+  });
+  it('a stage must hold: soil sliding back in undoes it', () => {
+    const { sim, run, tick } = start('ditch');
+    sim.dig('tr', 0.95); tick(0.4); sim.dig('tr', 0.3); tick(2);
+    expect(run.state).toBe('running');
+  });
+  it('overdigging completes but costs accuracy', () => {
+    const a = start('footings'), b = start('footings');
+    for (const [r, d] of [[a, 0.82], [b, 1.35]] as const) { r.sim.dig('f1', d); r.sim.dig('f2', d); r.tick(2); expect(r.run.state).toBe('done'); }
+    expect(a.run.outcome().accuracy).toBe(1); expect(b.run.outcome().accuracy).toBeLessThan(0.5);
+  });
+  it('parking needs the right way round and a stop', () => {
+    const sim = fakeSim(), j = job('yard'); sim.loadSite(j.site);
+    const g = gauge(j.objectives[3], j.site, sim); satisfy(sim, j, j.objectives[3]);
+    expect(g(sim).done).toBe(true);
+    sim.state.speed = -1; expect(g(sim).text).toBe('Now stop'); sim.state.speed = 0;
+    sim.state.quat = { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }; expect(g(sim).text).toBe('Wrong way round'); expect(g(sim).done).toBe(false);
+  });
+  it('a pipe lying beside the trench is not laid', () => {
+    const { sim, run, tick, j } = start('culvert');
+    satisfy(sim, j, j.objectives[0]); tick(1.5); expect(run.stage).toBe(2);
+    const q = sim.props.find((r) => r.def.id === 'pipe')!; q.pos.x = 0; q.pos.y = 0.05; tick(1.5); expect(run.stage).toBe(2);
+    q.pos.y = -0.6; tick(1.5); expect(run.stage).toBe(3);
+  });
+});
+
+describe('failing and scoring', () => {
+  it('a service strike fails a strikeFails job and only costs money elsewhere', () => {
+    const a = start('cable'); a.bus.emit('utilityStrike', { propId: 'cab1', kind: 'buried_cable', pos: { x: 0, y: 0, z: 0 } });
+    expect(a.run.state).toBe('failed'); expect(a.log).toContain('jobFail');
+    const b = start('ditch'); b.bus.emit('utilityStrike', { propId: 'x', kind: 'buried_cable', pos: { x: 0, y: 0, z: 0 } });
+    expect(b.run.state).toBe('running'); expect(b.run.outcome().strikes).toBe(1);
+  });
+  it('timed jobs fail at the limit', () => { const a = start('main'); a.tick(899); expect(a.run.state).toBe('running'); a.tick(2); expect(a.run.state).toBe('failed'); });
+  it('a rollover stops the clock until recovered', () => {
+    const a = start('haul'); a.bus.emit('rollover', {}); expect(a.run.state).toBe('overturned');
+    a.tick(5); expect(a.run.seconds).toBe(0); a.run.recover(); expect(a.run.state).toBe('running'); expect(a.sim.recovered).toBe(1);
+    const o = a.run.outcome(); expect(o).toMatchObject({ rollovers: 1, recoveries: 1 });
+  });
+  it('knocks on walls hurt, digging and pushing logs do not', () => {
+    const a = start('storm'), hit = (x: 'machine' | 'bucket', b: 'ground' | 'prop' | 'static', energy: number) => { a.tick(1); a.bus.emit('impact', { pos: { x: 0, y: 0, z: 0 }, energy, a: x, b, kind: b === 'static' ? 'house' : 'log' }); };
+    hit('bucket', 'ground', 50000); hit('bucket', 'prop', 50000); expect(a.run.damage).toBe(0);
+    hit('machine', 'static', 15000); expect(a.run.damage).toBeGreaterThan(2); expect(a.run.claims).toBeGreaterThan(0);
+  });
+  it('dispose stops listening', () => { const a = start('ditch'); a.run.dispose(); a.bus.emit('rollover', {}); expect(a.run.state).toBe('running'); });
+});
+
+const good = (j: JobDef): Outcome => ({ seconds: j.par * 0.9, litres: 1, damage: 0, claims: 0, strikes: 0, rollovers: 0, recoveries: 0, accuracy: 1 });
+const awful = (j: JobDef): Outcome => ({ seconds: j.par * 4, litres: 90, damage: 55, claims: 900, strikes: 4, rollovers: 3, recoveries: 5, accuracy: 0 });
+
+describe('economy', () => {
+  it('five stars for clean work, one for a mess', () => { expect(stars(job('ditch'), good(job('ditch'))).filter((l) => l.got).length).toBe(5); expect(stars(job('ditch'), awful(job('ditch'))).filter((l) => l.got).length).toBe(1); });
+  it('finished work always pays and the lines add up', () => { for (const j of JOBS) for (const o of [good(j), awful(j)]) for (const replay of [false, true]) { const p = invoice(j, o, 1, replay, 0); expect(p.total).toBeGreaterThan(0); expect(p.lines.reduce((a, l) => a + l.amount, 0)).toBe(p.total); } });
+  it('opens chapters with one job skipped, and needs the ticket', () => {
+    const s = freshSave(), done = (id: string) => { s.jobs[id] = { stars: 1, best: 1, plays: 1 }; };
+    expect(jobOpen(s, job('yard'))).toBe(true); expect(jobOpen(s, job('lane'))).toBe(false); expect(chapterState(s, 2)).toBe('locked');
+    done('yard'); expect(jobOpen(s, job('drain'))).toBe(true); done('drain'); expect(chapterState(s, 2)).toBe('open');
+    done('ditch'); done('stone'); expect(chapterState(s, 3)).toBe('licence'); expect(jobOpen(s, job('footings'))).toBe(false); s.licences.push('services'); expect(jobOpen(s, job('footings'))).toBe(true);
+  });
+  /** Plays to the end. `spend` empties the purse at every chance, the worst case for affording a ticket. */
+  const career = (play: (j: JobDef) => Outcome, spend: boolean) => {
+    const s = freshSave(); let plays = 0, minCash = Infinity;
+    const shop = () => {
+      for (const u of Object.keys(UPGRADES) as UpgradeId[]) { const n = UPGRADES[u].steps[s.upgrades[u]]; if (n && s.cash >= n.price) { s.cash -= n.price; s.upgrades[u]++; } }
+      for (const q of PAINTS) if (!s.paints.includes(q.id) && s.cash >= q.price) { s.cash -= q.price; s.paints.push(q.id); }
+    };
+    while (Object.keys(s.jobs).length < JOBS.length && plays < 400) {
+      for (const c of CHAPTERS) if (chapterState(s, c.n) === 'licence' && s.cash >= c.licence!.price) { s.cash -= c.licence!.price; s.licences.push(c.licence!.id); }
+      if (spend) shop();
+      const j = nextJob(s) ?? [...JOBS].reverse().find((q) => jobOpen(s, q))!; // replay the best paid when stuck
+      expect(j).toBeTruthy(); applyResult(s, j, play(j)); plays++; minCash = Math.min(minCash, s.cash);
+      const t = tuningOf(s); expect(t.enginePower).toBeGreaterThanOrEqual(0.82);
+    }
+    return { s, plays, minCash };
+  };
+  it('a clean career never needs a repeat and can afford most of the garage', () => {
+    const { s, plays } = career(good, false); expect(plays).toBe(JOBS.length);
+    const all = (Object.values(UPGRADES).flatMap((u) => u.steps) as { price: number }[]).concat(BUCKETS, TYRES).reduce((a, q) => a + q.price, 0);
+    expect(s.cash).toBeGreaterThan(all * 0.6); expect(s.cash).toBeLessThan(all * 2); expect(Object.values(s.jobs).every((j) => j.stars === 5)).toBe(true);
+  });
+  it('the worst operator who spends every penny still finishes', () => { const { s, plays, minCash } = career(awful, true); expect(Object.keys(s.jobs).length).toBe(JOBS.length); expect(minCash).toBeGreaterThanOrEqual(0); expect(plays).toBeLessThan(60); expect(s.condition).toBe(0); expect(repairCost(s)).toBe(900); });
+  it('replays pay less and never lower a record', () => {
+    const s = freshSave(), j = job('yard'); applyResult(s, j, good(j)); const cash = s.cash, rep = s.rep; const r = applyResult(s, j, awful(j));
+    expect(r.first).toBe(false); expect(r.repGain).toBe(0); expect(s.rep).toBe(rep); expect(s.jobs.yard.stars).toBe(5); expect(s.cash - cash).toBeLessThan(j.fee * REPLAY_MAX);
+  });
+  const REPLAY_MAX = 0.5;
+});
+
+describe('save', () => {
+  const store = (init?: string) => { const m = new Map<string, string>(); if (init !== undefined) m.set(SAVE_KEY, init); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+  it('round-trips', () => { const s: Save = freshSave(); applyResult(s, job('yard'), good(job('yard'))); s.licences.push('services'); s.upgrades.flow = 2; s.settings.input.steering = 'tilt'; s.condition = 70; const st = store(); expect(writeSave(st, s)).toBe(true); expect(loadSave(st)).toEqual(s); });
+  it.each(['', '{', 'null', '[]', '"x"', '42', '{"v":2,"cash":"lots","jobs":[1],"upgrades":null,"settings":{"input":7,"volumes":{"master":99}}}', '{"v":99,"cash":-5,"condition":1e999}'])('survives %s', (raw) => {
+    const s = loadSave(store(raw)); expect(s.v).toBe(SAVE_VERSION); expect(s.cash).toBeGreaterThanOrEqual(0); expect(Object.keys(s.jobs)).toEqual([]); expect(s.settings.volumes.master).toBeLessThanOrEqual(1); expect(tuningOf(s).enginePower).toBeGreaterThan(0.8);
+  });
+  it('drops unknown ids and clamps', () => {
+    const s = parseSave(JSON.stringify({ v: 2, jobs: { yard: { stars: 9 }, hax: { stars: 5 } }, upgrades: { engine: 50 }, bucket: 'wide', paints: ['nope', 'plum'], licences: ['services', 'x'] }));
+    expect(s.jobs).toEqual({ yard: { stars: 5, best: 9999, plays: 1 } }); expect(s.upgrades.engine).toBe(3); expect(s.bucket).toBe('standard'); expect(s.paints).toEqual(['biscuit', 'plum']); expect(s.licences).toEqual(['services']);
+  });
+  it('migrates version 1', () => { const s = parseSave('{"v":1,"money":740,"stars":{"yard":3}}'); expect(s.cash).toBe(740); expect(s.jobs.yard.stars).toBe(3); });
+  it('a store that throws does not stop the game', () => { const bad = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() {} }; const s = loadSave(bad); expect(writeSave(bad, s)).toBe(false); });
+  it('reset keeps settings only', () => { const s = freshSave(); s.cash = 9; s.settings.tips = false; s.jobs.yard = { stars: 2, best: 9, plays: 1 }; const r = resetSave(s); expect(r.jobs).toEqual({}); expect(r.settings.tips).toBe(false); });
+});

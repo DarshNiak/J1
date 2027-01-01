@@ -1,0 +1,145 @@
+import type { Sim, SiteDef, Terrain } from '../contracts';
+import { backhoeFK, loaderFK } from '../spec';
+import { inShape, markerOf, toLocal, toWorld, type Objective } from './types';
+
+export interface Reading {
+  done: boolean;
+  progress: number;      // 0..1, honest: 1 only when done
+  text: string;          // "2.4 / 6.0 t"
+  accuracy: number | null; // 0..1, null when there is nothing to be accurate about
+}
+/** Height of the ground as it was at load, bilinear. */
+export function originalAt(t: Terrain, x: number, z: number): number {
+  const fx = Math.min(t.n - 1.001, Math.max(0, (x + t.half) / t.cell)), fz = Math.min(t.n - 1.001, Math.max(0, (z + t.half) / t.cell));
+  const i = fx | 0, k = fz | 0, u = fx - i, v = fz - k, o = t.original, n = t.n, a = k * n + i;
+  return (o[a] * (1 - u) + o[a + 1] * u) * (1 - v) + (o[a + n] * (1 - u) + o[a + n + 1] * u) * v;
+}
+export function toMachineWorld(sim: Sim, l: { x: number; y: number; z: number }) {
+  const { pos, quat: q } = sim.state;
+  const tx = 2 * (q.y * l.z - q.z * l.y), ty = 2 * (q.z * l.x - q.x * l.z), tz = 2 * (q.x * l.y - q.y * l.x);
+  return { x: pos.x + l.x + q.w * tx + q.y * tz - q.z * ty, y: pos.y + l.y + q.w * ty + q.z * tx - q.x * tz, z: pos.z + l.z + q.w * tz + q.x * ty - q.y * tx };
+}
+/** How far the working cutting edge is below the original ground; negative = above. */
+export function edgeDepth(sim: Sim): { depth: number; x: number; z: number } {
+  const s = sim.state;
+  const w = toMachineWorld(sim, s.seat === 'dig' ? backhoeFK(s).tip : loaderFK(s.loaderArm, s.loaderBucket).lip);
+  return { depth: originalAt(sim.terrain, w.x, w.z) - w.y, x: w.x, z: w.z };
+}
+export const heading = (sim: Sim): number => {
+  const q = sim.state.quat;
+  return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+};
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const m = (v: number) => `${v.toFixed(2)} m`;
+
+/** A trench station counts when it is this close to the target depth. */
+export const DEPTH_TOL = 0.06;
+const TRENCH_FRAC = 0.9;
+
+export type Gauge = (sim: Sim) => Reading;
+
+/** Builds a live measurement for one objective. Precomputes sample points so a reading is a few hundred lookups. */
+export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
+  const t = sim.terrain;
+  const shape = 'marker' in o ? markerOf(site, o.marker).shape : null;
+  const cells = (shrink: number): Int32Array => {
+    const out: number[] = [], s = shape!, r = s.type === 'circle' ? s.r : Math.hypot(s.hx, s.hz);
+    const i0 = Math.max(0, Math.floor((s.x - r + t.half) / t.cell)), i1 = Math.min(t.n - 1, Math.ceil((s.x + r + t.half) / t.cell));
+    const k0 = Math.max(0, Math.floor((s.z - r + t.half) / t.cell)), k1 = Math.min(t.n - 1, Math.ceil((s.z + r + t.half) / t.cell));
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) if (inShape(s, i * t.cell - t.half, k * t.cell - t.half, -shrink)) out.push(k * t.n + i);
+    return Int32Array.from(out);
+  };
+  switch (o.kind) {
+    case 'drive': return (sim) => {
+      const s = shape!, d = Math.hypot(sim.state.pos.x - s.x, sim.state.pos.z - s.z), done = inShape(s, sim.state.pos.x, sim.state.pos.z);
+      return { done, progress: done ? 1 : clamp(1 - d / 40, 0, 0.95), text: done ? 'There' : `${Math.round(d)} m`, accuracy: null };
+    };
+    case 'park': return (sim) => {
+      const s = shape!, st = sim.state, { u, v } = toLocal(s, st.pos.x, st.pos.z), hz = s.type === 'rect' ? s.hz : s.r, hx = s.type === 'rect' ? s.hx : s.r;
+      const inside = Math.abs(u) < hx * 0.6 && Math.abs(v) < hz * 0.55, off = o.yaw === undefined ? 0 : Math.abs(wrap(heading(sim) - o.yaw));
+      const facing = off < 0.35, still = Math.abs(st.speed) < 0.15, done = inside && facing && still, d = Math.hypot(u, v);
+      return {
+        done, progress: done ? 1 : inside ? (facing ? 0.9 : 0.7) : clamp(0.6 - d / 50), accuracy: clamp(1 - Math.abs(u) / (hx * 1.2) - off),
+        text: done ? 'Parked' : !inside ? `${Math.max(1, Math.round(d))} m` : !facing ? 'Wrong way round' : 'Now stop',
+      };
+    };
+    case 'pose': return (sim) => {
+      const s = sim.state;
+      const pr = o.pose === 'seatDig' ? +(s.seat === 'dig') : o.pose === 'seatDrive' ? +(s.seat === 'drive')
+        : o.pose === 'stabsDown' ? clamp((Math.min(s.stabL, 0.6) + Math.min(s.stabR, 0.6)) / 1.2) : 1 - clamp((s.stabL + s.stabR) / 2);
+      const planted = o.pose !== 'stabsDown' || (s.stabL > 0.5 && s.stabR > 0.5), done = planted && pr > 0.88;
+      return { done, progress: done ? 1 : Math.min(0.95, pr), text: done ? 'Done' : '', accuracy: null };
+    };
+    case 'trench': {
+      const s = shape!, len = s.type === 'rect' ? s.hz : s.r, half = s.type === 'rect' ? s.hx : s.r, across = Math.max(3, Math.round((half * 2) / 0.12)), n = Math.max(5, Math.round((len * 2) / 0.2));
+      // Deepest point across the width at each station along the line: a V-shaped trench still has an invert.
+      const px = new Float64Array(n * across), pz = new Float64Array(n * across), po = new Float64Array(n * across);
+      for (let a = 0; a < n; a++) for (let b = 0; b < across; b++) {
+        const w = toWorld(s, -half + ((b + 0.5) / across) * 2 * half, -len + ((a + 0.5) / n) * 2 * len), i = a * across + b;
+        px[i] = w.x; pz[i] = w.z; po[i] = originalAt(t, w.x, w.z);
+      }
+      return () => {
+        let ok = 0, over = 0, sum = 0;
+        for (let a = 0; a < n; a++) {
+          let d = 0;
+          for (let b = 0; b < across; b++) { const i = a * across + b; d = Math.max(d, po[i] - t.heightAt(px[i], pz[i])); }
+          if (d >= o.depth - DEPTH_TOL) ok++;
+          over += Math.max(0, d - o.depth - DEPTH_TOL); sum += clamp(d / (o.depth - DEPTH_TOL));
+        }
+        const frac = ok / n, done = frac >= TRENCH_FRAC;
+        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / TRENCH_FRAC) * 0.5), text: `${Math.round(Math.min(1, frac / TRENCH_FRAC) * 100)}% at depth`, accuracy: clamp(1 - over / n / 0.4) };
+      };
+    }
+    case 'pit': {
+      const idx = cells(0.1);
+      return () => {
+        let ok = 0, over = 0, sum = 0;
+        for (const i of idx) { const d = t.original[i] - t.height[i]; if (d >= o.depth - DEPTH_TOL) ok++; over += Math.max(0, d - o.depth - DEPTH_TOL); sum += clamp(d / o.depth); }
+        const n = idx.length || 1, frac = ok / n, done = frac >= o.frac;
+        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / o.frac) * 0.5), text: `${Math.round(clamp(frac / o.frac) * 100)}% at depth`, accuracy: clamp(1 - over / n / 0.5) };
+      };
+    }
+    case 'level': {
+      const idx = cells(0);
+      return () => {
+        let ok = 0, err = 0, start = 0;
+        for (const i of idx) {
+          const target = o.level === 'original' ? t.original[i] : o.level, e = t.height[i] - target, e0 = t.original[i] - target;
+          const bad = o.side === 'below' ? Math.max(0, e) : o.side === 'above' ? Math.max(0, -e) : Math.abs(e);
+          if (bad <= o.tol) ok++;
+          const bad0 = o.side === 'below' ? Math.max(0, e0) : o.side === 'above' ? Math.max(0, -e0) : Math.abs(e0);
+          if (bad0 <= o.tol) start++;
+          err += Math.abs(e);
+        }
+        const n = idx.length || 1, frac = ok / n, done = frac >= o.frac, f0 = Math.min(start / n, o.frac - 0.01);
+        // mean error of twice the tolerance scores nothing; half the tolerance scores 0.75
+        return { done, progress: done ? 1 : clamp((frac - (o.level === 'original' ? 0 : f0)) / (o.frac - (o.level === 'original' ? 0 : f0)), 0, 0.99), text: `${Math.round(frac * 100)}% of ${Math.round(o.frac * 100)}% ${o.side === 'below' ? 'clear' : 'level'}`, accuracy: clamp(1 - err / n / (o.tol * 2)) };
+      };
+    }
+    case 'heap': {
+      const idx = cells(0);
+      return () => {
+        let v = 0;
+        for (const i of idx) v += Math.max(0, t.height[i] - t.original[i]);
+        v *= t.cell * t.cell;
+        return { done: v >= o.m3, progress: clamp(v / o.m3), text: `${v.toFixed(1)} / ${o.m3.toFixed(1)} m\u00b3`, accuracy: null };
+      };
+    }
+    case 'load': return (sim) => {
+      const tt = (sim.props.find((q) => q.def.id === o.prop)?.loadMass ?? 0) / 1000;
+      return { done: tt >= o.tonnes, progress: clamp(tt / o.tonnes), text: `${tt.toFixed(1)} / ${o.tonnes.toFixed(1)} t`, accuracy: clamp(1 - Math.max(0, tt / o.tonnes - 1.15) * 1.5) };
+    };
+    case 'place': return (sim) => {
+      let c = 0;
+      for (const q of sim.props) if (o.props.includes(q.def.id) && inShape(shape!, q.pos.x, q.pos.z) && (o.below === undefined || originalAt(t, q.pos.x, q.pos.z) - q.pos.y >= o.below)) c++;
+      return { done: c >= o.count, progress: clamp(c / o.count), text: `${c} / ${o.count}`, accuracy: null };
+    };
+    case 'clear': return (sim) => {
+      let c = 0;
+      for (const q of sim.props) if (o.props.includes(q.def.id) && !inShape(shape!, q.pos.x, q.pos.z)) c++;
+      return { done: c >= o.props.length, progress: c / o.props.length, text: `${c} / ${o.props.length}`, accuracy: null };
+    };
+  }
+}
+export { m as metres };

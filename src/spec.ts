@@ -16,7 +16,7 @@ export const SPEC = {
   gearsKmh: [6, 10, 20, 38], // top speeds; same gears in reverse
   loader: {
     pivot: { y: 1.75, z: -0.1 }, armLength: 2.746,
-    arm: { min: -36 * d, max: 38 * d },      // elevation of pivot->bucket pin above forward horizontal
+    arm: { min: -42.5 * d, max: 38 * d },      // elevation of pivot->bucket pin above forward horizontal
     bucket: { min: -83 * d, max: 78 * d },   // RELATIVE to arm; floor elevation = arm + bucket. + = crowd, - = dump
     width: 2.24, depth: 0.95, height: 0.85, capacity: 1.0, mass: 430, armMass: 480,
   },
@@ -27,7 +27,7 @@ export const SPEC = {
     swing: { min: -90 * d, max: 90 * d },  // 0 = straight back; + swings the arm toward machine LEFT (+X)
     boom: { min: -60 * d, max: 75 * d },   // elevation above outward horizontal
     dipper: { min: -155 * d, max: -20 * d }, // RELATIVE to boom; more negative = folded in
-    bucket: { min: -125 * d, max: 50 * d },  // RELATIVE to dipper; more negative = curled in
+    bucket: { min: -160 * d, max: 50 * d },  // RELATIVE to dipper; more negative = curled in
     width: 0.6, capacity: 0.18, boomMass: 420, dipperMass: 280, bucketMass: 170,
   },
   stabilizer: { z: -1.95, x: 1.0, padHalf: 0.22, upY: 0.55, downY: -0.35 }, // pad height in machine frame, state 0=up..1=down
