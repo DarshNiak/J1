@@ -11,9 +11,9 @@ const CSS = `
 .bhc.touch .bhc-c.on{display:flex}.bhc-c:focus-visible{outline:3px solid var(--on);outline-offset:2px}
 .bhc-c.act,.bhc-c[aria-pressed=true]{background:var(--on);border-color:#fff;color:#1b0d04;text-shadow:none}
 .bhc-c svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.bhc-stick{border-radius:50%}.bhc-stick.act{background:rgba(14,30,31,.8);color:inherit;border-color:var(--on);text-shadow:0 1px 2px #000}
+.bhc-c small{position:absolute;bottom:2px;left:0;right:0;font-size:12px;line-height:1;pointer-events:none}.bhc-c small:not(:empty){display:block}.bhc-c:has(small) svg{margin-bottom:10px;width:50%;height:50%}.bhc-stick{border-radius:50%}.bhc-stick.act{background:rgba(14,30,31,.8);color:inherit;border-color:var(--on);text-shadow:0 1px 2px #000}
 .bhc-stick span{position:absolute;pointer-events:none;max-width:50px}.bhc-stick .u{top:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .d{bottom:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .l{left:6px}.bhc-stick .r{right:6px}
-.bhc-knob{position:absolute;left:50%;top:50%;width:40%;height:40%;margin:-20% 0 0 -20%;border-radius:50%;background:#f3f6ea;border:3px solid #16302f;box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none;opacity:.92}
+.bhc-knob{position:absolute;left:50%;top:50%;width:32%;height:32%;margin:-16% 0 0 -16%;border-radius:50%;background:#f3f6ea;border:3px solid #16302f;box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none;opacity:.92}
 .act>.bhc-knob{background:var(--on)}
 .bhc-wheel{border:0!important;background:none!important;border-radius:50%}.bhc-wheel svg{width:100%;height:100%;stroke-width:1;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));will-change:transform}
 .bhc-shut{flex-direction:column;overflow:hidden}.bhc-shut b{flex:1;width:100%;display:flex;align-items:center;justify-content:center;font-size:20px;pointer-events:none}.bhc-shut b.sel{background:var(--on);color:#1b0d04;text-shadow:none}
@@ -66,7 +66,13 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   };
   const add = (spot: Spot, label: string, cls = '', html = '') => { const e = el('button', `bhc-c ${cls}`, html) as HTMLButtonElement; e.type = 'button'; e.setAttribute('aria-label', label); e.dataset.control = spot; spots[spot] = e; ui.append(e); return e; };
   const hold = (spot: Spot, label: string, html: string, set: (v: boolean) => void) => grab(add(spot, label, '', html), (_x, _y, first) => { if (first) { set(true); buzz(9); } }, () => set(false));
-  const press = (e: HTMLElement, fn: () => void) => { e.addEventListener('click', fn); };
+  /** Works on the finger itself: browsers send no click for a second finger, and the other hand is usually on a lever. */
+  const press = (e: HTMLElement, fn: () => void) => {
+    let id = -1; e.addEventListener('pointerdown', (p) => { if (p.button <= 0) { id = p.pointerId; e.classList.add('act'); } });
+    const end = (p: PointerEvent) => { if (p.pointerId !== id) return; id = -1; e.classList.remove('act'); const r = e.getBoundingClientRect(); if (p.type === 'pointerup' && p.clientX > r.left - 12 && p.clientX < r.right + 12 && p.clientY > r.top - 12 && p.clientY < r.bottom + 12) fn(); };
+    e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end);
+    e.addEventListener('click', (c) => { if (c.detail === 0) fn(); }); // Enter key and screen readers
+  };
   const stick = (spot: Spot, label: string, set: (x: number, y: number) => void) => {
     const e = add(spot, label, 'bhc-stick', '<span class="u"></span><span class="d"></span><span class="l"></span><span class="r"></span><div class="bhc-knob"></div>'), k = e.lastElementChild as HTMLElement; let cx = 0, cy = 0;
     grab(e, (x, y, first, r) => { const R = r.width * 0.34; if (first) { buzz(6); const a = r.width / 2, d = Math.hypot(x - a, y - a), m = d > R * 0.45 ? 0 : 1; cx = a + (x - a) * m; cy = a + (y - a) * m; } // a touch near the middle becomes the new centre
@@ -86,7 +92,8 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   hold('brake', 'Brake', 'Brake', (v) => { T.brake = v; });
   names(stick('loader', 'Loader lever', (x, y) => { T.ox = x; T.oy = y; }), LOADER_TEXT);
   const sl = stick('stickL', 'Left backhoe lever', (x, y) => { T.lx = x; T.ly = y; }), sr = stick('stickR', 'Right backhoe lever', (x, y) => { T.rx = x; T.ry = y; });
-  for (const [s, k] of [['L', 'sL'], ['R', 'sR']] as const) { const n = s === 'L' ? 'Left' : 'Right'; hold(`stab${s}D`, `${n} stabiliser down`, I.down, (v) => { T[k] = v ? 1 : 0; }); hold(`stab${s}U`, `${n} stabiliser up`, I.up, (v) => { T[k] = v ? -1 : 0; }); }
+  // the operator faces the rear here, so the leg on the left hand is the machine's right one
+  for (const [s, k] of [['L', 'sR'], ['R', 'sL']] as const) { const n = s === 'L' ? 'Left' : 'Right'; hold(`stab${s}D`, `${n} stabiliser down`, `${I.down}<small>Leg</small>`, (v) => { T[k] = v ? 1 : 0; }); hold(`stab${s}U`, `${n} stabiliser up`, `${I.up}<small>Leg</small>`, (v) => { T[k] = v ? -1 : 0; }); }
   press(add('seat', 'Swap seat', '', I.seat), swap); press(add('cam', 'Change camera', '', I.cam), camera); const moreB = add('more', 'More controls', '', I.more); press(moreB, () => { tray = !tray; tap(); place(); });
   const trayEl = el('div', 'bhc-tray'); ui.append(trayEl); const tog: Partial<Record<Toggle, HTMLElement>> = {};
   const tb = (text: string, fn?: () => void) => { const e = el('button', 'bhc-c', text) as HTMLButtonElement; e.type = 'button'; trayEl.append(e); if (fn) press(e, fn); return e; };
@@ -161,7 +168,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
     G.lx = p.axes[0] ?? 0; G.ly = -(p.axes[1] ?? 0); G.rx = p.axes[2] ?? 0; G.ry = -(p.axes[3] ?? 0);
     if (b(5) > 0.5) { look.dx += Math.abs(G.rx) > 0.15 ? G.rx * 520 * dt : 0; look.dy += Math.abs(G.ry) > 0.15 ? -G.ry * 380 * dt : 0; G.rx = G.ry = 0; } // right bumper held: right stick looks
     G.thr = b(7) > 0.05 ? b(7) : 0; G.brk = b(6) > 0.05 ? b(6) : 0; G.horn = b(10) > 0.5; G.active = bits !== 0 || Math.hypot(G.lx, G.ly) > 0.3 || Math.hypot(G.rx, G.ry) > 0.3;
-    if (c.seat === 'dig') { const d = b(13) - b(12); G.sL = b(14) > 0.5 ? (b(4) > 0.5 ? -1 : 1) : d; G.sR = b(15) > 0.5 ? (b(4) > 0.5 ? -1 : 1) : d; }
+    if (c.seat === 'dig') { const d = b(13) - b(12); G.sR = b(14) > 0.5 ? (b(4) > 0.5 ? -1 : 1) : d; G.sL = b(15) > 0.5 ? (b(4) > 0.5 ? -1 : 1) : d; }
     if (hit(3)) swap(); if (hit(8)) camera(); if (hit(1)) flip('parkBrake'); if (hit(2)) flip('fourWheelDrive'); if (hit(0)) flip('lights'); if (hit(9)) dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p' }));
     was = bits;
   };
@@ -203,7 +210,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
         const out = { swing: go(2, right - left, dt), boom: go(3, kd('ArrowUp') - kd('ArrowDown'), dt), dipper: go(4, kd('KeyW') - kd('KeyS'), dt), bucket: go(5, kd('ArrowLeft') - kd('ArrowRight'), dt) };
         for (const [m, tx, ty, gx, gy] of [[map.left, T.lx, T.ly, G.lx, G.ly], [map.right, T.rx, T.ry, G.rx, G.ry]] as const) { shape(tx, ty, 0.1, s1); shape(gx, gy, 0.14, s2); out[m.x[0]] = big(out[m.x[0]], m.x[1] * s1.x, m.x[1] * s2.x); out[m.y[0]] = big(out[m.y[0]], m.y[1] * s1.y, m.y[1] * s2.y); }
         c.swing = out.swing; c.boom = out.boom; c.dipper = out.dipper; c.bucket = out.bucket;
-        const both = kd('KeyZ') - kd('KeyX'); c.stabL = big(T.sL, G.sL, both, kd('Digit1') - kd('Digit2')); c.stabR = big(T.sR, G.sR, both, kd('Digit3') - kd('Digit4'));
+        const both = kd('KeyZ') - kd('KeyX'); c.stabR = big(T.sR, G.sR, both, kd('Digit1') - kd('Digit2')); c.stabL = big(T.sL, G.sL, both, kd('Digit3') - kd('Digit4'));
         const rv = kd('Equal') + kd('NumpadAdd') - kd('Minus') - kd('NumpadSubtract'); if (rv) c.rpm = clamp(c.rpm + rv * dt * 0.6, 0, 1);
       }
       if (touch) {

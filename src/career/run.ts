@@ -1,5 +1,5 @@
 import type { Bus, PropKind, Sim } from '../contracts';
-import type { Outcome } from './economy';
+import { ACCURACY_STAR, type Outcome } from './economy';
 import { gauge, type Gauge, type Reading } from './objectives';
 import type { JobDef, Objective } from './types';
 
@@ -14,8 +14,10 @@ export const burn = (engineLoad: number, rpm: number, on: boolean) => (on ? 0.00
 export class JobRun {
   rows: Row[]; stage = 1; readonly stages: number; state: RunState = 'running'; failReason = '';
   seconds = 0; litres = 0; damage = 0; claims = 0; strikes = 0; rollovers = 0; recoveries = 0;
+  /** Work is good enough to sign off, but the player may go on tidying for the accuracy star. Only when `polish` is set. */
+  ready = false;
   private hold = 0; private sinceRead = 1; private sinceHit = 1; private off: (() => void)[];
-  constructor(readonly job: JobDef, private sim: Sim, private bus: Bus, private onStage: (stage: number) => void = () => {}) {
+  constructor(readonly job: JobDef, private sim: Sim, private bus: Bus, private onStage: (stage: number) => void = () => {}, private polish = false) {
     this.stages = Math.max(...job.objectives.map((o) => o.stage));
     this.rows = job.objectives.map((o) => { const g = gauge(o, job.site, sim); return { o, gauge: g, read: g(sim), active: o.stage === 1, passed: false }; });
     this.off = [
@@ -56,6 +58,7 @@ export class JobRun {
     if (this.state !== 'running') return;
     const s = this.sim.state;
     this.seconds += dt; this.sinceHit += dt; this.litres += burn(s.engineLoad, s.rpm, s.engineOn) * dt;
+    if (this.timeLeft === 0 && this.ready) { this.signOff(); return; }
     if (this.timeLeft === 0) { this.fail('Out of time.'); return; }
     this.sinceRead += dt;
     if (this.sinceRead < 0.2) return;
@@ -68,7 +71,13 @@ export class JobRun {
       all &&= r.read.done;
     }
     this.hold = all ? this.hold + span : 0;
+    if (!all) this.ready = false;
     if (this.hold < HOLD) return;
+    if (this.polish && this.stage >= this.stages && this.rows.some((r) => r.active && r.o.kind === 'level') && (this.outcome().accuracy ?? 1) < ACCURACY_STAR) { this.ready = true; return; }
+    this.advance();
+  }
+  signOff() { if (this.ready && this.state === 'running') { this.ready = false; this.advance(); } }
+  private advance() {
     this.hold = 0;
     for (const r of this.rows) if (r.active) { r.active = false; r.passed = true; }
     if (this.stage >= this.stages) { this.state = 'done'; return; }

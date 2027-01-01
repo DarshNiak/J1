@@ -110,11 +110,11 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
           if (bad <= o.tol) ok++;
           const bad0 = o.side === 'below' ? Math.max(0, e0) : o.side === 'above' ? Math.max(0, -e0) : Math.abs(e0);
           if (bad0 <= o.tol) start++;
-          err += Math.abs(e);
+          err += o.side === 'below' ? bad + Math.max(0, -e - 0.15) : o.side === 'above' ? bad + Math.max(0, e - 0.35) : bad; // gouging the road or heaping it too high also counts
         }
         const n = idx.length || 1, frac = ok / n, done = frac >= o.frac, f0 = Math.min(start / n, o.frac - 0.01);
         // mean error of twice the tolerance scores nothing; half the tolerance scores 0.75
-        return { done, progress: done ? 1 : clamp((frac - (o.level === 'original' ? 0 : f0)) / (o.frac - (o.level === 'original' ? 0 : f0)), 0, 0.99), text: `${Math.round(frac * 100)}% of ${Math.round(o.frac * 100)}% ${o.side === 'below' ? 'clear' : 'level'}`, accuracy: clamp(1 - err / n / (o.tol * 2)) };
+        return { done, progress: done ? 1 : clamp((frac - (o.level === 'original' ? 0 : f0)) / (o.frac - (o.level === 'original' ? 0 : f0)), 0, 0.99), text: `${Math.round(frac * 100)}% of ${Math.round(o.frac * 100)}%`, accuracy: clamp(1 - err / n / (o.tol * 2)) };
       };
     }
     case 'heap': {

@@ -102,7 +102,7 @@ export function surfMaterial(opts: { decals?: THREE.Texture; side?: THREE.Side; 
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSrf.y * (1. - gDirt);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vEm;')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      reflectedLight.indirectDiffuse += lampLight(vWP, wN) * diffuseColor.rgb;`);
+      reflectedLight.indirectDiffuse += (lampLight(vWP, wN) + vec3(.26,.28,.32) * uNight) * diffuseColor.rgb;`);
   };
   mat.customProgramCacheKey = () => `surf${opts.paintFromInstance ? 1 : 0}`;
   return { mat, u };

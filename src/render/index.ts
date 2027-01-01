@@ -15,7 +15,7 @@ import { World } from './world';
 type Tier = 'low' | 'medium' | 'high';
 const TIERS: Record<Tier, { pr: number; shadow: number; range: number; grid: number; grass: number; grassR: number; fx: number; scenery: number; env: boolean }> = {
   low: { pr: 1, shadow: 1024, range: 10, grid: 40, grass: 0, grassR: 18, fx: 0.5, scenery: 0.45, env: false },
-  medium: { pr: 1.5, shadow: 1536, range: 12, grid: 52, grass: 1900, grassR: 22, fx: 0.8, scenery: 0.75, env: true },
+  medium: { pr: 1.5, shadow: 1536, range: 12, grid: 48, grass: 1900, grassR: 22, fx: 0.8, scenery: 0.75, env: true },
   high: { pr: 2, shadow: 2048, range: 14, grid: 88, grass: 7000, grassR: 30, fx: 1, scenery: 1, env: true },
 };
 /** Clumpy soil for heaps, loads and flying clods. Colour comes from material.color or the instance. */
@@ -34,7 +34,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
   const clodMat = soilMat(); clodMat.color.set(0xffffff); const fx = new Effects(bus, ground, clodMat, (x, z, s) => { if (live) props.landed(x, z, s, live.props); }, 2048);
   scene.add(world.group, ground.group, props.group, mach.root, grass.mesh, marks.group, fx.group); scene.fog = world.fog; mach.root.visible = false;
   // work lights: front pair on the cab roof, rear pair over the trench. Off = not in the scene, so day shaders stay cheap.
-  const spot = (z: number, tz: number, y: number, i: number) => { const l = new THREE.SpotLight(0xfff1d6, i, 34, 0.72, 0.65, 1.1); l.position.set(0, 2.8, z); l.target.position.set(0, y, tz); l.visible = false; mach.root.add(l, l.target); return l; }; const lf = spot(0.6, 9, 0, 130), lr = spot(-1.5, -5.2, -0.6, 90);
+  const spot = (z: number, tz: number, y: number, i: number) => { const l = new THREE.SpotLight(0xfff1d6, i, 34, 0.72, 0.65, 0.5); l.position.set(0, 2.8, z); l.target.position.set(0, y, tz); l.visible = false; mach.root.add(l, l.target); return l; }; const lf = spot(0.6, 9, 0, 8), lr = spot(-1.5, -5.2, -0.6, 3.6);
   let live: Sim | null = null, site: SiteDef | null = null, tier: Tier = mobile ? 'medium' : 'high', auto = true, scale = 1, time = 0, W = 0, H = 0, lost = false, lastLights = false, calls = 0, tris = 0, active: string[] = [], dirt = 0.3, hideT = 0;
   const focus = new THREE.Vector3(), fwd = new THREE.Vector3(), tip = new THREE.Vector3(), mq = new THREE.Quaternion();
 
@@ -66,19 +66,19 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
     setQuality(q) { auto = q === 'auto'; const t: Tier = q === 'auto' ? (mobile ? 'medium' : 'high') : q; scale = 1; downs = 0; if (t !== tier) { tier = t; applyTier(); } else size(true); },
     stats() { return { drawCalls: calls, triangles: tris, quality: `${auto ? 'auto ' : ''}${tier} ${Math.round(R.getPixelRatio() * 100) / 100}x` }; },
     loadSite(s, sim) {
-      site = s; live = sim; ground.load(s, sim.terrain); mach.root.visible = true; props.load(sim.props, s.biome); marks.load(s); marks.setActive(active); fx.reset(); fx.raining = s.weather === 'rain'; const first = s.layers[0]?.soil ?? 'topsoil'; mach.surf.u.uDirtCol.value.set(SOIL_HEX[first]).lerp(new THREE.Color(0x8a7355), 0.35); props.surf.u.uDirtCol.value.copy(mach.surf.u.uDirtCol.value); dirt = 0.26 + s.wetness * 0.12; applyTier(); cams.cut();
+      site = s; live = sim; ground.load(s, sim.terrain); mach.root.visible = true; props.load(sim.props, s.biome, sim.terrain); marks.load(s); marks.setActive(active); fx.reset(); fx.raining = s.weather === 'rain'; const first = s.layers[0]?.soil ?? 'topsoil'; mach.surf.u.uDirtCol.value.set(SOIL_HEX[first]).lerp(new THREE.Color(0x8a7355), 0.35); props.surf.u.uDirtCol.value.copy(mach.surf.u.uDirtCol.value); dirt = 0.26 + s.wetness * 0.12; applyTier(); cams.cut();
       for (let i = 0; i < MAX_LAMPS; i++) { const l = props.lamps[i]; if (l) shared.uLamp.value[i].set(l.x, l.y, l.z, 1.35); else shared.uLamp.value[i].set(0, -100, 0, 0); } const em = props.surf.u.uEm.value, n = shared.uNight.value; em[1].setRGB(1, 0.8, 0.5).multiplyScalar(0.05 + 7 * n); em[7].setRGB(1, 0.66, 0.3).multiplyScalar(n * 0.9);
     },
     update(dt, sim, c: Controls, look) {
       if (lost || !site) return; if (sim !== live) live = sim; time += dt; shared.uTime.value = time % 3600; size(); tune(dt);
       const s = sim.state, inCab = cams.mode === 'cab'; ground.sync(R); hideT = inCab ? Math.min(1, hideT + dt * 2) : 0;
       dirt = Math.min(0.9, dirt + dt * (Math.abs(s.speed) * 0.00045 * (1 + 2 * shared.uWet.value) + (s.digForce > 2000 ? 0.0006 : 0))); mach.surf.u.uDirt.value = dirt; mach.surf.u.uBaseY.value = s.pos.y;
-      mach.update(dt, sim, c, inCab && hideT > 0.9); mach.root.updateMatrixWorld(); props.update(sim.props, dt); cams.update(dt, sim, ground, sim.props, look); const cam = cams.cam, me = cam.matrixWorld.elements; listener.pos.x = me[12]; listener.pos.y = me[13]; listener.pos.z = me[14]; listener.right.x = me[0]; listener.right.y = me[1]; listener.right.z = me[2];
+      mach.update(dt, sim, c, inCab && hideT > 0.9); mach.root.updateMatrixWorld(); props.update(sim.props, dt, sim.terrain); cams.update(dt, sim, ground, sim.props, look); const cam = cams.cam, me = cam.matrixWorld.elements; listener.pos.x = me[12]; listener.pos.y = me[13]; listener.pos.z = me[14]; listener.right.x = me[0]; listener.right.y = me[1]; listener.right.z = me[2];
       const on = c.lights; if (on !== lastLights) { lastLights = on; lf.visible = lr.visible = on; } if (on) { const k = 0.35 + 0.65 * world.night; lf.intensity = 130 * k; lr.intensity = 90 * k; }
       cam.getWorldDirection(fwd); const g = Math.hypot(fwd.x, fwd.z) || 1; focus.set(cam.position.x + fwd.x / g * 6.5, 0, cam.position.z + fwd.z / g * 6.5); grass.centre(cam.position.x + fwd.x / g * TIERS[tier].grassR * 0.34, cam.position.z + fwd.z / g * TIERS[tier].grassR * 0.34);
       mq.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); const f = backhoeFK(s).tip; tip.set(f.x, f.y, f.z).applyQuaternion(mq); tip.x += s.pos.x; tip.y += s.pos.y; tip.z += s.pos.z; marks.aim(s.seat === 'dig' && cams.mode !== 'menu', tip.x, tip.y, tip.z); marks.update(cam, mach.root.position, cams.mode === 'menu', cam.aspect);
       // finest ground cells go where the work is: around the machine, pulled towards the working end
-      const wz = s.seat === 'dig' ? -2.6 : 1.2; fwd.set(0, 0, wz).applyQuaternion(mq); ground.focus(s.pos.x + fwd.x, s.pos.z + fwd.z); focus.set(s.pos.x + fwd.x, s.pos.y + 0.6, s.pos.z + fwd.z); world.update(cam.position, focus, TIERS[tier].range, TIERS[tier].shadow);
+      { const W = ground.u.uWheel.value as THREE.Vector4[]; for (let i = 0; i < 4; i++) { const w = s.wheels[i]; fwd.set(w.pos.x, w.pos.y, w.pos.z).applyQuaternion(mq); W[i].set(s.pos.x + fwd.x, s.pos.z + fwd.z, 0.16, w.contact ? 0.75 : 0); } } const wz = s.seat === 'dig' ? -2.6 : 1.2; fwd.set(0, 0, wz).applyQuaternion(mq); ground.focus(s.pos.x + fwd.x, s.pos.z + fwd.z); focus.set(s.pos.x + fwd.x, s.pos.y + 0.6, s.pos.z + fwd.z); world.update(cam.position, focus, TIERS[tier].range, TIERS[tier].shadow);
       fx.parts.light.copy(world.hemi.color).multiplyScalar(0.55).addScalar(0.02); fx.parts.light.r += world.sun.color.r * world.sun.intensity * 0.16; fx.parts.light.g += world.sun.color.g * world.sun.intensity * 0.16; fx.parts.light.b += world.sun.color.b * world.sun.intensity * 0.16; if (on) fx.parts.light.addScalar(0.15 * world.night);
       fx.update(dt, sim, c, mach, world.night); R.render(scene, cam); calls = R.info.render.calls; tris = R.info.render.triangles;
     },

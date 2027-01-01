@@ -58,7 +58,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'lane', chapter: 1, title: 'Mud on the Lane', client: 'Hollin Ferry parish', teaches: 'The loader', fee: 300, par: 270,
+    id: 'lane', chapter: 1, title: 'Mud on the Lane', client: 'Hollin Ferry parish', teaches: 'The loader', fee: 300, par: 210,
     brief: [
       { who: 'nora', text: 'The bank came down on Ferry Lane overnight. The school bus is due and the driver has opinions.' },
       { who: 'nora', text: 'Bucket flat on the road, drive in, crowd back, lift. Tip it on the verge, in the marked patch.' },
@@ -72,7 +72,7 @@ export const JOBS: JobDef[] = [
     ],
     tips: [{ stage: 1, tip: 'loaderDown' }, { stage: 1, tip: 'loaderScoop' }, { stage: 1, tip: 'loaderTip' }],
     objectives: [
-      { id: 'a', stage: 1, kind: 'level', marker: 'mud', level: 0, tol: 0.16, side: 'below', frac: 0.85, text: 'Clear the mud off the lane' },
+      { id: 'a', stage: 1, kind: 'level', marker: 'mud', level: 0, tol: 0.16, side: 'below', frac: 0.85, text: 'Clear the mud' },
       { id: 'b', stage: 1, kind: 'heap', marker: 'tip', m3: 2, text: 'Tip it on the verge' },
     ],
     site: {
@@ -87,7 +87,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'drain', chapter: 1, title: "Mrs Abara's Drain", client: 'Ife Abara', teaches: 'Stabilisers and trenching', fee: 380, par: 330,
+    id: 'drain', chapter: 1, title: "Mrs Abara's Drain", client: 'Ife Abara', teaches: 'Stabilisers and trenching', fee: 380, par: 270,
     brief: [
       { who: 'client', name: 'Ife Abara', text: 'Every time it rains my kitchen becomes a pond. I would like it to stop becoming a pond.' },
       { who: 'nora', text: 'Sixty deep, along the pegs. Spin the seat, legs down, and take small bites. The ground always wins an argument.' },
@@ -120,7 +120,7 @@ export const JOBS: JobDef[] = [
   },
   // ===== 2 Wet Ground =====
   {
-    id: 'ditch', chapter: 2, title: 'The Long Ditch', client: 'Kola Abara', teaches: 'Moving along a trench', fee: 460, par: 480,
+    id: 'ditch', chapter: 2, title: 'The Long Ditch', client: 'Kola Abara', teaches: 'Moving along a trench', fee: 460, par: 420,
     brief: [
       { who: 'client', name: 'Kola Abara', text: 'My sister says you fixed her pond. I have a bigger pond. It used to be barley.' },
       { who: 'nora', text: 'Long ditch, eighty deep. Dig what you can reach, legs up, pull forward two metres, legs down. Repeat until rich.' },
@@ -138,7 +138,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'stone', chapter: 2, title: 'Six Tonnes of Stone', client: 'Kola Abara', teaches: 'Loading a truck', fee: 480, par: 300,
+    id: 'stone', chapter: 2, title: 'Six Tonnes of Stone', client: 'Kola Abara', teaches: 'Loading a truck', fee: 480, par: 330,
     brief: [
       { who: 'wilk', text: 'Wilk here. I drive the tipper. I have a flask, a radio play and a new paint job. Load the first two, mind the third.' },
       { who: 'nora', text: 'Come at the truck square, bucket high, then creep in. Tip over the middle of the bed.' },
@@ -178,7 +178,7 @@ export const JOBS: JobDef[] = [
   },
   // ===== 3 What Lies Under =====
   {
-    id: 'footings', chapter: 3, title: 'Two Footings', client: 'Larch Close Homes', teaches: 'Accurate depth', fee: 620, par: 540,
+    id: 'footings', chapter: 3, title: 'Two Footings', client: 'Larch Close Homes', teaches: 'Accurate depth', fee: 620, par: 480,
     brief: [
       { who: 'imani', text: 'Imani Osei, county engineer. Two footings, seventy deep. Not eighty. Concrete costs money and I check.' },
       { who: 'nora', text: 'She does check. Watch the staff on your screen. Stop when the pointer meets the line.' },
@@ -202,7 +202,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'cable', chapter: 3, title: 'Mind the Cable', client: 'Larch Close Homes', teaches: 'Working round a live cable', fee: 700, par: 420, strikeFails: true, services: 'Live electric cable, 0.55 m down, between the two digs',
+    id: 'cable', chapter: 3, title: 'Mind the Cable', client: 'Larch Close Homes', teaches: 'Working round a live cable', fee: 700, par: 450, strikeFails: true, services: 'Live electric cable, 0.55 m down, between the two digs',
     brief: [
       { who: 'imani', text: 'There is a live cable across this trench, fifty-five down. Dig each side. My crew does the middle by hand.' },
       { who: 'nora', text: 'Never curl toward a cable. Never reach over one. If you think you felt something, you did.' },
@@ -211,8 +211,8 @@ export const JOBS: JobDef[] = [
     done: [{ who: 'imani', text: 'The lights on Larch Close are still on. That is my favourite kind of report.' }],
     tips: [{ stage: 1, tip: 'cable' }],
     objectives: [
-      { id: 'a', stage: 1, kind: 'trench', marker: 'n', depth: 0.8, text: 'Near side, 0.8\u00a0m' },
-      { id: 'b', stage: 1, kind: 'trench', marker: 'f', depth: 0.8, text: 'Far side, 0.8\u00a0m' },
+      { id: 'a', stage: 1, kind: 'trench', marker: 'n', depth: 0.7, text: 'Near side, 0.7\u00a0m' },
+      { id: 'b', stage: 1, kind: 'trench', marker: 'f', depth: 0.7, text: 'Far side, 0.7\u00a0m' },
     ],
     site: {
       id: 'cable', name: 'Larch Close, number 12', seed: 32, biome: 'suburb', hour: 13, weather: 'cloudy', wetness: 0.3, layers: EARTH,
@@ -223,11 +223,11 @@ export const JOBS: JobDef[] = [
         ...fence('fb', -13, -24, 11, 'x'), ...trees('t', [-28, 8], [27, 6], [8, 12], [-4, -30]), p('lamp', 'lamp', 0, 18), p('hyd', 'hydrant', 22, 18),
       ],
       spawn: { x: 0, z: -1, yaw: 0 },
-      markers: [rect('n', 'dig', 0, -6.4, 0.35, 1.2, 'Near side', { depth: 0.8 }), rect('f', 'dig', 0, -10.8, 0.35, 1.2, 'Far side', { depth: 0.8 })],
+      markers: [rect('n', 'dig', 0, -6.4, 0.35, 1, 'Near side', { depth: 0.7 }), rect('f', 'dig', 0, -10.8, 0.35, 1, 'Far side', { depth: 0.7 })],
     },
   },
   {
-    id: 'septic', chapter: 3, title: 'The Septic Pit', client: 'Ruth and Alan Moss', teaches: 'A deep pit', fee: 820, par: 660,
+    id: 'septic', chapter: 3, title: 'The Septic Pit', client: 'Ruth and Alan Moss', teaches: 'A deep pit', fee: 820, par: 420,
     brief: [
       { who: 'client', name: 'Ruth Moss', text: 'We were told there was mains drainage. There was not mains drainage. We have been very brave about it.' },
       { who: 'nora', text: 'Metre twenty deep, square sides. Work it in strips and put the spoil well clear. Nobody climbs in. Ever.' },
@@ -246,15 +246,15 @@ export const JOBS: JobDef[] = [
   },
   // ===== 4 Stone =====
   {
-    id: 'hopper', chapter: 4, title: 'By the Tonne', client: 'Gannet Quarry', teaches: 'Fast truck loading', fee: 900, par: 400,
+    id: 'hopper', chapter: 4, title: 'By the Tonne', client: 'Gannet Quarry', teaches: 'Fast truck loading', fee: 900, par: 420,
     brief: [
-      { who: 'wilk', text: 'Ten tonnes, please. The quarry pays me to sit here and I have finished the crossword.' },
+      { who: 'wilk', text: 'Seven tonnes, please. The quarry pays me to sit here and I have finished the crossword.' },
       { who: 'nora', text: 'Short V between heap and truck. Lift while you turn, not before. High load on a side slope is how machines end up on their ear.' },
     ],
     radio: [{ stage: 1, line: { who: 'wilk', text: 'Spread it along the bed. She sulks when it is all on the back axle.' } }],
-    done: [{ who: 'wilk', text: 'Ten tonnes. Pell sends a machine twice your size and it takes him longer. I may have said so to his face.' }],
+    done: [{ who: 'wilk', text: 'Seven tonnes. Pell sends a machine twice your size and it takes him longer. I may have said so to his face.' }],
     tips: [{ stage: 1, tip: 'vee' }],
-    objectives: [{ id: 'l', stage: 1, kind: 'load', prop: 'truck', tonnes: 10, text: 'Load the truck' }],
+    objectives: [{ id: 'l', stage: 1, kind: 'load', prop: 'truck', tonnes: 7, text: 'Load the truck' }],
     site: {
       id: 'hopper', name: 'Gannet Quarry, stockpile', seed: 41, biome: 'quarry', hour: 8, weather: 'clear', wetness: 0.1, layers: STONY,
       ground: [rough(0.06, 7), { type: 'slope', dirX: 0, dirZ: 1, grade: 0.03 }, pile(-10, 3, 5.5, 2.8, 'gravel'), pile(-20, 14, 5, 2.5, 'sand')],
@@ -264,7 +264,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'haul', chapter: 4, title: 'The Haul Road', client: 'Gannet Quarry', teaches: 'Slopes', fee: 980, par: 330,
+    id: 'haul', chapter: 4, title: 'The Haul Road', client: 'Gannet Quarry', teaches: 'Slopes', fee: 980, par: 400,
     brief: [
       { who: 'client', name: 'Quarry foreman', text: 'Rockfall on the haul road. Five of them, near enough a tonne each. Get four into the catch bay and I can send trucks up.' },
       { who: 'nora', text: 'Bucket low, straight up and down the slope. Never turn across it with a load. If the tip light comes on, put the bucket down first.' },
@@ -288,7 +288,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'sump', chapter: 4, title: 'Dewatering', client: 'Gannet Quarry', teaches: 'Mud and soft ground', fee: 1080, par: 660,
+    id: 'sump', chapter: 4, title: 'Dewatering', client: 'Gannet Quarry', teaches: 'Mud and soft ground', fee: 1080, par: 560,
     brief: [
       { who: 'client', name: 'Quarry foreman', text: 'The low bench is a swamp. I need a sump for the pump, and a channel to feed it.' },
       { who: 'dev', text: 'Dev, from the garage. Front axle for mud, diff lock for real mud. If the wheels spin, stop. Spinning is digging with the wrong end.' },
@@ -311,7 +311,7 @@ export const JOBS: JobDef[] = [
   },
   // ===== 5 Night Shift =====
   {
-    id: 'main', chapter: 5, title: 'Burst Main', client: 'County Water', teaches: 'Digging against the clock', fee: 1400, par: 480, timeLimit: 900, strikeFails: true, services: 'Water main, top 0.7 m down, between the two digs',
+    id: 'main', chapter: 5, title: 'Burst Main', client: 'County Water', teaches: 'Digging against the clock', fee: 1400, par: 450, timeLimit: 900, strikeFails: true, services: 'Water main, top 0.7 m down, between the two digs',
     brief: [
       { who: 'imani', text: 'Burst main under Route 9. Pell struck it, then went home. Two hundred houses with dry taps.' },
       { who: 'imani', text: 'I need a slot down each side of the pipe so the crew can clamp it. Fifteen minutes before the pressure drops at the hospital.' },
@@ -337,35 +337,35 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'culvert', chapter: 5, title: 'Pipe in the Ground', client: 'County Highways', teaches: 'Laying and burying pipe', fee: 1500, par: 660,
+    id: 'culvert', chapter: 5, title: 'Pipe in the Ground', client: 'County Highways', teaches: 'Laying and burying pipe', fee: 1500, par: 720,
     brief: [
       { who: 'imani', text: 'Pell left the verge drain unfinished. And unstarted. Trench, pipe, cover. In that order.' },
       { who: 'nora', text: 'Pipe is on one side, so spoil goes on the other. Then come round and nudge it with the loader until it rolls in.' },
     ],
     radio: [
       { stage: 2, line: { who: 'nora', text: 'Now the pipe. Gentle push, square on, and let it drop.' } },
-      { stage: 3, line: { who: 'nora', text: 'Cover it over. There is a heap of pipe gravel beside the trench. Push it straight across.' } },
+      { stage: 3, line: { who: 'nora', text: 'Cover it over. Scoop from the pipe gravel heap and tip it in from the side. Two or three buckets.' } },
     ],
     done: [{ who: 'imani', text: 'The county would like to talk about the rest of Route 9. All of it. Bring whoever does your paperwork.' }, { who: 'nora', text: 'That is me. I do the paperwork. Oh no.' }],
     tips: [{ stage: 1, tip: 'spoilLeft' }, { stage: 2, tip: 'rollPipe' }, { stage: 3, tip: 'backfill' }],
     objectives: [
       { id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.7, text: 'Dig the trench, 0.7\u00a0m' },
       { id: 'p', stage: 2, kind: 'place', marker: 'lay', props: ['pipe'], count: 1, below: 0.25, text: 'Roll the pipe into the trench' },
-      { id: 'f', stage: 3, kind: 'level', marker: 'tr', level: 'original', tol: 0.22, side: 'above', frac: 0.75, text: 'Backfill over the pipe' },
+      { id: 'f', stage: 3, kind: 'level', marker: 'tr', level: 'original', tol: 0.28, side: 'above', frac: 0.6, text: 'Backfill over the pipe' },
     ],
     site: {
       id: 'culvert', name: 'Route 9, north verge', seed: 52, biome: 'highway', hour: 6, weather: 'fog', wetness: 0.35, layers: EARTH,
-      ground: [rough(0.03, 12), road(18, 0, 6, 39), pile(5.4, -8.2, 2, 1, 'gravel')],
+      ground: [rough(0.03, 12), road(18, 0, 6, 39), pile(-12, 0, 2.3, 1.2, 'gravel')],
       props: [
         p('pipe', 'pipe', -2.4, -8.2, Q), p('pipe2', 'pipe', -14, 6, 0.1), p('pipe3', 'pipe', -14, 7.2, 0.05), p('b1', 'barrier', 17, -14, Q), p('b2', 'barrier', 17, -9, Q), p('b3', 'barrier', 17, -4, Q), p('b4', 'barrier', 17, 1, Q),
         p('lp1', 'lamp', 25, -12), p('lp2', 'lamp', 25, 12), p('sg', 'sign', 16, 8), ...trees('t', [-18, -18], [-22, -2], [-16, 20]), ...fence('fw', -28, -20, 15, 'z'),
       ],
       spawn: { x: 0, z: -2, yaw: 0 },
-      markers: [rect('tr', 'dig', 0, -8.2, 0.4, 1.8, 'Trench', { depth: 0.7 }), rect('lay', 'place', 0, -8.2, 0.8, 2.2, 'Pipe')],
+      markers: [rect('tr', 'dig', 0, -8.2, 0.4, 1.7, 'Trench', { depth: 0.7 }), rect('lay', 'place', 0, -8.2, 0.8, 2.2, 'Pipe')],
     },
   },
   {
-    id: 'reinstate', chapter: 5, title: 'Put It Back', client: 'County Highways', teaches: 'Backfilling and grading', fee: 1600, par: 420,
+    id: 'reinstate', chapter: 5, title: 'Put It Back', client: 'County Highways', teaches: 'Backfilling and grading', fee: 1600, par: 210,
     brief: [
       { who: 'imani', text: 'Every contractor digs holes. I hire the ones who fill them in. Level with the road, please. Traffic at seven.' },
       { who: 'nora', text: 'Fill it a touch high, then drag the bucket backwards to skim it flat. Bucket edge down, no weight on it.' },
@@ -373,7 +373,7 @@ export const JOBS: JobDef[] = [
     radio: [{ stage: 1, line: { who: 'nora', text: 'Back-dragging. It looks like nothing. It is the difference between a job and a good job.' } }],
     done: [{ who: 'pell', text: 'They took the rest of Route 9 off me. Gave it to you. I suppose you think that is funny.' }, { who: 'nora', text: 'We do, Grant. We really do.' }],
     tips: [{ stage: 1, tip: 'backdrag' }],
-    objectives: [{ id: 'g', stage: 1, kind: 'level', marker: 'fill', level: 0, tol: 0.16, side: 'both', frac: 0.65, text: 'Fill the excavation level with the road' }],
+    objectives: [{ id: 'g', stage: 1, kind: 'level', marker: 'fill', level: 0, tol: 0.16, side: 'both', frac: 0.65, text: 'Fill level with the road' }],
     site: {
       id: 'reinstate', name: 'Route 9, junction 4', seed: 53, biome: 'highway', hour: 5.5, weather: 'clear', wetness: 0.2, layers: EARTH,
       ground: [road(0, 0, 39, 6), { type: 'hole', shape: { type: 'rect', x: 4, z: 0, hx: 1.6, hz: 1.6 }, depth: 0.35, soft: 0.3 }, pile(-0.6, 0, 2.4, 0.95, 'gravel')],
@@ -384,7 +384,7 @@ export const JOBS: JobDef[] = [
   },
   // ===== 6 The Cut =====
   {
-    id: 'seawall', chapter: 6, title: 'Blocks for the Wall', client: 'Saltmere harbour', teaches: 'Heavy loads, placed', fee: 1900, par: 420,
+    id: 'seawall', chapter: 6, title: 'Blocks for the Wall', client: 'Saltmere harbour', teaches: 'Heavy loads, placed', fee: 1900, par: 180,
     brief: [
       { who: 'client', name: 'Harbour master', text: 'Forecast is a surge on top of a spring tide. I have four gaps in my sea wall and four concrete blocks.' },
       { who: 'nora', text: 'A tonne each. Push them along the sand, do not try to be clever. And watch the soft stuff near the water.' },
@@ -392,7 +392,7 @@ export const JOBS: JobDef[] = [
     radio: [{ stage: 1, line: { who: 'client', name: 'Harbour master', text: 'Anywhere on the marked line will do. The sea is not fussy and nor am I.' } }],
     done: [{ who: 'client', name: 'Harbour master', text: 'That will hold the harbour. It is the road I am worried about. Nobody is watching the road.' }],
     tips: [{ stage: 1, tip: 'push' }],
-    objectives: [{ id: 'p', stage: 1, kind: 'place', marker: 'wall', props: ['k1', 'k2', 'k3', 'k4'], count: 4, text: 'Push the blocks to the wall line' }],
+    objectives: [{ id: 'p', stage: 1, kind: 'place', marker: 'wall', props: ['k1', 'k2', 'k3', 'k4'], count: 4, text: 'Push blocks to the wall line' }],
     site: {
       id: 'seawall', name: 'Saltmere harbour', seed: 61, biome: 'coast', hour: 15, weather: 'cloudy', wetness: 0.4, layers: SANDY,
       ground: [rough(0.05, 9)],
@@ -405,7 +405,7 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'slip', chapter: 6, title: 'The Only Road Out', client: 'County emergency desk', teaches: 'Everything you know, quickly', fee: 2200, par: 480, timeLimit: 960,
+    id: 'slip', chapter: 6, title: 'The Only Road Out', client: 'County emergency desk', teaches: 'Everything you know, quickly', fee: 2200, par: 540, timeLimit: 960,
     brief: [
       { who: 'imani', text: 'The cliff has come down on the Saltmere road. There is an ambulance on the wrong side of it. I have called everyone.' },
       { who: 'wilk', text: 'I am already here. Load me and I will take it away. Go, go.' },
@@ -416,19 +416,19 @@ export const JOBS: JobDef[] = [
     done: [{ who: 'imani', text: 'Ambulance is through. Ambulance is through! Good. Right. Do not go home.' }],
     tips: [{ stage: 1, tip: 'vee' }],
     objectives: [
-      { id: 'l', stage: 1, kind: 'load', prop: 'truck', tonnes: 5, text: 'Load the slip into the truck' },
-      { id: 'c', stage: 1, kind: 'level', marker: 'lane', level: 0, tol: 0.2, side: 'below', frac: 0.85, text: 'Clear the lane' },
+      { id: 'l', stage: 1, kind: 'load', prop: 'truck', tonnes: 4, text: 'Load the slip into the truck' },
+      { id: 'c', stage: 1, kind: 'level', marker: 'lane', level: 0, tol: 0.22, side: 'below', frac: 0.7, text: 'Clear the lane' },
     ],
     site: {
       id: 'slip', name: 'Saltmere road', seed: 62, biome: 'coast', hour: 19, weather: 'rain', wetness: 0.8, layers: SANDY,
-      ground: [road(0, 0, 39, 4), pile(6, 1, 3, 1.1, 'clay')],
+      ground: [road(0, 0, 39, 4), pile(6, 0.5, 2.5, 0.9, 'clay')],
       props: [p('truck', 'truck', -7, 8.5, Q), p('car', 'car', 22, 0, Q), p('sg', 'sign', -16, 4.8, Q), p('lp1', 'lamp', -14, -5.5), p('lp2', 'lamp', 14, -5.5), p('w1', 'wall', -10, -6.5), p('w2', 'wall', -6, -6.5), p('w3', 'wall', -2, -6.5), p('w4', 'wall', 2, -6.5), p('w5', 'wall', 6, -6.5)],
       spawn: { x: -12, z: 0, yaw: Q },
       markers: [rect('lane', 'grade', 6, 0, 2.4, 2, 'Lane', { level: 0 }), rect('bed', 'dump', -8.3, 8.5, 1.15, 2.5, 'Truck bed', { yaw: Q })],
     },
   },
   {
-    id: 'cut', chapter: 6, title: 'The Cut', client: 'The people of Saltmere', teaches: 'The long dig', fee: 2800, par: 600, timeLimit: 1200,
+    id: 'cut', chapter: 6, title: 'The Cut', client: 'The people of Saltmere', teaches: 'The long dig', fee: 2800, par: 450, timeLimit: 1200,
     brief: [
       { who: 'imani', text: 'The lagoon is over its bank and rising on the school. It needs a way to the sea. A cut, eighty deep, through the bar.' },
       { who: 'nora', text: 'I dug that line in ninety-one, in the same machine, in the same weather. She knows the way.' },
@@ -454,7 +454,7 @@ export const JOBS: JobDef[] = [
 
 /** Background scene for the title and menus. */
 export const MENU_SITE: SiteDef = {
-  id: 'menu', name: 'Quill Yard', seed: 7, biome: 'village', hour: 17.8, weather: 'clear', wetness: 0.15, layers: EARTH,
+  id: 'menu', name: 'Quill Yard', seed: 7, biome: 'village', hour: 8.8, weather: 'clear', wetness: 0.15, layers: EARTH,
   ground: [rough(0.04, 14), road(0, 0, 20, 16, 'gravel', 0.15), pile(-9, -8, 3.2, 1.7, 'gravel'), pile(-13, -2, 2.6, 1.3, 'topsoil')],
   props: [
     p('shed', 'shed', -11, 9, Q), p('box', 'container', 12, -8, 0.2), p('truck', 'truck', 11, 5, 2.7), p('pal', 'pallet', 5, -9), p('brk', 'bricks', 6.6, -9.2, 0.2), p('brl', 'barrel', -6, 8.5), p('brl2', 'barrel', -6.8, 8.3, 0.4),

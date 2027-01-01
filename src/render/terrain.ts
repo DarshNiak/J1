@@ -5,7 +5,7 @@ import { clamp, noise2 } from './geo';
 import { LAMP_GLSL, SOIL_HEX, shared } from './materials';
 
 export const GRASS: Record<SiteDef['biome'], { a: number; b: number; cover: number }> = {
-  village: { a: 0x55702f, b: 0x7d8a3c, cover: 1 }, farm: { a: 0x5d7a2c, b: 0x8f9440, cover: 1 }, suburb: { a: 0x4d7a33, b: 0x6c9440, cover: 1 },
+  village: { a: 0x55702f, b: 0x7d8a3c, cover: 1 }, farm: { a: 0x5d7a2c, b: 0x8f9440, cover: 1 }, suburb: { a: 0x54753a, b: 0x748f4c, cover: 1 },
   quarry: { a: 0x6d7040, b: 0x8a8350, cover: 0.45 }, highway: { a: 0x5b6d33, b: 0x7d8346, cover: 1 }, coast: { a: 0x7b8248, b: 0xa79c5c, cover: 0.6 },
 };
 const col = (hex: number) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
@@ -20,7 +20,7 @@ export class Ground {
     this.u = {
       tH: { value: null }, tN: { value: null }, tA: { value: null }, tC: { value: null }, uN: { value: 641 }, uCell: { value: 0.125 }, uHalf: { value: 40 }, uOrg: { value: new THREE.Vector2() },
       uLayC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, uLayD: { value: new THREE.Vector4(9, 9, 9, 9) }, tDet: { value: noise.noise }, tDetN: { value: noise.normal }, uGrassA: { value: new THREE.Color() }, uGrassB: { value: new THREE.Color() }, uRoad: { value: Array.from({ length: MAXR }, () => new THREE.Vector4(0, 0, 0, 0)) },
-      uField: { value: 0 }, uFarBase: { value: new THREE.Color() }, uSnowless: { value: 0 }, uSea: { value: 0 },
+      uField: { value: 0 }, uFarBase: { value: new THREE.Color() }, uSnowless: { value: 0 }, uSea: { value: 0 }, uWheel: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 0)) },
     };
     this.mat = this.make(false); this.farMat = this.make(true);
     this.depthMat = new THREE.MeshDepthMaterial(); this.depthMat.side = THREE.DoubleSide; this.depthMat.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VPARS).replace('#include <begin_vertex>', VMAIN); };
@@ -35,7 +35,7 @@ export class Ground {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FPARS(far)).replace('#include <map_fragment>', FCOLOR(far)).replace('#include <color_fragment>', '')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(gN, 0.)).xyz); vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(gN0, 0.)).xyz);')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-          reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * gAO; reflectedLight.directDiffuse *= mix(1., gAO, .35); reflectedLight.indirectDiffuse += lampLight(vWP, gN0) * diffuseColor.rgb * gAO;`);
+          reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * gAO; reflectedLight.directDiffuse *= mix(1., gAO, .45); reflectedLight.indirectDiffuse += lampLight(vWP, gN0) * diffuseColor.rgb * gAO;`);
     };
     m.customProgramCacheKey = () => 'ground' + (far ? 1 : 0); return m;
   }
@@ -89,12 +89,13 @@ export class Ground {
   /** Recompute looks for vertices in a rect from the simulation arrays. */
   private bake(i0: number, k0: number, i1: number, k1: number) {
     const T = this.T, n = this.n, h = T.height, o = T.original, c2 = 2 * T.cell, { H, N, A, C } = this, cover = GRASS[this.biome].cover, coast = this.biome === 'coast';
-    const r1 = Math.max(1, Math.round(0.375 / T.cell)), r2 = Math.max(2, Math.round(0.95 / T.cell)), d1 = r1 * T.cell, d2 = r2 * T.cell;
+    const roads = this.roads, r1 = Math.max(1, Math.round(0.375 / T.cell)), r2 = Math.max(2, Math.round(0.95 / T.cell)), d1 = r1 * T.cell, d2 = r2 * T.cell;
     for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
       const q = k * n + i, y = h[q], q2 = q * 2, q4 = q * 4; H[q2] = y; H[q2 + 1] = o[q];
       const xl = i ? q - 1 : q, xr = i < n - 1 ? q + 1 : q, zl = k ? q - n : q, zr = k < n - 1 ? q + n : q; const nx = (h[xl] - h[xr]) / c2, nz = (h[zl] - h[zr]) / c2, l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
       let occ = 0; for (let p = 0; p < 2; p++) { const r = p ? r2 : r1, dd = p ? d2 : d1; for (let e = 0; e < 8; e++) { const ii = i + (OX[e] * r | 0), kk = k + (OZ[e] * r | 0); if (ii < 0 || kk < 0 || ii >= n || kk >= n) continue; const t = (h[kk * n + ii] - y) / dd - 0.12; if (t > 0) occ += t > 1.6 ? 1.6 : t; } }
-      const soil = T.soilIndexAt(q), rgb = coast && soil === 'topsoil' && Math.abs(y - o[q]) < 0.02 && T.loose[q] < 0.01 ? DUNE : RGB[soil], hard = soil === 'asphalt' || soil === 'concrete', loose = T.loose[q], comp = T.compact[q], moved = Math.abs(y - o[q]);
+      let soil = T.soilIndexAt(q); if (roads.length) { const X = i * T.cell - T.half, Z = k * T.cell - T.half; if (T.half - Math.max(Math.abs(X), Math.abs(Z)) < 2.6 && Math.abs(y - o[q]) < 0.01) for (const f of roads) if (Math.abs((f.x < 1.5 ? Z : X) - f.y) < f.z && T.half - Math.abs(f.x < 1.5 ? X : Z) < 2.6) soil = f.w > 0.8 ? 'asphalt' : 'gravel'; } // carry a road over the strip between its end and the fence
+      const rgb = coast && soil === 'topsoil' && Math.abs(y - o[q]) < 0.02 && T.loose[q] < 0.01 ? DUNE : RGB[soil], hard = soil === 'asphalt' || soil === 'concrete', loose = T.loose[q], comp = T.compact[q], moved = Math.abs(y - o[q]);
       N[q4] = (nx * l * 0.5 + 0.5) * 255; N[q4 + 1] = (nz * l * 0.5 + 0.5) * 255; N[q4 + 2] = hard ? 255 : 0; N[q4 + 3] = soil === 'gravel' ? 255 : soil === 'rock' ? 190 : soil === 'sand' ? 40 : 110;
       A[q4] = Math.min(255, loose * 900); A[q4 + 1] = T.wet[q] * 255; A[q4 + 2] = comp * 255; A[q4 + 3] = 255 / (1 + occ * 0.17);
       const v = 0.92 + 0.16 * (((i * 73 + k * 151) % 17) / 17); C[q4] = Math.sqrt(rgb[0] * v) * 255; C[q4 + 1] = Math.sqrt(rgb[1] * v) * 255; C[q4 + 2] = Math.sqrt(rgb[2] * v) * 255;
@@ -135,7 +136,7 @@ const VPARS = HEIGHT_GLSL + 'uniform vec2 uOrg; attribute vec2 aSt;\n';
 const VMAIN = /* glsl */`ivec2 gi = clamp(ivec2(position.xz + uOrg), ivec2(0), ivec2(int(uN)-1)); vec2 hh = hAt(gi); if(aSt.x + aSt.y > 0.) hh = .5*(hAt(gi + ivec2(aSt)) + hAt(gi - ivec2(aSt)));
 vec3 transformed = vec3(float(gi.x)*uCell - uHalf, hh.x, float(gi.y)*uCell - uHalf);`;
 const FPARS = (far: boolean) => /* glsl */`varying vec3 vWP; varying float vOrig; ${far ? 'varying vec3 vFarN;' : ''}
-uniform sampler2D tN, tA, tC, tDet, tDetN; uniform float uN, uHalf, uCell, uWet, uTime, uField, uSea; uniform vec3 uLayC[4]; uniform vec4 uLayD; uniform vec3 uGrassA, uGrassB; uniform vec4 uRoad[${MAXR}];
+uniform sampler2D tN, tA, tC, tDet, tDetN; uniform float uN, uHalf, uCell, uWet, uTime, uField, uSea; uniform vec3 uLayC[4]; uniform vec4 uLayD; uniform vec3 uGrassA, uGrassB; uniform vec4 uRoad[${MAXR}], uWheel[4];
 float gRough, gAO; vec3 gN, gN0; ${LAMP_GLSL}
 float h21(vec2 p){ p = fract(p*vec2(.1031,.1237)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }`;
 const FCOLOR = (far: boolean) => /* glsl */`
@@ -147,7 +148,7 @@ const FCOLOR = (far: boolean) => /* glsl */`
   float steep = 1. - smoothstep(.45, .8, N0.y);
   // detail, projected from the side on steep faces
   vec2 duv = mix(P.xz, abs(N0.x) > abs(N0.z) ? P.zy : P.xy, step(.72, steep)); float nearK = smoothstep(38., 6., dist);
-  vec4 m = texture2D(tDet, P.xz*.043), a1 = texture2D(tDet, duv*.52), a2 = texture2D(tDet, duv*1.9 + .37); vec4 m2 = texture2D(tDet, P.zx*.0113 + .2);
+  vec4 m = texture2D(tDet, P.xz*.043), a1 = mix(texture2D(tDet, duv*.52), texture2D(tDet, duv.yx*.117 + .11), smoothstep(9., 30., dist)*.8), a2 = mix(texture2D(tDet, duv*1.9 + .37), a1.brga, smoothstep(7., 24., dist)*.85); vec4 m2 = texture2D(tDet, P.zx*.0113 + .2);
   vec3 base = tc.rgb*tc.rgb; float hard = tn.b, coarse = tn.a, loose = ta.r, wet = ta.g, comp = ta.b, grass = tc.a;
   ${far ? `{ vec3 fc = vColor.rgb; 
     if(uField > 0.){ vec2 w = P.xz + (m2.rg-.5)*14.; vec2 q = vec2(w.x*.94 + w.y*.34, w.y*.94 - w.x*.34) / vec2(74., 52.); vec2 id = floor(q), fq = fract(q); float h = h21(id + 3.7); float away = smoothstep(14., 40., outD) * uField;
@@ -167,16 +168,16 @@ const FCOLOR = (far: boolean) => /* glsl */`
   c = mix(c, base * (.8 + .5*a2.r + .25*(m.b-.5)) * (1. - .42*smoothstep(.012,.0,abs(m.b-.52+(a1.b-.5)*.06)) * smoothstep(.45,.6,a1.b*.5+m2.b*.5)), hard); c = mix(c, vec3(.62,.6,.55)*(.8+.3*a2.r), mark*.85);
   ${far ? 'if(steep > .0){ float bd = texture2D(tDet, vec2((abs(N0.x)>abs(N0.z)?P.z:P.x)*.006, P.y*.085)).b, b2 = texture2D(tDet, vec2((abs(N0.x)>abs(N0.z)?P.z:P.x)*.05, P.y*.021)).b; c = mix(c, c*(.5+.75*bd)*(.72+.5*b2), steep); }' : ''}
   // grass
-  float gk = smoothstep(.34, .6, grass + (a1.b*.5 + a2.g*.5 - .5)*.55) * (1.-hard)${far ? '' : ' * (1.-smoothstep(.03, .1, depth)) * (1.-steep)'}; vec4 a3 = texture2D(tDet, P.zx*4.3); float gs = a3.a*.45 + a2.a*.33 + a1.a*.22;
+  vec4 a3 = mix(texture2D(tDet, P.zx*4.3), a2, smoothstep(4., 16., dist)*.9); float gk = smoothstep(.3, .66, grass + (a1.b*.34 + a2.g*.33 + a3.g*.33 - .5)*.62) * (1.-hard)${far ? '' : ' * (1.-smoothstep(.03, .1, depth)) * (1.-steep)'}; float gs = a3.a*.45 + a2.a*.33 + a1.a*.22;
   ${far ? 'vec3 gc = mix(mix(uGrassA, uGrassB, smoothstep(.12,.95,m.b*.55+m2.b*.5)), vColor.rgb, .0);' : 'vec3 gc = mix(uGrassA, uGrassB, smoothstep(.12,.95,m.b*.55+m2.b*.5));'} gc *= .5 + .95*mix(.5, gs, .35+.65*nearK); c = mix(c, gc, gk);
   // tyre marks and packing
   float cm = smoothstep(.12, .75, comp + (a2.r-.5)*.2) * (1.-hard); c *= 1. - .3*cm;
   // moisture
-  float wt = max(wet, uWet*.35) * (1.-.55*gk); c *= mix(1., .48, wt*(1.-hard*.25)); gAO = mix(ta.a, 1., ${far ? 'mixF' : '0.'}); gAO = mix(gAO, 1., .25*gk);
+  float wt = max(wet, uWet*.35) * (1.-.55*gk); c *= mix(1., .48, wt*(1.-hard*.25)); gAO = mix(ta.a, 1., ${far ? 'mixF' : '0.'}); gAO = mix(gAO, 1., .25*gk);${far ? '' : ' for(int i=0;i<4;i++){ vec2 wd = P.xz - uWheel[i].xy; gAO *= 1. - uWheel[i].w * exp(-dot(wd,wd) / uWheel[i].z); }'}
   float pud = smoothstep(.56, .64, wt*.72 + (.5-m.b)*.45 + cm*.14 + (1.-gAO)*.3) * smoothstep(.94,.985,N0.y) * step(.3, wt) * (1.-.8*gk);
   gRough = mix(mix(.97, .88, hard), .42, wt*(1.-.7*gk)); gRough = mix(gRough, .04, pud); c = mix(c, c*.45 + vec3(.012,.010,.007), pud);
   // bump
-  vec3 dn = texture2D(tDetN, duv*.52).xyz*2.-1., dn2 = texture2D(tDetN, duv*1.9+.37).xyz*2.-1.; vec2 bn = (dn.xy*(.55+.9*loose) + dn2.xy*(.5+.5*coarse)) * mix(1.15, .22, hard) * (1.-.55*gk) * (1.-.55*cm) * (1.-pud) * mix(.25, 1., nearK);
+  vec3 dn = texture2D(tDetN, duv*.52).xyz*2.-1., dn2 = texture2D(tDetN, duv*1.9+.37).xyz*2.-1.; vec2 bn = (dn.xy*(.55+.9*loose) + dn2.xy*(.5+.5*coarse)) * mix(1.15, .22, hard) * (1.-.55*gk) * (1.-.55*cm) * (1.-pud) * mix(.07, 1., nearK*nearK);
   if(steep > .72) gN = normalize(N0 + (abs(N0.x) > abs(N0.z) ? vec3(0., bn.y, bn.x) : vec3(bn.x, bn.y, 0.))); else gN = normalize(N0 + vec3(bn.x, 0., bn.y));
   ${far ? '' : ''} gN0 = N0; if(pud > .5) gN = normalize(vec3(sin(P.x*9.+uTime*2.)*.012*uWet, 1., cos(P.z*11.+uTime*1.7)*.012*uWet));
   diffuseColor = vec4(c, 1.); }`;

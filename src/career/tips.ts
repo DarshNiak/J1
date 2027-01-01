@@ -7,21 +7,21 @@ export interface Tip { title: string; touch: string; keys: string; ok: (c: Ctx) 
 
 const moved = (c: Ctx, key: string, v: number, need: number) => { const k0 = (c.m[key] ??= v); return Math.abs(v - k0) > need; };
 export const TIPS: Record<string, Tip> = {
-  go: { title: 'Get rolling', touch: 'Slide the throttle up. Let go to slow down.', keys: 'Hold W to go, S to brake and reverse.', ok: (c) => Math.abs(c.s.speed) > 1 && c.t > 2 },
-  steer: { title: 'Steer', touch: 'Turn the wheel on the left. She turns tightest at a crawl.', keys: 'A and D steer. She turns tightest at a crawl.', ok: (c) => Math.abs(c.c.steer) > 0.5 && c.t > 2 },
-  look: { title: 'Look around', touch: 'Drag on the open view to look. The camera button changes seat.', keys: 'Drag the mouse to look. C changes camera.', ok: (c) => c.t > 9 },
-  reverse: { title: 'Back into the bay', touch: 'Stop first, then pick R on the shuttle lever.', keys: 'Stop, then hold S to reverse.', ok: (c) => c.s.speed < -0.4 },
-  loaderDown: { title: 'Bucket on the road', touch: 'Loader stick: pull to raise, push to lower.', keys: '', ok: (c) => c.s.loaderArm < -0.5 && c.t > 1 },
-  loaderScoop: { title: 'Fill the bucket', touch: 'Drive into the heap, then crowd the bucket back and lift.', keys: '', ok: (c) => c.s.front.volume > 0.25 },
-  loaderTip: { title: 'Tip it out', touch: 'Drive to the marked patch and roll the bucket forward.', keys: '', ok: (c) => { c.m.had = Math.max(c.m.had ?? 0, c.s.front.volume); return c.m.had > 0.25 && c.s.front.volume < c.m.had * 0.3; } },
-  seat: { title: 'Swap ends', touch: 'Tap the seat button. The same sticks now run the backhoe.', keys: '', ok: (c) => c.s.seat === 'dig' },
-  stabs: { title: 'Legs down', touch: 'Hold both stabiliser buttons until the back wheels go light.', keys: '', ok: (c) => c.s.stabL > 0.5 && c.s.stabR > 0.5 },
-  digReach: { title: 'Reach out', touch: '', keys: '', ok: (c) => moved(c, 'd', c.s.dipper, 0.4) },
-  digCurl: { title: 'Pull and curl', touch: 'Boom down until the teeth bite, pull the dipper in, then curl the bucket.', keys: 'Boom down until the teeth bite, pull the dipper in, then curl the bucket.', ok: (c) => c.s.rear.volume > 0.05 },
-  digSwing: { title: 'Swing and dump', touch: 'Lift clear of the trench, swing to one side, uncurl to drop it.', keys: 'Lift clear of the trench, swing to one side, uncurl to drop it.', ok: (c) => { c.m.had = Math.max(c.m.had ?? 0, c.s.rear.volume); return Math.abs(c.s.swing) > 0.45 && c.m.had > 0.05 && c.s.rear.volume < 0.02; } },
+  go: { title: 'Get rolling', touch: 'Hold Go to move. Let go of it to slow down.', keys: 'Hold W to go, S to brake and reverse.', ok: (c) => Math.abs(c.s.speed) > 1 && c.t > 2 },
+  steer: { title: 'Steer', touch: 'Turn the wheel. She turns tightest at a crawl.', keys: 'A and D steer. She turns tightest at a crawl.', ok: (c) => Math.abs(c.c.steer) > 0.5 && c.t > 2 },
+  look: { title: 'Look around', touch: 'Drag on the open view to look around. The camera button changes the view.', keys: 'Drag the mouse to look. C changes camera.', ok: (c) => c.t > 9 },
+  reverse: { title: 'Back into the bay', touch: 'Stop, tap R, then hold Go.', keys: 'Stop, then hold S to reverse.', ok: (c) => c.s.speed < -0.4 },
+  loaderDown: { title: 'Bucket on the road', touch: 'Push the loader stick up until the bucket sits on the road.', keys: 'Hold the down arrow until the bucket sits on the road.', ok: (c) => c.s.loaderArm < -0.5 && c.t > 1 },
+  loaderScoop: { title: 'Fill the bucket', touch: 'Drive into the heap. Stick left to crowd the bucket back, then down to lift.', keys: 'Drive into the heap. Left arrow crowds the bucket back, up arrow lifts.', ok: (c) => c.s.front.volume > 0.25 },
+  loaderTip: { title: 'Tip it out', touch: 'Drive to the marked patch and push the stick right to dump.', keys: 'Drive to the marked patch and hold the right arrow to dump.', ok: (c) => { c.m.had = Math.max(c.m.had ?? 0, c.s.front.volume); return c.m.had > 0.25 && c.s.front.volume < c.m.had * 0.3; } },
+  seat: { title: 'Swap ends', touch: 'Tap the button with two curved arrows to face the backhoe.', keys: 'Press Q to face the backhoe.', ok: (c) => c.s.seat === 'dig' },
+  stabs: { title: 'Legs down', touch: 'Hold both leg buttons down until the back wheels go light.', keys: 'Hold Z until the back wheels go light.', ok: (c) => c.s.stabL > 0.5 && c.s.stabR > 0.5 },
+  digReach: { title: 'Reach out', touch: '{out} stick up to reach out, {boom} stick up to lower the boom.', keys: 'W reaches out, down arrow lowers the boom.', ok: (c) => moved(c, 'd', c.s.dipper, 0.4) },
+  digCurl: { title: 'Pull and curl', touch: 'Lower until the teeth bite, {out} stick down to pull in, then right stick left to curl.', keys: 'Lower until the teeth bite, S to pull in, then left arrow to curl.', ok: (c) => c.s.rear.volume > 0.05 },
+  digSwing: { title: 'Swing and dump', touch: 'Lift clear of the trench, left stick sideways to swing, right stick right to drop it.', keys: 'Lift clear of the trench, A or D to swing, then right arrow to drop it.', ok: (c) => { c.m.had = Math.max(c.m.had ?? 0, c.s.rear.volume); return Math.abs(c.s.swing) > 0.45 && c.m.had > 0.05 && c.s.rear.volume < 0.02; } },
   digMove: { title: 'Out of reach?', touch: 'Legs up, turn the seat, roll forward a little, and set up again.', keys: 'Legs up, turn the seat, roll forward a little, and set up again.', ok: (c) => c.t > 14 },
   spoilBack: { title: 'Mind the edge', touch: 'Dump well to the side. Spoil on the lip falls back in.', keys: 'Dump well to the side. Spoil on the lip falls back in.', ok: (c) => c.t > 10 },
-  stabsUp: { title: 'Legs up', touch: 'Hold both stabilisers up before you drive.', keys: '', ok: (c) => c.s.stabL + c.s.stabR < 0.1 },
+  stabsUp: { title: 'Legs up', touch: 'Hold both leg buttons up before you drive.', keys: 'Hold X before you drive.', ok: (c) => c.s.stabL + c.s.stabR < 0.1 },
   truckHigh: { title: 'Over the side', touch: 'Lift fully before you reach the truck, roll in slowly, then tip.', keys: 'Lift fully before you reach the truck, roll in slowly, then tip.', ok: (c) => c.s.loaderArm > 0.5 && c.s.front.volume > 0.3 },
   push: { title: 'Push square', touch: 'Bucket just off the ground, then a slow, steady push.', keys: 'Bucket just off the ground, then a slow, steady push.', ok: (c) => c.t > 12 },
   staff: { title: 'Read the staff', touch: 'The pointer is your teeth. Stop when it meets the line.', keys: 'The pointer is your teeth. Stop when it meets the line.', ok: (c) => c.t > 14 },
@@ -29,13 +29,19 @@ export const TIPS: Record<string, Tip> = {
   strips: { title: 'Work in strips', touch: 'Dig one strip to depth, swing a little, dig the next beside it.', keys: 'Dig one strip to depth, swing a little, dig the next beside it.', ok: (c) => c.t > 14 },
   vee: { title: 'Short V', touch: 'Fill, back off, turn to the truck. Keep the load low until you are close.', keys: 'Fill, back off, turn to the truck. Keep the load low until you are close.', ok: (c) => c.t > 12 },
   slope: { title: 'On a slope', touch: 'Low gear, bucket low, straight up and down.', keys: 'Low gear, bucket low, straight up and down.', ok: (c) => c.t > 12 },
-  mud: { title: 'Soft ground', touch: 'Four wheel drive on. If the wheels spin, ease off.', keys: '', ok: (c) => c.c.fourWheelDrive && c.t > 4 },
+  mud: { title: 'Soft ground', touch: 'Four wheel drive and diff lock are behind the sliders button. If the wheels spin, ease off.', keys: 'F is four wheel drive, G locks the diff. If the wheels spin, ease off.', ok: (c) => c.c.fourWheelDrive && c.t > 4 },
   asphalt: { title: 'Through the tarmac', touch: 'Teeth straight down, then short hard pulls.', keys: 'Teeth straight down, then short hard pulls.', ok: (c) => c.t > 12 },
   spoilLeft: { title: 'Two sides', touch: 'Pile the spoil on the side away from the pipe.', keys: 'Pile the spoil on the side away from the pipe.', ok: (c) => c.t > 12 },
   rollPipe: { title: 'Roll it in', touch: 'Seat forward, go round, and nudge the pipe square with a low bucket.', keys: 'Seat forward, go round, and nudge the pipe square with a low bucket.', ok: (c) => c.t > 14 },
-  backfill: { title: 'Cover it', touch: 'Push the gravel heap over the trench with the loader.', keys: 'Push the gravel heap over the trench with the loader.', ok: (c) => c.t > 14 },
+  backfill: { title: 'Cover it', touch: 'Stop short of the trench, lift a little, and tip the bucket over the pipe.', keys: 'Stop short of the trench, lift a little, and tip the bucket over the pipe.', ok: (c) => c.t > 14 },
   backdrag: { title: 'Back-drag', touch: 'Fill it slightly proud. Then rest the bucket edge down and reverse over it.', keys: 'Fill it slightly proud. Then rest the bucket edge down and reverse over it.', ok: (c) => c.t > 16 },
 };
+
+/** The wording for the player's own device and stick pattern. */
+export function tipText(t: Tip, touch: boolean, o: InputOptions): string {
+  const iso = o.pattern === 'excavator', text = touch ? t.touch : t.keys;
+  return text.replace('{out}', iso ? 'Left' : 'Right').replace('{boom}', iso ? 'right' : 'left').replace(/, Left/, ', left').replace(/, Right/, ', right');
+}
 
 /** Coaching that appears only when the player is doing the thing wrong. First match wins; each has its own cooldown. */
 export interface Nag { id: string; hold: number; text: string; when: (c: Ctx, speed: number) => boolean; level: 'warn' | 'hint' }

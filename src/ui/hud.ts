@@ -3,7 +3,7 @@ import { CAST } from '../career/story';
 import { mmss } from '../career/economy';
 import { edgeDepth, heading, originalAt } from '../career/objectives';
 import type { JobRun, Row } from '../career/run';
-import { NAGS, TIPS, type Ctx } from '../career/tips';
+import { NAGS, TIPS, tipText, type Ctx } from '../career/tips';
 import type { Save } from '../career/save';
 import { markerOf, inShape, type Line } from '../career/types';
 import { h, text, toggle } from './dom';
@@ -18,7 +18,8 @@ export class Hud {
   readonly el: HTMLElement;
   private rows: RowView[] = []; private list = h('div', { class: 'hud-rows' }); private clock = h('span', { class: 'hud-clock' }); private step = h('span', { class: 'hud-step' });
   private head = h('div', { class: 'hud-head' }, this.step, this.clock);
-  private plate = h('section', { class: 'hud-plate', 'aria-label': 'Objectives', testid: 'hud-objectives' }, this.head, this.list);
+  private sign = h('button', { class: 'b go hud-sign', type: 'button', testid: 'btn-signoff', onclick: () => this.run?.signOff() }, 'Sign it off', h('small', {}, 'or tidy more for accuracy'));
+  private plate = h('section', { class: 'hud-plate', 'aria-label': 'Objectives', testid: 'hud-objectives' }, this.head, this.list, this.sign);
   private msg = h('div', { class: 'hud-msg', role: 'status', 'aria-live': 'polite', testid: 'hud-message' });
   // levelling staff
   private staffFill = h('div', { class: 'staff-ground' }); private staffLine = h('div', { class: 'staff-target' }); private staffPtr = h('div', { class: 'staff-ptr', testid: 'hud-depth' });
@@ -64,6 +65,7 @@ export class Hud {
       if (this.stage !== run.stage) this.build();
       const left = run.timeLeft;
       text(this.clock, left === null ? mmss(run.seconds) : `${mmss(left)} left`); toggle(this.clock, 'urgent', left !== null && left < 90);
+      toggle(this.sign, 'on', run.ready);
       const yaw = heading(this.d.sim);
       for (const r of this.rows) {
         text(r.val, r.row.read.text); toggle(r.el, 'done', r.row.read.done); r.bar.style.transform = `scaleX(${r.row.read.progress.toFixed(3)})`;
@@ -133,7 +135,7 @@ export class Hud {
     if (this.tipCtx) {
       const k = this.tipCtx, tip = TIPS[k.id]; k.t += el;
       if (tip.ok(this.ctx(k.t, k.m)) || k.okFor > 8) k.okFor += el;
-      this.show(`t${k.id}`, k.okFor > 0 ? 'tip ok' : 'tip', tip.title, touch ? tip.touch : tip.keys || tip.touch);
+      this.show(`t${k.id}`, k.okFor > 0 ? 'tip ok' : 'tip', tip.title, tipText(tip, touch, this.save.settings.input));
       if (k.okFor > 1) { if (!this.save.seenTips.includes(k.id)) this.save.seenTips.push(k.id); this.tipCtx = null; this.tipGap = 1.2; }
       return;
     }

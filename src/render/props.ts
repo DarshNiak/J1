@@ -1,5 +1,6 @@
 /** Models for every PropKind (sized from PROPS) and the scenery buildings beyond the site. */
 import * as THREE from 'three';
+import type { Terrain } from '../contracts';
 import { PROPS, TRUCK_BED, type PropKind, type PropState, type Soil } from '../contracts';
 import { Geo, clamp, lerp, noise2, rng, type Surf } from './geo';
 import { DECAL, SOIL_HEX, surfMaterial } from './materials';
@@ -20,17 +21,17 @@ function rock(g: Geo, r: number, seed: number, c: Surf, sy = 1) {
 function roof(g: Geo, w: number, y: number, d: number, h: number, over: number, su: Surf, t = 0.14) { const z = d / 2 + over, sl = h / (d / 2); g.prism([[-z, y - over * sl], [0, y + h], [z, y - over * sl], [z, y - over * sl + t], [0, y + h + t], [-z, y - over * sl + t]], 0, w + over * 2, su, 0.02); }
 function window_(g: Geo, x: number, y: number, z: number, w: number, h: number, face: 'z' | 'x', sg: number, frame = WHITE, lod = false) {
   const bx = (dx: number, dy: number, o: number, ww: number, hh: number, t: number, su: Surf) => face === 'z' ? g.box(x + dx, y + dy, z + sg * o, ww, hh, t, su, 0.001) : g.box(x + sg * o, y + dy, z + dx, t, hh, ww, su, 0.001);
-  if (lod) { bx(0, 0, 0.01, w + 0.12, h + 0.12, 0.05, frame); for (const k of [-1, 1]) bx(k * (w / 4 + 0.01), 0, 0.02, w / 2 - 0.05, h - 0.05, 0.06, PANE); return; }
+  if (lod) { bx(0, 0, 0.01, w + 0.12, h + 0.12, 0.05, frame); for (const k of [-1, 1]) { const c = k * (w / 4 + 0.01), a = w / 4 - 0.025, b = h / 2 - 0.025, q = ([dx, dy]: number[]) => face === 'z' ? g.v(x + dx, y + dy, z + sg * 0.05, 0, 0, sg, PANE) : g.v(x + sg * 0.05, y + dy, z + dx, sg, 0, 0, PANE), P = [[c - a, -b], [c + a, -b], [c + a, b], [c - a, b]]; if ((face === 'z') !== (sg > 0)) P.reverse(); const i = P.map(q); g.quad(i[0], i[1], i[2], i[3]); } return; }
   bx(0, 0, 0.0, w, h, 0.06, PANE); for (const k of [-1, 1]) { bx(k * w / 2, 0, 0.03, 0.08, h + 0.08, 0.1, frame); bx(0, k * h / 2, 0.03, w + 0.08, 0.08, 0.1, frame); } bx(0, 0, 0.03, 0.05, h, 0.08, frame); bx(0, h * 0.14, 0.03, w, 0.045, 0.08, frame); bx(0, -h / 2 - 0.07, 0.08, w + 0.25, 0.07, 0.2, CONC);
 }
 export function houseGeo(v = 0, lod = false): Geo {
   const g = new Geo(); g.plain = lod; const W = 10, D = 8, wall: Surf = T(0xffffff, 0.93, 0.35), E = 4.7;
   g.box(0, 0.2, 0, W + 0.1, 0.5, D + 0.1, v ? CONC : BRICK, 0.001); g.prism([[-D / 2, 0.4], [D / 2, 0.4], [D / 2, E], [0, 6.75], [-D / 2, E]], 0, W, wall, 0.02); roof(g, W, E, D, 2.12, 0.32, v ? SLATE : TILE);
 
-  both((k) => { g.box(0, E - 0.28, k * (D / 2 + 0.33), W + 0.6, 0.1, 0.12, DGREY, 0.001); g.rod([k * (W / 2 - 0.15), 0.3, D / 2 + 0.07], [k * (W / 2 - 0.15), E - 0.25, D / 2 + 0.1], 0.045, DGREY, 6); g.prism([[-D / 2 - 0.3, E - 0.28], [0, 6.84], [D / 2 + 0.3, E - 0.28], [D / 2 + 0.3, E - 0.1], [0, 7.0], [-D / 2 - 0.3, E - 0.1]], k * (W / 2 + 0.33), 0.05, WHITE, 0.004); });
+  both((k) => { g.box(0, E - 0.28, k * (D / 2 + 0.33), W + 0.6, 0.1, 0.12, DGREY, 0.001); if (!lod) g.rod([k * (W / 2 - 0.15), 0.3, D / 2 + 0.07], [k * (W / 2 - 0.15), E - 0.25, D / 2 + 0.1], 0.045, DGREY, 6); g.prism([[-D / 2 - 0.3, E - 0.28], [0, 6.84], [D / 2 + 0.3, E - 0.28], [D / 2 + 0.3, E - 0.1], [0, 7.0], [-D / 2 - 0.3, E - 0.1]], k * (W / 2 + 0.33), 0.05, WHITE, 0.004); });
   for (const k of [1, -1]) { for (const x of [-3.2, 3.2]) { window_(g, x, 1.65, k * D / 2, 1.5, 1.25, 'z', k, WHITE, lod); window_(g, x, 3.75, k * D / 2, 1.3, 1.1, 'z', k, WHITE, lod); } window_(g, 0, 3.75, k * D / 2, 1, 1.1, 'z', k, WHITE, lod); window_(g, k * W / 2, 3.7, 0, 1.1, 1.1, 'x', k, WHITE, lod); window_(g, k * W / 2, 1.65, -1.6, 1.2, 1.2, 'x', k, WHITE, lod); }
   g.box(0, 1.42, D / 2 + 0.02, 1.0, 2.05, 0.08, s(v ? 0x2f5d4a : 0x7a2f28, 0.5), 0.01); g.box(0, 2.0, D / 2 + 0.07, 0.5, 0.45, 0.02, PANE, 0.001); g.box(0, 1.42, D / 2, 1.2, 2.2, 0.06, WHITE, 0.001); g.box(0.38, 1.35, D / 2 + 0.09, 0.05, 0.12, 0.05, CHROME, 0.01); g.box(0, 0.28, D / 2 + 0.55, 1.7, 0.2, 1, CONC, 0.01); g.prism([[D / 2, 2.75], [D / 2 + 0.95, 2.6], [D / 2 + 0.95, 2.68], [D / 2, 2.95]], 0, 1.9, v ? SLATE : TILE, 0.01); both((k) => g.box(k * 0.82, 1.45, D / 2 + 0.85, 0.09, 2.35, 0.09, WHITE, 0.005));
-  g.box(-3.4, 6.35, -0.6, 0.9, 1.3 - 0.3, 0.6, BRICK, 0.01); both((k) => g.rod([-3.4 + k * 0.2, 6.8, -0.6], [-3.4 + k * 0.2, 7.0, -0.6], 0.11, s(0xb5683f), 8)); return g;
+  g.box(-3.4, 6.35, -0.6, 0.9, 1.3 - 0.3, 0.6, BRICK, 0.01); if (!lod) both((k) => g.rod([-3.4 + k * 0.2, 6.8, -0.6], [-3.4 + k * 0.2, 7.0, -0.6], 0.11, s(0xb5683f), 8)); return g;
 }
 function shedGeo(): Geo {
   const g = new Geo(), p = PROPS.shed.half, W = p[0] * 2, D = p[2] * 2; for (let i = 0; i < 12; i++) { const c = i % 2 ? 0x7d6a4e : 0x867255; for (const k of [1, -1]) g.box(lerp(-W / 2 + 0.125, W / 2 - 0.125, i / 11), 0.95, k * (D / 2 - 0.02), 0.245, 1.9, 0.04, s(c, 0.92), 0.008); }
@@ -97,7 +98,7 @@ export const SCENERY: Record<string, () => Geo> = {
   boat: () => { const g = new Geo(), c = T(0xffffff, 0.45, 0.4); g.prism([[-4.5, 0], [3.5, 0], [5.5, 1.9], [3, 1.6], [-4.8, 1.5]], 0, 2.9, c, 0.5); g.box(0, 2.3, -1.2, 1.8, 1.8, 2.2, WHITE, 0.08); g.box(0, 2.6, -1.2, 1.85, 0.6, 2.25, GLASS, 0.03); g.rod([0, 2, 1], [0, 6, 1], 0.07, WOOD, 6); return g; },
   pylon: () => { const g = new Geo(), c = s(0x8d9294, 0.5, 0.5); for (const x of [-1, 1]) for (const z of [-1, 1]) g.rod([x * 2.4, 0, z * 2.4], [x * 0.5, 22, z * 0.5], 0.11, c, 4); for (let i = 0; i < 6; i++) { const y = i * 3.6, w = lerp(2.4, 0.5, y / 22), w2 = lerp(2.4, 0.5, (y + 3.6) / 22); both((k) => { g.rod([-w, y, k * w], [w2, y + 3.6, k * w2], 0.06, c, 4); g.rod([k * w, y, -w], [k * w2, y + 3.6, w2], 0.06, c, 4); }); } for (const y of [16.5, 19.5, 22]) { g.box(0, y, 0, 9 - (y - 16) * 0.5, 0.2, 0.25, c, 0.01); both((k) => g.rod([k * 4, y - 0.9, 0], [k * 4, y, 0], 0.08, s(0x6b7a80), 5)); } return g; },
   gantry: () => { const g = new Geo(); both((k) => g.box(k * 8.2, 3.3, 0, 0.3, 6.6, 0.3, GREY, 0.02)); g.box(0, 6.5, 0, 16.6, 0.5, 0.3, GREY, 0.02); both((k) => { g.box(k * 4, 7.1, k * 0.22, 6, 2.3, 0.1, s(0x1f5b3a, 0.5), 0.02); g.box(k * 4, 7.5, k * 0.28, 4.5, 0.22, 0.02, WHITE, 0.002); g.box(k * 4.6, 6.9, k * 0.28, 3.2, 0.22, 0.02, WHITE, 0.002); }); return g; },
-  rail: () => { const g = new Geo(), c = s(0xa9adae, 0.4, 0.6); g.prism([[-0.05, 0.45], [0.0, 0.52], [-0.05, 0.6], [0.0, 0.68], [-0.05, 0.75], [-0.08, 0.75], [-0.03, 0.68], [-0.08, 0.6], [-0.03, 0.52], [-0.08, 0.45]], 0, 4, c, 0.002); for (const x of [-1, 1]) g.box(x, 0.35, -0.12, 0.1, 0.75, 0.14, c, 0.005); return g; },
+  rail: () => { const g = new Geo(), c = s(0xa9adae, 0.4, 0.6); g.plain = true; g.prism([[-0.05, 0.45], [0.0, 0.52], [-0.05, 0.6], [0.0, 0.68], [-0.05, 0.75], [-0.1, 0.6]], 0, 4, c, 0.002); for (const x of [-1, 1]) g.box(x, 0.35, -0.12, 0.1, 0.75, 0.14, c, 0.005); return g; },
   fenceRun: () => propGeo('fence'), lampPost: () => propGeo('lamp'), car: () => carGeo(),
 };
 
@@ -107,8 +108,25 @@ interface Batch { kind: PropKind; idx: number[]; meshes: THREE.InstancedMesh[]; 
 export class Props {
   group = new THREE.Group(); surf; private cache = new Map<PropKind, THREE.BufferGeometry>(); private batches: Batch[] = []; private loads: { i: number; mesh: THREE.Mesh; vol: number; col: THREE.Color; want: THREE.Color }[] = []; lamps: THREE.Vector3[] = [];
   constructor(decals: THREE.Texture, private fol: Foliage, private soilMat: () => THREE.MeshStandardMaterial) { this.surf = surfMaterial({ decals, paintFromInstance: true }); this.surf.u.uDirt.value = 0.28; }
+  /** Soft contact darkening under anything box-like, so props sit on the ground beyond the sun-shadow box too. */
+  private blobs: THREE.InstancedMesh | null = null; private blobOf: { i: number; b: THREE.Box3 }[] = [];
+  private blobMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    vertexShader: 'varying vec2 vU; varying vec2 vS; varying float vA; void main(){ vU = position.xz * 2.; vA = instanceMatrix[1].y; vS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position.x, 0., position.z, 1.); gl_Position.z -= .00002 * gl_Position.w; }',
+    fragmentShader: 'varying vec2 vU; varying vec2 vS; varying float vA; void main(){ vec2 e = (1. - abs(vU)) * vS * .5 / .55; e = clamp(e, 0., 1.); e = e*e*(3.-2.*e); gl_FragColor = vec4(0., 0., 0., e.x * e.y * .55 * vA); }' });
+  private loadBlobs(props: readonly PropState[]) {
+    if (this.blobs) { this.group.remove(this.blobs); this.blobs.geometry.dispose(); this.blobs.dispose(); this.blobs = null; } this.blobOf = [];
+    props.forEach((p, i) => { const k = p.def.kind; if (k === 'tree' || k === 'lamp' || k === 'buried_cable' || k === 'buried_pipe') return; const g = this.geometry(k); if (!g.boundingBox) g.computeBoundingBox(); this.blobOf.push({ i, b: g.boundingBox! }); });
+    if (!this.blobOf.length) return; const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, this.blobMat, this.blobOf.length); m.frustumCulled = false; m.renderOrder = 1; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); this.blobs = m;
+  }
+  private moveBlobs(props: readonly PropState[], T: Terrain) {
+    const m = this.blobs; if (!m) return; this.blobOf.forEach(({ i, b }, j) => {
+      const p = props[i]; q4.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w); v3.set(0, 1, 0).applyQuaternion(q4); const up = Math.abs(v3.y), y = T.heightAt(p.pos.x, p.pos.z), lift = p.pos.y + (v3.y > 0 ? b.min.y : -b.max.y) - y, a = up > 0.94 ? clamp(1 - Math.max(0, lift) / 0.7) : 0;
+      const sx = b.max.x - b.min.x + 0.5, sz = b.max.z - b.min.z + 0.5; v3.set((b.max.x + b.min.x) / 2, 0, (b.max.z + b.min.z) / 2).applyQuaternion(q4); const nx = T.heightAt(p.pos.x + 0.3, p.pos.z) - T.heightAt(p.pos.x - 0.3, p.pos.z);
+      m4.makeRotationFromQuaternion(q4); const e = m4.elements; for (let c = 0; c < 3; c++) { e[c] *= sx; e[8 + c] *= sz; e[4 + c] = 0; } e[5] = a; e[12] = p.pos.x + v3.x; e[13] = y + 0.02 + Math.abs(nx) * 0.1; e[14] = p.pos.z + v3.z; if (a <= 0) { e[0] = e[1] = e[2] = 0; } m.setMatrixAt(j, m4);
+    }); m.instanceMatrix.needsUpdate = true;
+  }
   geometry(k: PropKind) { let g = this.cache.get(k); if (!g) this.cache.set(k, (g = propGeo(k).build())); return g; }
-  load(props: readonly PropState[], biome: string) {
+  load(props: readonly PropState[], biome: string, T: Terrain) {
     for (const b of this.batches) for (const m of b.meshes) { this.group.remove(m); m.dispose(); } for (const l of this.loads) { this.group.remove(l.mesh); l.mesh.geometry.dispose(); (l.mesh.material as THREE.Material).dispose(); } this.batches = []; this.loads = []; this.lamps = [];
     const by = new Map<PropKind, number[]>(); props.forEach((p, i) => { const l = by.get(p.def.kind); if (l) l.push(i); else by.set(p.def.kind, [i]); });
     for (const k of ORDER) {
@@ -120,18 +138,20 @@ export class Props {
       if (k === 'truck') for (const i of idx) { const g = new THREE.PlaneGeometry(1, 1, 9, 16); g.rotateX(-Math.PI / 2); const mesh = new THREE.Mesh(g, this.soilMat()); mesh.visible = false; mesh.receiveShadow = true; this.group.add(mesh); this.loads.push({ i, mesh, vol: -1, col: new THREE.Color(SOIL_HEX.topsoil), want: new THREE.Color(SOIL_HEX.topsoil) }); }
       if (k === 'lamp') for (const i of idx) { const p = props[i]; q4.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w); this.lamps.push(v3.set(0, 5.7, 1).applyQuaternion(q4).add(p.pos as THREE.Vector3).clone()); }
     }
-    this.update(props, 0);
+    this.loadBlobs(props); this.update(props, 0, T);
   }
   /** Tell the nearest truck what colour just landed in it. */
   landed(x: number, z: number, soil: Soil, props: readonly PropState[]) { let b = null as (typeof this.loads)[0] | null, bd = 1e9; for (const l of this.loads) { const p = props[l.i].pos, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; b = l; } } b?.want.set(SOIL_HEX[soil]); }
-  update(props: readonly PropState[], dt: number) {
+  update(props: readonly PropState[], dt: number, T: Terrain) {
+    let moved = false;
     for (const b of this.batches) {
       let ch = false; for (let j = 0; j < b.idx.length; j++) {
         const p = props[b.idx[j]], l = b.last, o = j * 7; if (!p) continue; const P = p.pos, Q = p.quat; if (Math.abs(l[o] - P.x) + Math.abs(l[o + 1] - P.y) + Math.abs(l[o + 2] - P.z) + Math.abs(l[o + 3] - Q.x) + Math.abs(l[o + 4] - Q.y) + Math.abs(l[o + 5] - Q.z) + Math.abs(l[o + 6] - Q.w) < 1e-4) continue;
         l[o] = P.x; l[o + 1] = P.y; l[o + 2] = P.z; l[o + 3] = Q.x; l[o + 4] = Q.y; l[o + 5] = Q.z; l[o + 6] = Q.w; ch = true; m4.compose(v3.set(P.x, P.y, P.z), q4.set(Q.x, Q.y, Q.z, Q.w), one); for (const m of b.meshes) m.setMatrixAt(j, m4);
       }
-      if (ch) for (const m of b.meshes) m.instanceMatrix.needsUpdate = true;
+      moved ||= ch; if (ch) for (const m of b.meshes) m.instanceMatrix.needsUpdate = true;
     }
+    if (moved) this.moveBlobs(props, T);
     for (const l of this.loads) {
       const p = props[l.i]; if (!p) continue; l.mesh.visible = p.loadVolume > 0.01; if (!l.mesh.visible) { l.vol = -1; l.col.copy(l.want); continue; }
       l.mesh.position.set(p.pos.x, p.pos.y, p.pos.z); l.mesh.quaternion.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w); l.col.lerp(l.want, 1 - Math.exp(-dt * 2)); (l.mesh.material as THREE.MeshStandardMaterial).color.copy(l.col);

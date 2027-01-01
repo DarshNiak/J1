@@ -8,7 +8,7 @@ import { gauge } from '../src/career/objectives';
 import { JobRun } from '../src/career/run';
 import { SAVE_KEY, SAVE_VERSION, freshSave, loadSave, parseSave, resetSave, writeSave, type Save } from '../src/career/save';
 import { CAST, CHAPTERS, TITLE } from '../src/career/story';
-import { TIPS } from '../src/career/tips';
+import { TIPS, tipText } from '../src/career/tips';
 import { inShape, markerOf, toLocal, toWorld, type JobDef, type Objective } from '../src/career/types';
 import { lettering } from '../src/ui/lettering';
 import { fakeSim, recordBus } from './career-fakes';
@@ -133,6 +133,21 @@ describe('objectives', () => {
   });
 });
 
+describe('signing off', () => {
+  const rough = (polish: boolean) => {
+    const sim = fakeSim(), j = job('reinstate'); sim.loadSite(j.site);
+    const run = new JobRun(j, sim, createBus(), () => {}, polish), t = sim.terrain, set = (e: number) => { const m = markerOf(j.site, 'fill').shape; for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) if (inShape(m, i * t.cell - t.half, k * t.cell - t.half)) t.height[k * t.n + i] = e; };
+    return { run, set, tick: () => { for (let i = 0; i < 60; i++) run.update(1 / 30); } };
+  };
+  it('lets the player keep tidying until the accuracy star, or sign off early', () => {
+    const a = rough(true); a.set(0.13); a.tick(); expect(a.run.state).toBe('running'); expect(a.run.ready).toBe(true);
+    a.set(0.4); a.tick(); expect(a.run.ready).toBe(false); a.run.signOff(); expect(a.run.state).toBe('running');
+    a.set(0.02); a.tick(); expect(a.run.state).toBe('done');
+    const b = rough(true); b.set(0.13); b.tick(); b.run.signOff(); expect(b.run.state).toBe('done');
+    const c = rough(false); c.set(0.13); c.tick(); expect(c.run.state).toBe('done');
+  });
+});
+
 describe('failing and scoring', () => {
   it('a service strike fails a strikeFails job and only costs money elsewhere', () => {
     const a = start('cable'); a.bus.emit('utilityStrike', { propId: 'cab1', kind: 'buried_cable', pos: { x: 0, y: 0, z: 0 } });
@@ -193,6 +208,12 @@ describe('economy', () => {
     expect(r.first).toBe(false); expect(r.repGain).toBe(0); expect(s.rep).toBe(rep); expect(s.jobs.yard.stars).toBe(5); expect(s.cash - cash).toBeLessThan(j.fee * REPLAY_MAX);
   });
   const REPLAY_MAX = 0.5;
+});
+
+describe('tips', () => {
+  it('every tip has touch and keyboard wording for both stick patterns', () => {
+    for (const [id, t] of Object.entries(TIPS)) for (const touch of [true, false]) for (const pattern of ['excavator', 'backhoe'] as const) { const s = tipText(t, touch, { ...freshSave().settings.input, pattern }); expect(s.length, id).toBeGreaterThan(8); expect(s, id).not.toContain('{'); expect(s.length, id).toBeLessThan(125); }
+  });
 });
 
 describe('save', () => {

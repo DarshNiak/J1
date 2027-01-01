@@ -101,7 +101,7 @@ export function createGame(d: Deps): Game {
     sound('open');
     enter(j.site, () => {
       job = j;
-      run = new JobRun(j, sim, bus, (stage) => { sound('success'); j.radio.filter((r) => r.stage === stage).forEach((r) => hud!.say(r.line)); });
+      run = new JobRun(j, sim, bus, (stage) => { sound('success'); j.radio.filter((r) => r.stage === stage).forEach((r) => hud!.say(r.line)); }, true);
       hud = new Hud(d, save, run, j.site.name, pause);
       j.radio.filter((r) => r.stage === 1).forEach((r) => hud!.say(r.line));
     });
@@ -145,6 +145,7 @@ export function createGame(d: Deps): Game {
   bus.on('rollover', () => { if (scene === 'job' && !ending) rolled = 1.2; });
   bus.on('jobFail', () => { ending = 1.2; });
   addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && scene === 'job' && !paused) { run?.signOff(); return; }
     if (e.key !== 'Escape' && !(e.code === 'KeyP' && scene === 'job')) return;
     if (scene === 'job' && !paused) pause(); else if (e.key === 'Escape' || stageEl.querySelector('[data-testid=screen-pause]')) escape?.();
   });

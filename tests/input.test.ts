@@ -27,7 +27,7 @@ describe('touch layout', () => {
 describe('levers', () => {
   it('is still at rest, fine in the middle, full at the rim and does not bleed', () => {
     expect(shape(0.05, -0.08)).toEqual({ x: 0, y: 0 }); expect(shape(0, 1).y).toBe(1); expect(shape(0, -1).y).toBe(-1); expect(shape(0, 0.4).y).toBeLessThan(0.25); expect(shape(0.15, 1).x).toBe(0);
-    const d = shape(0.7, 0.7); expect(d.x).toBeGreaterThan(0.3); expect(d.y).toBeCloseTo(d.x);
+    const d = shape(0.7, 0.7); expect(d.x).toBeGreaterThan(0.9); expect(d.y).toBeCloseTo(d.x);
     let last = 0; for (let v = 0; v <= 1; v += 0.02) { const s = shape(v, 0).x; expect(s).toBeGreaterThanOrEqual(last); last = s; }
   });
   it('follows the ISO and SAE patterns', () => {
