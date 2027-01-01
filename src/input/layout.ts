@@ -19,7 +19,8 @@ export function layout(W: number, H: number, ins: Insets, size: number, lefty: b
     else if (steering === 'buttons') { const b = (D - GAP) / 2; put('steerL', x0, y0 - D * 0.72, b, D * 0.72); put('steerR', x0 + b + GAP, y0 - D * 0.72, b, D * 0.72); }
     const sh = Math.max(T, 3 * MIN), shx = steering === 'tilt' ? x0 : x0 + D + GAP; put('shuttle', shx, y0 - sh, B, sh);
     put('throttle', x1 - P, y0 - T, P, T); put('brake', x1 - 2 * P - GAP, y0 - T * 0.7, P, T * 0.7);
-    const L = 132 * s;
+    const L = Math.max(114, 132 * s); // below this the side labels would slide under the knob
+   
     if (wide) { const lx = x1 - 2 * P - 2 * GAP - L - 4; put('loader', lx, y0 - L, L, L); const a = shx + B + GAP; utils(a + Math.max(0, (lx - GAP - a - utilW) / 2), y0 - B); top = y0 - sh; }
     else { const y = y0 - sh - 12; put('loader', x1 - L, y - L, L, L); utils(x0, y - B); top = y - L; }
     if (lefty) for (const k of Object.keys(o) as Spot[]) { const r = o[k]!; r.x = x0 + x1 - r.x - r.w; }

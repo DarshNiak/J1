@@ -98,7 +98,7 @@ export class Ground {
       const rgb = coast && soil === 'topsoil' && Math.abs(y - o[q]) < 0.02 && T.loose[q] < 0.01 ? DUNE : RGB[soil], hard = soil === 'asphalt' || soil === 'concrete', loose = T.loose[q], comp = T.compact[q], moved = Math.abs(y - o[q]);
       N[q4] = (nx * l * 0.5 + 0.5) * 255; N[q4 + 1] = (nz * l * 0.5 + 0.5) * 255; N[q4 + 2] = hard ? 255 : 0; N[q4 + 3] = soil === 'gravel' ? 255 : soil === 'rock' ? 190 : soil === 'sand' ? 40 : 110;
       A[q4] = Math.min(255, loose * 900); A[q4 + 1] = T.wet[q] * 255; A[q4 + 2] = comp * 255; A[q4 + 3] = 255 / (1 + occ * 0.17);
-      const v = 0.92 + 0.16 * (((i * 73 + k * 151) % 17) / 17); C[q4] = Math.sqrt(rgb[0] * v) * 255; C[q4 + 1] = Math.sqrt(rgb[1] * v) * 255; C[q4 + 2] = Math.sqrt(rgb[2] * v) * 255;
+      const v = 0.92 + 0.16 * ((Math.imul(Math.imul(i, 374761393) + Math.imul(k, 668265263) ^ 0x5bd1e995, 1274126177) >>> 16 & 255) / 255); C[q4] = Math.sqrt(rgb[0] * v) * 255; C[q4 + 1] = Math.sqrt(rgb[1] * v) * 255; C[q4 + 2] = Math.sqrt(rgb[2] * v) * 255;
       const g = soil === 'topsoil' || soil === 'clay' && moved < 0.01 ? cover : this.biome === 'quarry' || this.biome === 'coast' ? cover * 0.55 : 0; const patch = cover < 0.95 && g ? clamp((noise2(i * 0.035 + 7, k * 0.035) - (1 - cover) * 0.75) * 5) : 1;
       C[q4 + 3] = hard || soil !== 'topsoil' && moved > 0.03 || soil === 'gravel' && this.biome !== 'quarry' ? 0 : g * patch * clamp(1 - loose * 30) * clamp(1.3 - moved * 16) * clamp(1.15 - comp * 1.5) * 255;
     }
@@ -147,8 +147,9 @@ const FCOLOR = (far: boolean) => /* glsl */`
   ${far ? 'vec3 N0 = normalize(vFarN); float mixF = smoothstep(0., 9., outD);' : 'vec3 N0; N0.xz = tn.rg*2.-1.; N0.y = sqrt(max(.02, 1.-dot(N0.xz,N0.xz))); N0 = normalize(N0); { vec3 fN = normalize(cross(dFdx(P), dFdy(P))); if(fN.y < 0.) fN = -fN; N0 = normalize(mix(N0, fN, .38 * smoothstep(26., 10., dist) * (1.-smoothstep(.75,.95,N0.y)))); }'}
   float steep = 1. - smoothstep(.45, .8, N0.y);
   // detail, projected from the side on steep faces
-  vec2 duv = mix(P.xz, abs(N0.x) > abs(N0.z) ? P.zy : P.xy, step(.72, steep)); float nearK = smoothstep(38., 6., dist);
-  vec4 m = texture2D(tDet, P.xz*.043), a1 = mix(texture2D(tDet, duv*.52), texture2D(tDet, duv.yx*.117 + .11), smoothstep(9., 30., dist)*.8), a2 = mix(texture2D(tDet, duv*1.9 + .37), a1.brga, smoothstep(7., 24., dist)*.85); vec4 m2 = texture2D(tDet, P.zx*.0113 + .2);
+  vec2 duv = mix(P.xz, abs(N0.x) > abs(N0.z) ? P.zy : P.xy, step(.72, steep)); float nearK = smoothstep(26., 4., dist);
+  vec4 m = texture2D(tDet, P.xz*.043), m2 = texture2D(tDet, P.zx*.0113 + .2); if(steep < .72) duv += (vec2(m.b, m2.b) - .5) * 2.6; // bend the tiling so its rows never line up
+  vec4 a1 = mix(texture2D(tDet, duv*.52), texture2D(tDet, mat2(.8,.6,-.6,.8)*duv*.117 + .11), smoothstep(5., 17., dist)*.92), a2 = mix(texture2D(tDet, duv*1.9 + .37), a1.brga, smoothstep(5., 15., dist)*.95);
   vec3 base = tc.rgb*tc.rgb; float hard = tn.b, coarse = tn.a, loose = ta.r, wet = ta.g, comp = ta.b, grass = tc.a;
   ${far ? `{ vec3 fc = vColor.rgb; 
     if(uField > 0.){ vec2 w = P.xz + (m2.rg-.5)*14.; vec2 q = vec2(w.x*.94 + w.y*.34, w.y*.94 - w.x*.34) / vec2(74., 52.); vec2 id = floor(q), fq = fract(q); float h = h21(id + 3.7); float away = smoothstep(14., 40., outD) * uField;

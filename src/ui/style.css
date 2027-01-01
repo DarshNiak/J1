@@ -160,8 +160,12 @@
   .ticket { min-height: 0; padding: 7px 12px; align-items: center; } .ticket p { font-size: 14px; } .tk-side { grid-auto-flow: column; align-items: center; } .map-note { display: none; } .strip { align-items: flex-start; } .strip-in { zoom: .62; } .peg-name { font-size: 20px; } .chap b { font-size: 26px; } .chap span { font-size: 20px; } .bhs .peg { width: 112px; margin-left: -56px; }
   .foot .b.big { min-height: 48px; } .foot { margin-top: -2px; } .plan { max-height: 40vh; } .stack { grid-template-columns: 1fr 1fr; } .card { width: min(560px, 100%); gap: 8px; padding-top: 12px; padding-bottom: 12px; }
   .staff { height: 104px; }
+  /* tips sit under the objectives, clear of the road ahead and its labels */
+  .hud { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: calc(var(--t) + 8px) calc(var(--r) + 8px) 0 calc(var(--l) + 8px); } .hud-top { position: static; padding-right: 0; } .hud-msg { position: static; width: 300px; font-size: 14px; padding: 5px 9px; }
+  .hud:has(.hud-sign.on) .hud-msg { position: absolute; left: calc(var(--l) + 318px); }
+  .plan { max-height: 35vh; } .facts div { display: block; padding: 3px 0; } .facts dt { font-size: 14px; line-height: 1.2; } .facts dd { font-size: 17px; line-height: 1.2; }
 }
-@media (orientation: landscape) and (max-width: 740px) { .hud-plate { flex-basis: 250px; } .hud-msg { left: calc(var(--l) + 266px); right: calc(var(--r) + 84px); } .g-speed { display: none; } }
+@media (orientation: landscape) and (max-width: 740px) { .hud-plate { flex-basis: 250px; } .hud-msg { width: 250px; } .hud:has(.hud-sign.on) .hud-msg { left: calc(var(--l) + 266px); width: auto; right: calc(var(--r) + 84px); } .g-speed { display: none; } }
 @media (min-width: 1000px) and (min-height: 600px) {
   .bhs { font-size: 17px; } .screen.page { padding: 26px max(5vw, calc(50vw - 620px)) 26px; } .sign { --sh: 27px; } .map.screen.page { padding-right: 0; padding-left: 40px; } .map .bar, .map .ticket, .map-note { margin-right: 40px; }
   .wordmark { margin-top: 5vh; } .title { padding: 32px 48px; } .hud-plate { flex-basis: 360px; } .hud-msg { left: 50%; right: auto; width: 420px; margin-left: -210px; font-size: 16px; } .cols { flex: 0 1 auto; } .staff { height: 220px; } .ticket { max-width: 900px; } .strip { align-items: center; }

@@ -12,8 +12,8 @@ const CSS = `
 .bhc-c.act,.bhc-c[aria-pressed=true]{background:var(--on);border-color:#fff;color:#1b0d04;text-shadow:none}
 .bhc-c svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .bhc-c small{position:absolute;bottom:2px;left:0;right:0;font-size:12px;line-height:1;pointer-events:none}.bhc-c small:not(:empty){display:block}.bhc-c:has(small) svg{margin-bottom:10px;width:50%;height:50%}.bhc-stick{border-radius:50%}.bhc-stick.act{background:rgba(14,30,31,.8);color:inherit;border-color:var(--on);text-shadow:0 1px 2px #000}
-.bhc-stick span{position:absolute;pointer-events:none;max-width:50px}.bhc-stick .u{top:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .d{bottom:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .l{left:6px}.bhc-stick .r{right:6px}
-.bhc-knob{position:absolute;left:50%;top:50%;width:32%;height:32%;margin:-16% 0 0 -16%;border-radius:50%;background:#f3f6ea;border:3px solid #16302f;box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none;opacity:.92}
+.bhc-stick span{position:absolute;pointer-events:none;max-width:50px}.bhc-stick .u{top:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .d{bottom:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .l{left:4px}.bhc-stick .r{right:4px}
+.bhc-knob{position:absolute;left:50%;top:50%;width:26%;height:26%;margin:-13% 0 0 -13%;border-radius:50%;background:#f3f6ea;border:3px solid #16302f;box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none;opacity:.92}
 .act>.bhc-knob{background:var(--on)}
 .bhc-wheel{border:0!important;background:none!important;border-radius:50%}.bhc-wheel svg{width:100%;height:100%;stroke-width:1;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));will-change:transform}
 .bhc-shut{flex-direction:column;overflow:hidden}.bhc-shut b{flex:1;width:100%;display:flex;align-items:center;justify-content:center;font-size:20px;pointer-events:none}.bhc-shut b.sel{background:var(--on);color:#1b0d04;text-shadow:none}
@@ -113,7 +113,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   function place(): void {
     W = innerWidth; H = innerHeight; const p = getComputedStyle(probe), ins: Insets = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, b: parseFloat(p.paddingBottom) || 0, l: parseFloat(p.paddingLeft) || 0 }; inKey = `${ins.t},${ins.r},${ins.b},${ins.l}`;
     const steering = opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, L = layout(W, H, ins, opt.size, opt.leftHanded, c.seat, steering);
-    for (const k of Object.keys(spots) as Spot[]) { const e = spots[k]!, r = L[k]; e.classList.toggle('on', !!r); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`; }
+    for (const k of Object.keys(spots) as Spot[]) { const e = spots[k]!, r = L[k]; e.classList.toggle('on', !!r); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px${/^(loader|stick.)$/.test(k) ? `;font-size:${clamp(r.w * 0.095, 11, 14)}px` : ''}`; }
     const r = L.tray!; trayEl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;grid-template-columns:repeat(${W > H ? 8 : 4},1fr)`; trayEl.classList.toggle('on', tray); moreB.setAttribute('aria-expanded', String(tray));
     map = sticks(opt); names(sl, map.left.text); names(sr, map.right.text); ui.classList.toggle('touch', touch); ui.classList.toggle('desk', !touch); fillCard(c.seat); paint();
   }

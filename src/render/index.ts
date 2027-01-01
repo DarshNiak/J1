@@ -26,7 +26,7 @@ function soilMaterial(normal: THREE.Texture, noise: THREE.Texture) {
   m.customProgramCacheKey = () => 'soil'; return m;
 }
 
-export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
+export function createView(canvas: HTMLCanvasElement, bus: Bus): View & { setMenuInset(f: number): void } {
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(innerWidth, innerHeight) < 900);
   const R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = true;
   const scene = new THREE.Scene(), noise = makeNoise(), decals = makeDecals(); shared.uNoise.value = noise.noise; const soilMat = () => soilMaterial(noise.normal, noise.noise);
@@ -60,6 +60,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
   return {
     listener,
     get camera() { return cams.mode; },
+    setMenuInset(f: number) { cams.setMenuInset(f); },
     setCamera(m: CameraMode) { cams.set(m); },
     setPaint(hex) { mach.setPaint(hex); },
     setMarkers(ids) { active = ids; marks.setActive(ids); },

@@ -1,4 +1,4 @@
-import type { Sim, SiteDef, Terrain } from '../contracts';
+import { PROPS, type PropState, type Sim, type SiteDef, type Terrain } from '../contracts';
 import { backhoeFK, loaderFK } from '../spec';
 import { inShape, markerOf, toLocal, toWorld, type Objective } from './types';
 
@@ -7,7 +7,10 @@ export interface Reading {
   progress: number;      // 0..1, honest: 1 only when done
   text: string;          // "2.4 / 6.0 t"
   accuracy: number | null; // 0..1, null when there is nothing to be accurate about
+  short?: Short[];       // digs that are nearly done: the places still too shallow
 }
+/** A place on a dig floor and how many metres it still has to go. */
+export interface Short { x: number; z: number; left: number }
 /** Height of the ground as it was at load, bilinear. */
 export function originalAt(t: Terrain, x: number, z: number): number {
   const fx = Math.min(t.n - 1.001, Math.max(0, (x + t.half) / t.cell)), fz = Math.min(t.n - 1.001, Math.max(0, (z + t.half) / t.cell));
@@ -29,6 +32,14 @@ export const heading = (sim: Sim): number => {
   const q = sim.state.quat;
   return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 };
+/** Where a prop really is. Its `pos` is the centre of its base and turns with it, so a pipe that has rolled over
+ *  reports a `pos` on its top. Take the centre of the body, and its lowest point from there. */
+export function bodyOf(p: PropState): { x: number; z: number; base: number } {
+  const k = PROPS[p.def.kind], [hx, hy, hz] = k.half, q = p.quat, up = { x: 2 * (q.x * q.y - q.w * q.z), y: 1 - 2 * (q.x * q.x + q.z * q.z), z: 2 * (q.y * q.z + q.w * q.x) };
+  const ax = Math.abs(2 * (q.x * q.y + q.w * q.z)), az = Math.abs(2 * (q.y * q.z - q.w * q.x));
+  const down = k.shape === 'box' ? hx * ax + hy * Math.abs(up.y) + hz * az : hy; // round things: the middle of a pipe, so a little tilt does not matter
+  return { x: p.pos.x + up.x * hy, z: p.pos.z + up.z * hy, base: p.pos.y + up.y * hy - down };
+}
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const m = (v: number) => `${v.toFixed(2)} m`;
@@ -36,6 +47,11 @@ const m = (v: number) => `${v.toFixed(2)} m`;
 /** A trench station counts when it is this close to the target depth. */
 export const DEPTH_TOL = 0.06;
 const TRENCH_FRAC = 0.9;
+/** Stations that must be deep enough. One short one is always forgiven, however short the trench. */
+export const stationsNeeded = (n: number) => Math.min(n - 1, Math.ceil(n * TRENCH_FRAC - 1e-9));
+/** Show where it is shallow once this share of the needed floor is down. */
+const NEARLY = 0.6;
+const atDepth = (share: number, done: boolean) => `${done ? 100 : Math.min(99, Math.floor(share * 100))}% at depth`;
 
 export type Gauge = (sim: Sim) => Reading;
 
@@ -74,30 +90,30 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
     case 'trench': {
       const s = shape!, len = s.type === 'rect' ? s.hz : s.r, half = s.type === 'rect' ? s.hx : s.r, across = Math.max(3, Math.round((half * 2) / 0.12)), n = Math.max(5, Math.round((len * 2) / 0.2));
       // Deepest point across the width at each station along the line: a V-shaped trench still has an invert.
-      const px = new Float64Array(n * across), pz = new Float64Array(n * across), po = new Float64Array(n * across);
+      const need = stationsNeeded(n), px = new Float64Array(n * across), pz = new Float64Array(n * across), po = new Float64Array(n * across);
       for (let a = 0; a < n; a++) for (let b = 0; b < across; b++) {
         const w = toWorld(s, -half + ((b + 0.5) / across) * 2 * half, -len + ((a + 0.5) / n) * 2 * len), i = a * across + b;
         px[i] = w.x; pz[i] = w.z; po[i] = originalAt(t, w.x, w.z);
       }
       return () => {
-        let ok = 0, over = 0, sum = 0;
+        let ok = 0, over = 0, sum = 0; const short: Short[] = [];
         for (let a = 0; a < n; a++) {
-          let d = 0;
-          for (let b = 0; b < across; b++) { const i = a * across + b; d = Math.max(d, po[i] - t.heightAt(px[i], pz[i])); }
-          if (d >= o.depth - DEPTH_TOL) ok++;
+          const at = a * across + (across >> 1); let d = 0;
+          for (let b = 0; b < across; b++) { const i = a * across + b; const e = po[i] - t.heightAt(px[i], pz[i]); if (e > d) d = e; }
+          if (d >= o.depth - DEPTH_TOL) ok++; else short.push({ x: px[at], z: pz[at], left: o.depth - DEPTH_TOL - d });
           over += Math.max(0, d - o.depth - DEPTH_TOL); sum += clamp(d / (o.depth - DEPTH_TOL));
         }
-        const frac = ok / n, done = frac >= TRENCH_FRAC;
-        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / TRENCH_FRAC) * 0.5), text: `${Math.round(Math.min(1, frac / TRENCH_FRAC) * 100)}% at depth`, accuracy: clamp(1 - over / n / 0.4) };
+        const share = ok / need, done = ok >= need;
+        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + share * 0.5), text: atDepth(share, done), accuracy: clamp(1 - over / n / 0.4), short: !done && share >= NEARLY ? short : undefined };
       };
     }
     case 'pit': {
       const idx = cells(0.1);
       return () => {
-        let ok = 0, over = 0, sum = 0;
-        for (const i of idx) { const d = t.original[i] - t.height[i]; if (d >= o.depth - DEPTH_TOL) ok++; over += Math.max(0, d - o.depth - DEPTH_TOL); sum += clamp(d / o.depth); }
+        let ok = 0, over = 0, sum = 0; const short: Short[] = [];
+        for (const i of idx) { const d = t.original[i] - t.height[i]; if (d >= o.depth - DEPTH_TOL) ok++; else short.push({ x: (i % t.n) * t.cell - t.half, z: Math.floor(i / t.n) * t.cell - t.half, left: o.depth - DEPTH_TOL - d }); over += Math.max(0, d - o.depth - DEPTH_TOL); sum += clamp(d / o.depth); }
         const n = idx.length || 1, frac = ok / n, done = frac >= o.frac;
-        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / o.frac) * 0.5), text: `${Math.round(clamp(frac / o.frac) * 100)}% at depth`, accuracy: clamp(1 - over / n / 0.5) };
+        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / o.frac) * 0.5), text: atDepth(frac / o.frac, done), accuracy: clamp(1 - over / n / 0.5), short: !done && frac / o.frac >= NEARLY ? short : undefined };
       };
     }
     case 'level': {
@@ -132,12 +148,12 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
     };
     case 'place': return (sim) => {
       let c = 0;
-      for (const q of sim.props) if (o.props.includes(q.def.id) && inShape(shape!, q.pos.x, q.pos.z) && (o.below === undefined || originalAt(t, q.pos.x, q.pos.z) - q.pos.y >= o.below)) c++;
+      for (const q of sim.props) if (o.props.includes(q.def.id)) { const b = bodyOf(q); if (inShape(shape!, b.x, b.z) && (o.below === undefined || originalAt(t, b.x, b.z) - b.base >= o.below)) c++; }
       return { done: c >= o.count, progress: clamp(c / o.count), text: `${c} / ${o.count}`, accuracy: null };
     };
     case 'clear': return (sim) => {
       let c = 0;
-      for (const q of sim.props) if (o.props.includes(q.def.id) && !inShape(shape!, q.pos.x, q.pos.z)) c++;
+      for (const q of sim.props) if (o.props.includes(q.def.id) && !inShape(shape!, bodyOf(q).x, bodyOf(q).z)) c++;
       return { done: c >= o.props.length, progress: c / o.props.length, text: `${c} / ${o.props.length}`, accuracy: null };
     };
   }

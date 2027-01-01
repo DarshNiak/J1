@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PROPS, TRUCK_BED, type Bus, type PropKind, type PropState, type SiteDef } from '../contracts';
 import { SPEC } from '../spec';
+import type { Extent } from './clear';
 import { shapeDist, TILE, TILES, type TerrainImpl } from './terrain';
 
 /** Contacts between machine links and props, refreshed after every world step and solved by the machine. */
@@ -37,7 +38,7 @@ export class PropWorld {
   private linkBodies: (RAPIER.RigidBody | null)[] = []; private mcols: { col: RAPIER.Collider; link: number; id: number }[] = [];
   private time = 0; private used: P[] = []; private m = new Float64Array(9);
   private v3 = { x: 0, y: 0, z: 0 }; private q4 = { x: 0, y: 0, z: 0, w: 1 };
-  private near = false; private bucketW = 1; private parked = true;
+  private boxes: Box[] = []; private near = false; private bucketW = 1; private parked = true;
 
   constructor(private t: TerrainImpl, private bus: Bus) { this.world = this.make(); this.ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); }
   private make(): RAPIER.World { const w = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); w.timestep = 1 / 120; w.integrationParameters.normalizedPredictionDistance = 0.02; return w; }
@@ -103,7 +104,7 @@ export class PropWorld {
       [7, 0.015, 0.14, 0.3, w, 0.15, -0.5], [7, 0.015, 0.14, 0.3, -w, 0.15, -0.5],
       [8, 0.22, 0.05, 0.22, 0, 0.05, 0], [9, 0.22, 0.05, 0.22, 0, 0.05, 0],
     ];
-    this.mcols = []; this.linkBodies = [];
+    this.boxes = boxes; this.mcols = []; this.linkBodies = [];
     for (let i = 0; i < 10; i++) this.linkBodies.push(i === 4 ? null : this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 500, 0)));
     const lw = L.width / 2, wedge = new Float32Array([lw, 0, 0, -lw, 0, 0, lw, -0.05, 0, -lw, -0.05, 0, lw, -0.05, L.depth - 0.25, -lw, -0.05, L.depth - 0.25, lw, 0, L.depth, -lw, 0, L.depth, lw, -0.006, L.depth, -lw, -0.006, L.depth]);
     boxes.forEach((b, id) => {
@@ -112,6 +113,16 @@ export class PropWorld {
       this.mcols.push({ col: this.world.createCollider(d, this.linkBodies[b[0]]!), link: b[0], id });
     });
     this.parked = true;
+  }
+  /** Bounds of the machine in its chassis frame for the link frames given, and the lowest clearance between the wheels. */
+  extent(R: Float64Array, O: Float64Array): Extent {
+    const e: Extent = { x: 0, zMin: 9, zMax: -9, low: 0.25 };
+    for (const [l, hx, hy, hz, x, y, z, pitch = 0, cyl] of this.boxes) for (let i = 0; i < 8; i++) {
+      const a = x + (i & 1 ? hx : -hx), v = i & 2 ? 1 : -1, w = i & 4 ? 1 : -1, b = (cyl ? hz : hy) * v, d = hz * w, c = Math.cos(pitch), s = Math.sin(pitch), py = y + c * b - s * d, pz = z + s * b + c * d, k = l * 9;
+      const g = [0, 3, 6].map((r) => R[k + r] * a + R[k + r + 1] * py + R[k + r + 2] * pz + O[l * 3 + r / 3] - O[r / 3]);
+      const lx = g[0] * R[0] + g[1] * R[3] + g[2] * R[6], lz = g[0] * R[2] + g[1] * R[5] + g[2] * R[8]; e.x = Math.max(e.x, Math.abs(lx)); e.zMin = Math.min(e.zMin, lz); e.zMax = Math.max(e.zMax, lz);
+    }
+    return e;
   }
   setBucketWidth(w: number): void {
     if (w === this.bucketW || !this.mcols.length) { this.bucketW = w; return; }

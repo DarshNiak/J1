@@ -4,8 +4,9 @@ import { PROPS } from '../src/contracts';
 import { SPEC } from '../src/spec';
 import { BUCKETS, PAINTS, TYRES, UPGRADES, applyResult, chapterState, invoice, jobOpen, jobsIn, nextJob, repairCost, stars, tuningOf, type Outcome, type UpgradeId } from '../src/career/economy';
 import { JOBS, MENU_SITE, SANDBOX_BIOMES, sandboxSite } from '../src/career/jobs';
-import { gauge } from '../src/career/objectives';
+import { bodyOf, gauge, stationsNeeded } from '../src/career/objectives';
 import { JobRun } from '../src/career/run';
+import { nearestSpot, spotsFor } from '../src/career/spots';
 import { SAVE_KEY, SAVE_VERSION, freshSave, loadSave, parseSave, resetSave, writeSave, type Save } from '../src/career/save';
 import { CAST, CHAPTERS, TITLE } from '../src/career/story';
 import { TIPS, tipText } from '../src/career/tips';
@@ -130,6 +131,46 @@ describe('objectives', () => {
     satisfy(sim, j, j.objectives[0]); tick(1.5); expect(run.stage).toBe(2);
     const q = sim.props.find((r) => r.def.id === 'pipe')!; q.pos.x = 0; q.pos.y = 0.05; tick(1.5); expect(run.stage).toBe(2);
     q.pos.y = -0.6; tick(1.5); expect(run.stage).toBe(3);
+  });
+});
+
+describe('tester findings', () => {
+  const setup = (id: string) => { const sim = fakeSim(), j = job(id); sim.loadSite(j.site); const run = new JobRun(j, sim, createBus()); return { sim, j, run, tick: (n = 10) => { for (let i = 0; i < n; i++) run.update(0.1); } }; };
+  it('every trench forgives one shallow station', () => { for (let n = 5; n < 60; n++) { expect(stationsNeeded(n)).toBeLessThan(n); expect(stationsNeeded(n) / n).toBeGreaterThanOrEqual(0.8); } expect(stationsNeeded(9)).toBe(8); });
+  it('a nearly finished dig points at the shallow end, and 100% is only shown when done', () => {
+    for (const j of JOBS) for (const o of j.objectives) if (o.kind === 'trench' || o.kind === 'pit') {
+      const sim = fakeSim(); sim.loadSite(j.site); const g = gauge(o, j.site, sim), s = markerOf(j.site, o.marker).shape, t = sim.terrain;
+      sim.dig(o.marker, o.depth); expect(g(sim), j.id).toMatchObject({ done: true, text: '100% at depth', short: undefined });
+      if (s.type !== 'rect') continue;
+      for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) if (toLocal(s, i * t.cell - t.half, k * t.cell - t.half).v > s.hz * 0.4) t.height[k * t.n + i] = t.original[k * t.n + i] - o.depth + 0.2;
+      const r = g(sim); expect(r.done, j.id).toBe(false); expect(parseInt(r.text), j.id).toBeLessThan(100);
+      expect(r.short!.length, j.id).toBeGreaterThan(0); for (const q of r.short!) { expect(toLocal(s, q.x, q.z).v, j.id).toBeGreaterThan(0); expect(q.left).toBeGreaterThan(0); }
+      const spots = spotsFor(j), id = nearestSpot(spots, r.short![0])!, m = spots.find((q) => q.id === id)!; expect(Math.hypot(m.shape.x - r.short![0].x, m.shape.z - r.short![0].z), j.id).toBeLessThan(0.35);
+    }
+  });
+  it('the run keeps one spot until it is dug, and then drops it', () => {
+    const { sim, run, tick, j } = setup('main'), s = markerOf(j.site, 'l').shape as { x: number; z: number; hz: number }, t = sim.terrain;
+    sim.dig('l', 0.8); sim.dig('r', 0.8); for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) { const x = i * t.cell - t.half, z = k * t.cell - t.half; if (Math.abs(x - s.x) < 0.6 && z > s.z + 0.4 && z < s.z + 1.5) t.height[k * t.n + i] = t.original[k * t.n + i] - 0.5; }
+    tick(); expect(run.state).toBe('running'); expect(run.spot!.z).toBeGreaterThan(s.z); expect(Math.abs(run.spot!.x - s.x)).toBeLessThan(0.3); const at = run.spot; tick(5); expect(run.spot).toBe(at);
+    sim.dig('l', 0.8); tick(); expect(run.spot).toBeNull(); expect(run.state).toBe('done');
+  });
+  it('the culvert trench is clearly longer than the pipe, and any of the pipes counts', () => {
+    const { sim, j } = setup('culvert'), s = markerOf(j.site, 'tr').shape as { hz: number; x: number; z: number }, len = PROPS.pipe.half[0] * 2;
+    expect(s.hz * 2 - len).toBeGreaterThanOrEqual(0.9);
+    const o = j.objectives.find((q) => q.id === 'p')!, g = gauge(o, j.site, sim), pipes = sim.props.filter((q) => q.def.kind === 'pipe'); expect(pipes.length).toBe(3);
+    for (const q of pipes) { const was = { ...q.pos }; expect(g(sim).done).toBe(false); Object.assign(q.pos, { x: s.x, z: s.z, y: -0.4 }); expect(g(sim).done, q.def.id).toBe(true); Object.assign(q.pos, was); }
+  });
+  it('a pipe counts however far it has rolled, and not while it is still on top', () => {
+    const { sim, j } = setup('culvert'), s = markerOf(j.site, 'tr').shape, g = gauge(j.objectives.find((q) => q.id === 'p')!, j.site, sim), pipe = sim.props.find((q) => q.def.id === 'pipe')!, r = PROPS.pipe.half[1];
+    const lay = (a: number, centre: number) => { // rolled by a about its own axis; pos is the base centre and goes round with it
+      pipe.quat = { x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) }; pipe.pos = { x: s.x, y: centre - Math.cos(a) * r, z: s.z - Math.sin(a) * r };
+      const b = bodyOf(pipe); expect(b.base).toBeCloseTo(centre - r, 5); expect(Math.hypot(b.x - s.x, b.z - s.z)).toBeLessThan(1e-6);
+    };
+    for (let a = 0; a < 6.28; a += 0.4) { lay(a, -0.4); expect(g(sim).done).toBe(true); lay(a, r); expect(g(sim).done).toBe(false); }
+  });
+  it('steps that have not started are never crossed out', () => {
+    const { sim, run, tick } = setup('drain'); tick(); expect(run.finished).toEqual([]); expect(run.rows.some((r) => r.read.done)).toBe(false);
+    sim.state.seat = 'dig'; tick(); expect(run.stage).toBe(2); expect(run.finished).toEqual(['s']);
   });
 });
 

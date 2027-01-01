@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PROPS, SOILS, type Bus, type Controls, type MachineState, type PropState, type Seat, type Sim, type SiteDef, type Tuning } from '../contracts';
 import { SPEC } from '../spec';
 import { CYL, Machine, ST_TRAVEL } from './machine';
+import { clearPose } from './clear';
 import { PropWorld } from './props';
 import { Spoil } from './spoil';
 import { TerrainImpl } from './terrain';
@@ -34,14 +35,19 @@ export class SimImpl implements Sim {
   loadSite(site: SiteDef): void {
     this.site = site; this.terrain.load(site); this.world.load(site, this.machine.widthFactor()); this.spoil.reset(); this.struck.clear(); this.acc = 0;
     this.utils = this.world.states.filter((p) => p.def.kind === 'buried_pipe' || p.def.kind === 'buried_cable');
-    this.recover(); this.safe.yaw = site.spawn.yaw;
+    this.stand(site.spawn); this.safe.yaw = site.spawn.yaw;
   }
   get tuning(): Readonly<Tuning> { return this.machine.tuning; }
   setTuning(t: Partial<Tuning>): void {
     this.machine.setTuning(t); this.spoil.rear.cap = SPEC.backhoe.capacity * this.machine.widthFactor(); this.spoil.rear.sum(); this.spoil.sync(); this.world.setBucketWidth(this.machine.widthFactor()); this.spoil.rebase();
   }
+  /** Stands the machine up at the nearest clear spot to `at`, turning it as little as possible; the spawn is the last resort. */
   recover(at?: { x: number; z: number; yaw: number }): void {
-    const s = at ?? this.site.spawn; this.spoil.emptyBuckets(); this.world.clearSpot(s.x, s.z); this.machine.place(s.x, s.z, s.yaw); this.spoil.rebase(); this.rolled = false; this.down = 0; this.machine.tipRisk = 0; this.publish();
+    const home = this.site.spawn, m = this.machine; this.spoil.emptyBuckets(); m.place(home.x, home.z, home.yaw); const e = this.world.extent(m.R, m.O);
+    const spot = (at && clearPose(at, e, this.terrain, this.world.states)) ?? clearPose(home, e, this.terrain, this.world.states); this.stand(spot ?? home, !spot);
+  }
+  private stand(s: { x: number; z: number; yaw: number }, push = true): void {
+    this.spoil.emptyBuckets(); if (push) this.world.clearSpot(s.x, s.z); this.machine.place(s.x, s.z, s.yaw); this.spoil.rebase(); this.rolled = false; this.down = 0; this.machine.tipRisk = 0; this.publish();
   }
   private linkQuat = (i: number, o: { x: number; y: number; z: number; w: number }): void => this.machine.linkQuat(i, o);
 

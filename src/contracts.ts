@@ -173,6 +173,8 @@ export interface View {
   update(dt: number, sim: Sim, c: Controls, look: { dx: number; dy: number; zoom: number; cycleCamera: boolean }): void; // also renders
   setCamera(m: CameraMode): void; readonly camera: CameraMode;
   setPaint(hex: string): void;
+  /** Share of screen height (0..1) a menu sheet covers from below; the menu camera frames the machine in the rest. */
+  setMenuInset?(f: number): void;
   setMarkers(active: string[]): void; // ids of SiteDef.markers to highlight
   setQuality(q: 'auto' | 'low' | 'medium' | 'high'): void;
   stats(): { drawCalls: number; triangles: number; quality: string };

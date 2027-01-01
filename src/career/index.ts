@@ -1,11 +1,12 @@
 import '../ui/style.css';
-import type { Deps, Game, SiteDef } from '../contracts';
+import type { Deps, Game, Marker, SiteDef } from '../contracts';
 import { h } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { briefScreen, btn, dialog, garageScreen, jobList, mapScreen, resultScreen, sandboxScreen, settingsScreen, titleScreen, type GarageTab } from '../ui/screens';
 import { applyResult, chapterState, jobOpen, nextJob, PAINTS, PATCH_TO, RECOVERY_FEE, repairCost, tuningOf, UPGRADES } from './economy';
 import { JOBS, MENU_SITE, sandboxSite } from './jobs';
 import { JobRun } from './run';
+import { nearestSpot, spotsFor, withSpots } from './spots';
 import { loadSave, resetSave, writeSave, type Store } from './save';
 import { CHAPTERS, TITLE } from './story';
 import type { JobDef } from './types';
@@ -31,14 +32,21 @@ export function createGame(d: Deps): Game {
 
   // ---------- state ----------
   let paused = true, settle = 0, scene: 'menu' | 'job' = 'menu', onMenuSite = false;
-  let run: JobRun | null = null, hud: Hud | null = null, job: JobDef | null = null, place: SiteDef | null = null, ending = 0, markers = '';
+  let run: JobRun | null = null, hud: Hud | null = null, job: JobDef | null = null, place: SiteDef | null = null, ending = 0, markers = '', spots: Marker[] = [];
   let selected = '', quality = save.settings.quality, tab: GarageTab = 'machine', escape: (() => void) | null = null;
 
   const show = (el: HTMLElement | null, esc: (() => void) | null = null) => {
     const keep = stageEl.querySelector('[data-keep]'), top = keep?.scrollTop ?? 0, key = keep?.getAttribute('data-keep');
     stageEl.replaceChildren(...(el ? [el] : [])); escape = esc;
     const now = stageEl.querySelector('[data-keep]'); if (now && now.getAttribute('data-keep') === key) now.scrollTop = top;
+    inset();
   };
+  /** An upright phone's garage sheet covers the lower part of the screen: lift the machine clear of it. Every other screen resets this. */
+  function inset() {
+    const r = stageEl.querySelector('[data-testid=screen-garage] .sheet')?.getBoundingClientRect();
+    view.setMenuInset?.(r && r.width > innerWidth * 0.9 ? (innerHeight - r.top) / innerHeight : 0);
+  }
+  addEventListener('resize', inset);
   const applySettings = () => { input.setOptions(save.settings.input); audio.setVolumes(save.settings.volumes); };
   const applyMachine = () => { sim.setTuning(tuningOf(save)); view.setPaint(PAINTS.find((p) => p.id === save.paint)!.hex); };
   /** Cover the screen for the frame in which a site is built, which can take a moment on a phone. */
@@ -98,8 +106,8 @@ export function createGame(d: Deps): Game {
     });
   }
   function startJob(j: JobDef) {
-    sound('open');
-    enter(j.site, () => {
+    sound('open'); spots = spotsFor(j);
+    enter(withSpots(j, spots), () => {
       job = j;
       run = new JobRun(j, sim, bus, (stage) => { sound('success'); j.radio.filter((r) => r.stage === stage).forEach((r) => hud!.say(r.line)); }, true);
       hud = new Hud(d, save, run, j.site.name, pause);
@@ -113,7 +121,7 @@ export function createGame(d: Deps): Game {
     if (scene !== 'job' || paused || ending) return;
     hold(); persist(); sound('open');
     const j = job, again = () => (j ? startJob(j) : startSandbox(place!.biome));
-    const menu = () => show(dialog('screen-pause', j ? j.title : 'Free dig', [j ? jobList(j, new Set(run!.rows.filter((r) => r.passed || r.read.done).map((r) => r.o.id))) : place!.name], [
+    const menu = () => show(dialog('screen-pause', j ? j.title : 'Free dig', [j ? jobList(j, new Set(run!.finished)) : place!.name], [
       btn('Back to work', 'btn-resume', () => { sound('close'); resume(); }, 'go'),
       btn(j ? `Recovery truck, ${'$'}${RECOVERY_FEE}` : 'Set her upright', 'btn-recover', () => { if (run) run.recover(); else sim.recover(); resume(); }),
       btn('Start again', 'btn-restart', again), btn('Settings', 'btn-settings', () => settings(menu)), btn(j ? 'Leave the job' : 'Leave', 'btn-quit', j ? board : title, 'quiet'),
@@ -163,7 +171,8 @@ export function createGame(d: Deps): Game {
       if (scene !== 'job' || !hud || paused) return;
       if (run && !ending) {
         run.update(dt);
-        const m = run.markers.join(); if (m !== markers) { markers = m; view.setMarkers(run.markers); }
+        const on = run.markers, ring = run.spot && nearestSpot(spots, run.spot); if (ring) on.push(ring);
+        const m = on.join(); if (m !== markers) { markers = m; view.setMarkers(on); }
         if (run.state === 'done') { ending = 1.4; hud.el.classList.add('signed'); sound('success'); }
       }
       hud.update(dt, touch);

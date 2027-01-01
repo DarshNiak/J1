@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createBus } from '../src/bus';
+import { JOBS } from '../src/career/jobs';
 import type { Controls, GameEvents, PropDef, SiteDef } from '../src/contracts';
 import { createSim } from '../src/physics';
 import type { SimImpl } from '../src/physics';
@@ -136,5 +137,26 @@ describe('robustness', () => {
     const b = start({ props: [TRUCK, { id: 'b', kind: 'boulder', x: -2, z: -4 }, { id: 'p', kind: 'pipe', x: -2, z: -5.5 }] }), a: number[] = []; b.stabilise(); const s0 = sim.step.bind(sim); (sim as { step: typeof s0 }).step = (dt, c) => { const t = performance.now(); s0(dt, c); a.push(performance.now() - t); };
     for (let i = 0; i < 5; i++) { b.dig({ x: 0, z: -5.6, bottom: -0.25 - 0.1 * i }); b.dumpInTruck(sim.props[0]); } (sim as { step: typeof s0 }).step = s0; a.sort((x, y) => x - y);
     const t = performance.now(); sim.loadSite(site({ ground: [{ type: 'noise', amp: 0.3, scale: 9 }] })); console.log(`step per 60 Hz frame: median ${a[a.length >> 1].toFixed(2)} ms, 99 % ${a[Math.floor(a.length * 0.99)].toFixed(2)} ms; loadSite ${(performance.now() - t).toFixed(0)} ms`); expect(a[a.length >> 1]).toBeLessThan(2);
+  });
+});
+
+describe('recovery', () => {
+  const near = (x: number, z: number) => Math.hypot(sim.state.pos.x - x, sim.state.pos.z - z), heading = () => 2 * Math.atan2(sim.state.quat.y, sim.state.quat.w);
+  const leaves = (b: Bot) => { let best = 0; for (const dir of [1, -1] as const) for (const st of [0, 1, -1]) { const c = { ...sim.state.pos }; Object.assign(b.c, { direction: dir, throttle: 1, brake: 0, steer: st, parkBrake: false }); b.wait(3); best = Math.max(best, near(c.x, c.z)); b.stop(); if (best > 1) return best; } return best; };
+  it('stays exactly put in the open', () => { start(); sim.recover({ x: 4, z: -3, yaw: 1 }); expect(near(4, -3)).toBeLessThan(0.01); expect(heading()).toBeCloseTo(1, 2); });
+  it.each([['storm', 8.1, 24.9], ['main', 9, -0.4]])('can drive away after recovery in job %s', (id, x, z) => {
+    const job = JOBS.find((j) => j.id === id)!; sim.loadSite(job.site); const b = new Bot(sim); sim.recover({ x, z, yaw: job.site.spawn.yaw }); expect(near(x, z)).toBeLessThan(6); b.wait(2); expect(leaves(b)).toBeGreaterThan(1);
+  });
+  it('keeps clear of fixed and loose objects, holes and the edge, and does not move the objects', () => {
+    const b = start({ props: [{ id: 'c', kind: 'container', x: 0, z: 0.5 }, { id: 'b', kind: 'boulder', x: 3.4, z: -1 }], ground: [{ type: 'hole', shape: { type: 'rect', x: -20, z: 0, hx: 3, hz: 5 }, depth: 1.5, soft: 0.1 }], spawn: { x: 15, z: 15, yaw: 0 } });
+    const was = { ...sim.props[1].pos }; sim.recover({ x: 1, z: 0, yaw: 0.4 }); expect(near(0, 0.5)).toBeGreaterThan(2.3); b.wait(1); expect(Math.hypot(sim.props[1].pos.x - was.x, sim.props[1].pos.z - was.z)).toBeLessThan(0.05); expect(leaves(b)).toBeGreaterThan(1);
+    sim.recover({ x: -20, z: 0, yaw: 0 }); expect(near(-20, 0)).toBeGreaterThan(3); expect(sim.state.pos.y).toBeGreaterThan(-0.3); b.wait(1); expect(leaves(b)).toBeGreaterThan(1);
+    sim.recover({ x: 39, z: 39, yaw: 0.8 }); expect(Math.max(sim.state.pos.x, sim.state.pos.z)).toBeLessThan(38); b.wait(1); expect(leaves(b)).toBeGreaterThan(1);
+  });
+  it('goes back to the spawn when nowhere near is clear', () => {
+    start({ ground: [{ type: 'slope', dirX: 1, dirZ: 0, grade: 0.6 }], spawn: { x: 5, z: 5, yaw: 0 } }); sim.recover({ x: -5, z: -5, yaw: 1 }); expect(near(5, 5)).toBeLessThan(0.01);
+  });
+  it('every job starts on a spot the search accepts, and the search is quick', () => {
+    let worst = 0; for (const j of JOBS) { sim.loadSite(j.site); const t = performance.now(); sim.recover(); worst = Math.max(worst, performance.now() - t); expect(near(j.site.spawn.x, j.site.spawn.z), j.id).toBeLessThan(0.05); } console.log(`recover, worst of ${JOBS.length} jobs ${worst.toFixed(1)} ms`); expect(worst).toBeLessThan(150);
   });
 });

@@ -1,6 +1,6 @@
 import type { Bus, PropKind, Sim } from '../contracts';
 import { ACCURACY_STAR, type Outcome } from './economy';
-import { gauge, type Gauge, type Reading } from './objectives';
+import { gauge, type Gauge, type Reading, type Short } from './objectives';
 import type { JobDef, Objective } from './types';
 
 export interface Row { o: Objective; read: Reading; gauge: Gauge; active: boolean; passed: boolean }
@@ -16,10 +16,12 @@ export class JobRun {
   seconds = 0; litres = 0; damage = 0; claims = 0; strikes = 0; rollovers = 0; recoveries = 0;
   /** Work is good enough to sign off, but the player may go on tidying for the accuracy star. Only when `polish` is set. */
   ready = false;
+  /** Shallowest place on a nearly finished dig; stays put until it is dug out. */
+  spot: Short | null = null;
   private hold = 0; private sinceRead = 1; private sinceHit = 1; private off: (() => void)[];
   constructor(readonly job: JobDef, private sim: Sim, private bus: Bus, private onStage: (stage: number) => void = () => {}, private polish = false) {
     this.stages = Math.max(...job.objectives.map((o) => o.stage));
-    this.rows = job.objectives.map((o) => { const g = gauge(o, job.site, sim); return { o, gauge: g, read: g(sim), active: o.stage === 1, passed: false }; });
+    this.rows = job.objectives.map((o) => { const g = gauge(o, job.site, sim); const active = o.stage === 1, read = g(sim); return { o, gauge: g, read: { ...read, done: active && read.done }, active, passed: false }; });
     this.off = [
       bus.on('impact', (e) => this.impact(e.energy, e.a, e.b, e.kind)),
       bus.on('utilityStrike', () => this.strike()),
@@ -27,6 +29,8 @@ export class JobRun {
     ];
   }
   get progress(): number { return this.rows.reduce((a, r) => a + (r.passed ? 1 : r.active ? r.read.progress : 0), 0) / this.rows.length; }
+  /** Objectives to cross out: signed off, or true right now in the current stage. Later stages never count. */
+  get finished(): string[] { return this.rows.filter((r) => r.passed || (r.active && r.read.done)).map((r) => r.o.id); }
   get timeLeft(): number | null { return this.job.timeLimit ? Math.max(0, this.job.timeLimit - this.seconds) : null; }
   /** Markers the player should see now. */
   get markers(): string[] { return [...new Set(this.rows.filter((r) => r.active && !(r.read.done && r.o.kind !== 'load')).flatMap((r) => ('marker' in r.o ? [r.o.marker] : r.o.kind === 'load' ? this.job.site.markers.filter((m) => m.kind === 'dump').map((m) => m.id) : [])))]; }
@@ -70,15 +74,23 @@ export class JobRun {
       if (r.read.done && !was) this.bus.emit('objectiveDone', { id: r.o.id });
       all &&= r.read.done;
     }
+    this.findSpot();
     this.hold = all ? this.hold + span : 0;
     if (!all) this.ready = false;
     if (this.hold < HOLD) return;
     if (this.polish && this.stage >= this.stages && this.rows.some((r) => r.active && r.o.kind === 'level') && (this.outcome().accuracy ?? 1) < ACCURACY_STAR) { this.ready = true; return; }
     this.advance();
   }
+  private findSpot() {
+    const short = this.rows.flatMap((r) => (r.active && r.read.short) || []), at = this.spot, near = (a: Short, b: Short) => Math.hypot(a.x - b.x, a.z - b.z) < 0.3;
+    if (at && short.some((q) => near(q, at))) return;
+    // worst by neighbourhood, so one ragged cell does not outrank a real hump
+    let best = 0; this.spot = null;
+    for (const q of short) { let v = 0; for (const w of short) if (near(q, w)) v += w.left; if (v > best) { best = v; this.spot = q; } }
+  }
   signOff() { if (this.ready && this.state === 'running') { this.ready = false; this.advance(); } }
   private advance() {
-    this.hold = 0;
+    this.hold = 0; this.spot = null;
     for (const r of this.rows) if (r.active) { r.active = false; r.passed = true; }
     if (this.stage >= this.stages) { this.state = 'done'; return; }
     this.stage++;

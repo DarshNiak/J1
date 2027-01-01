@@ -34,7 +34,7 @@ export class Hud {
   private tip = h('div', { class: 'hud-tipover', role: 'alert' }, 'Tipping');
   private acc = 1; private stage = -1; private tipQueue: string[] = []; private tipCtx: { id: string; t: number; m: Record<string, number>; okFor: number } | null = null; private tipGap = 0;
   private radio: { line: Line; left: number }[] = []; private nag: { id: string; left: number } | null = null; private nagHold = new Map<string, number>(); private nagCool = new Map<string, number>();
-  private shown = '';
+  private shown = ''; private spotSaid = -1; private spotLeft = 0;
 
   constructor(private d: Deps, private save: Save, private run: JobRun | null, place: string, onPause: () => void) {
     this.el = h('div', { class: 'hud', testid: 'hud' }, h('div', { class: 'hud-top' }, this.plate, h('button', { class: 'hud-pause', 'aria-label': 'Pause', testid: 'btn-pause', html: PAUSE, onclick: onPause })), this.gauges, this.staff, this.msg, this.tip);
@@ -126,7 +126,11 @@ export class Hud {
     if (this.nag) { const n = NAGS.find((q) => q.id === this.nag!.id)!; this.nag.left -= el; this.show(`n${n.id}`, n.level, null, n.text); if (this.nag.left <= 0) this.nag = null; return; }
     // 2. radio
     if (this.radio.length) { const r = this.radio[0]; r.left -= el; const c = CAST[r.line.who]; this.show(`r${r.line.text}`, 'radio', r.line.name ?? c.name, r.line.text, c.tape); if (r.left <= 0) this.radio.shift(); return; }
-    // 3. tutorial
+    // 3. a dig that is nearly there: say what the ring means, once a stage
+    if (this.run?.spot && this.spotSaid !== this.stage) { this.spotSaid = this.stage; this.spotLeft = 6; }
+    if (!this.run?.spot) this.spotLeft = 0;
+    if (this.spotLeft > 0) { this.spotLeft -= el; this.show('spot', 'tip', 'Nearly at depth', 'The purple ring marks a shallow spot. Take a little more there.'); return; }
+    // 4. tutorial
     this.tipGap = Math.max(0, this.tipGap - el);
     if (!this.tipCtx && !this.tipGap && this.save.settings.tips) {
       const id = this.tipQueue.shift();

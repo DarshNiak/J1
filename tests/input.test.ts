@@ -19,6 +19,9 @@ describe('touch layout', () => {
   it('leaves the top for the job display at normal size', () => {
     for (const [name, W, H, ins] of screens) for (const seat of ['drive', 'dig'] as const) { const L = layout(W, H, ins, 1, false, seat, 'wheel'); delete L.tray; expect(Math.min(...Object.values(L).map((r) => r.y)) - ins.t, `${name} ${seat}`).toBeGreaterThan(W > H ? 170 : 300); }
   });
+  it('never makes a lever so small that its knob covers the labels', () => {
+    for (const [name, W, H, ins] of screens) for (const size of [0.7, 1, 1.4]) { const d = layout(W, H, ins, size, false, 'drive', 'wheel'), b = layout(W, H, ins, size, false, 'dig', 'wheel'); for (const r of [d.loader!, b.stickL!, b.stickR!]) expect(r.w, `${name} ${size}`).toBeGreaterThan(100); }
+  });
   it('mirrors for the left hand and keeps left-steer on the left', () => {
     const r = layout(844, 390, screens[1][3], 1, false, 'drive', 'buttons'), l = layout(844, 390, screens[1][3], 1, true, 'drive', 'buttons');
     expect(r.throttle!.x).toBeGreaterThan(422); expect(l.throttle!.x).toBeLessThan(422); expect(l.steerL!.x).toBeLessThan(l.steerR!.x);
