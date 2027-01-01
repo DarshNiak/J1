@@ -141,8 +141,8 @@ module.exports = async (r, url, boot) => {
     const money = async () => Number((await text(s, 'cash')).replace(/\D/g, '')), c0 = await money();
     await s.press(s.id('btn-upgrade-engine')); const c1 = await money(); check(c1 < c0, `buying an engine step did not cost anything: ${c0} to ${c1}`);
     await s.press(s.id('btn-repair')); check((await money()) < c1, 'repair did not cost anything');
-    await s.press(s.id('tab-fittings')); await s.look('5-fittings'); await s.press(s.id('btn-bucket-wide')); await s.press(s.id('tab-paint')); await s.look('6-paint');
-    const paint = s.page.locator('.paint:not(.on):not([disabled])').first(), pid = await paint.getAttribute('data-testid'); await s.press(s.id(pid));
+    await s.press(s.id('tab-fittings')); await s.look('5-fittings'); await s.page.locator(s.id('btn-bucket-wide')).scrollIntoViewIfNeeded(); await s.press(s.id('btn-bucket-wide')); await s.press(s.id('tab-paint')); await s.page.locator('.paint').first().scrollIntoViewIfNeeded(); await s.look('6-paint');
+    const paint = s.page.locator('.paint:not(.on):not([disabled])').first(), pid = await paint.getAttribute('data-testid'); await paint.scrollIntoViewIfNeeded(); await s.press(s.id(pid));
     const c2 = await money(); await s.page.reload(); await boot(s); await s.press(s.id('btn-continue')); await s.press(s.id('btn-garage')); await s.seen('screen-garage');
     check((await money()) === c2, `money after reload ${await money()}, before ${c2}`);
     const sv = await s.page.evaluate(() => JSON.parse(localStorage.getItem('backhoe-sim')));
@@ -158,7 +158,7 @@ module.exports = async (r, url, boot) => {
   }, { timeout: 300000, save: savedGame() });
 
   for (const d of ['phone-portrait', 'phone-small']) await r.run('signoff', d, url, async (s) => {
-    const start = async (id) => { await s.seen('screen-map'); await s.press(s.id(`job-${id}`)); await s.press(s.id('btn-job')); await s.press(s.id('btn-start')); await inJob(s); };
+    const start = async (id) => { await s.seen('screen-map'); await s.page.locator(s.id(`job-${id}`)).first().scrollIntoViewIfNeeded(); await s.press(s.id(`job-${id}`)); await s.press(s.id('btn-job')); await s.press(s.id('btn-start')); await inJob(s); };
     await boot(s); await s.press(s.id('btn-continue')); await start('lane');
     // Shortcut: the ground is set by hand to "good enough, not tidy". The button, scoring and screens are real.
     await s.page.evaluate(() => { const t = window.__game.sim.terrain; for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) { const x = i * t.cell - t.half, z = k * t.cell - t.half, n = k * t.n + i; if (Math.abs(x - 4) < 2.5 && Math.abs(z) < 2.5) t.height[n] = 0.12; if (Math.abs(x - 5) < 3 && Math.abs(z - 9.5) < 2) t.height[n] = t.original[n] + 0.2; } });
@@ -184,3 +184,4 @@ module.exports = async (r, url, boot) => {
     check(paused < idle * 0.5, 'the machine is still loud while paused'); check(mute < 1e-4, 'volume zero is not silent');
   }, { timeout: 200000 });
 };
+Object.assign(module.exports, { state, text, control, inJob, levers, savedGame });

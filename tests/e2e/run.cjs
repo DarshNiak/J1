@@ -57,6 +57,7 @@ async function gameScenarios(r, url) {
     check(!faults.length, `layout after turning:\n${faults.join('\n')}`);
   });
   await require('./play.cjs')(r, url, boot);
+  await require('./tools.cjs')(r, url, boot);
 }
 
 // ---------- the harness ----------

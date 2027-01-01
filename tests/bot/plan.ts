@@ -27,7 +27,7 @@ export function hits(p: Pose, blocks: Block[], margin = 0.1): boolean {
   return false;
 }
 /** Poses are machine origins; the returned legs are rear-axle points. Null if no way is found. */
-export function plan(from: Pose, to: Pose, blocks: Block[], limit = 25000): Leg[] | null {
+export function plan(from: Pose, to: Pose, blocks: Block[], limit = 120000): Leg[] | null {
   const a = toAxle(from), b = toAxle(to), STEP = 0.7, K = [-0.3, -0.15, 0, 0.15, 0.3];
   interface N { p: Pose; g: number; f: number; dir: 1 | -1 | 0; up: N | null }
   const h = (p: Pose) => Math.max(Math.hypot(p.x - b.x, p.z - b.z), Math.abs(wrap(p.yaw - b.yaw)) / 0.3);

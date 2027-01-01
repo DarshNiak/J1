@@ -3,7 +3,7 @@
 ## M1: first full version (done)
 Machine, soil and hydraulics physics, touch controls, 18 career jobs, 6 free-dig sites, garage, sound, live on GitHub Pages.
 
-## M2: attachments, endless contracts, phone readiness (in progress)
+## M2: attachments, endless contracts, phone readiness (done; real-phone results pending)
 Done when:
 1. **Breaker** replaces the rear bucket: cracks rock, concrete and asphalt into rubble the bucket can then dig. It barely works on soft soil.
 2. **Pallet forks** replace the loader bucket: lift, carry and set down pallets, bricks, pipes and logs; overloading lifts the rear wheels.

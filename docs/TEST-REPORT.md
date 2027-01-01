@@ -1,94 +1,93 @@
 # Test report
 
-Tested commit `ed1947f`, production build, in a frozen copy. Nothing found is serious enough to hold it back, compared with the live `51b56c7`. No crash, console error or outside request was seen in any browser run.
+Tested commit `6a0571d` (Milestone 2), production build, in a frozen copy. **Nothing found is worse than the live `2e489a5`.** No crash, console error or outside request in any browser run of the game itself.
 
-## The eight bugs from `51b56c7`: all fixed
+One thing to know before publishing: **going back to `2e489a5` later would cost players their tools.** The old build reads a new save without loss of anything it knows, but drops the breaker, the forks and the contract record the next time it saves.
 
-| Bug | Retest |
-|---|---|
-| 1. "Burst Main" stuck at 99% | One short station no longer blocks a slot. The purple ring and its tip appear on all three phone layouts (slots cut by hand, one plug left). |
-| 2. Pipe not counting | Each of the three pipes counts, level or tilted. Bridging, lying skew across, lying beside or no trench: does not count. |
-| 3. Recovery jams | 0 of 108 spots jammed (was 4). Both named spots and the two others drive away forwards and back. In 144 random spots the machine moved 1.5 m at most, in under 10 ms. |
-| 4. Garage hides the machine | Whole machine visible on an upright phone, also after garage, title, garage, and after turning the phone both ways. |
-| 5. Pause list strikes out later steps | Nothing struck out at step 1 of "Mrs Abara's Drain". |
-| 6. Tip covers "Gravel heap" | Label clear. |
-| 7. Job sheet crowding sideways | Facts and "Climb in" are clear of each other at 844 x 390 and 667 x 375. |
-| 8. "Crowd" hidden by the knob | Fully readable on all three phone layouts. |
+## Open bugs, most serious first
 
-## Open, most serious first
+1. **Low to medium: leaning on the breaker tips the machine 31 to 35 degrees.** Owner: mechanics.
+   - "The Old Patio", legs down, hold Hammer and push the right stick to "Boom down". Within seconds the slope gauge shows 31 degrees and the rear is up to 0.7 m off the ground. It never rolled over in ten minutes and drops back level on release, but it looks wrong and it is what the tip tells players to do.
+2. **Low: a curled bucket can lock under the edge of unbroken rock, and nothing says how to get out.** Owner: mechanics or career.
+   - "The Hard Rib": break only to the exact line, then dig and curl under the remaining edge. Holding the boom up for 20 s, or reaching out first, does nothing.
+   - Opening the bucket, raising the legs or the recovery truck each free it at once. A tip would be enough.
+3. **Low: garage tabs keep the scroll position.** Owner: career. Phone sideways, Fittings, scroll to the bucket sizes, tap Paint: the first row of colours is hidden above the edge. The longer Fittings list makes this easy to hit.
+4. **Low: the last line of the phone test card is cut off** on an upright phone when the verdict is "Struggling" ("Take a screenshot to share it"). All the figures are visible. Owner: career.
+5. **Low: service worker corners.** Owner: whoever owns `public/sw.js`. None is worse than the live build, which has no offline play.
+   - If the server answers with an error such as 503, the player sees that error although a good copy is stored.
+   - If the connection hangs without failing, nothing shows (waited 45 s), for the same reason.
+   - The icon and manifest are stored once and by reading the code never refreshed until the cache name changes.
+6. **Low: tines held at ground level slide 1.1 m into a house, container, shed or truck.** Owner: mechanics. At 0.3 m they stop at the face.
+7. **Low: with two loads stacked on the forks, only the lower one is weighed** (500 kg shown, not 1400). Owner: mechanics.
 
-1. **Low to medium: a pipe with one end sticking out still counts.** Owner: career.
-   - If the pipe lies 0.8 to 1.2 m off centre along the trench, one end rests on the end bank. Its middle is deep enough, so it passes with that end 0.5 to 0.6 m above the ground, and the backfill step never looks at the pipe.
-   - Fix: also require the highest point of the pipe to be at or below the old ground.
-   - By reading the code, the live version accepts this too.
-2. **Low, new: on a 667 x 375 phone the tip covers the top of the left controls.** Owner: career.
-   - In 5 of 18 jobs the first tip hides 10 to 19 px of the wheel, the F button and the left stick. In a sixth, "Dewatering", it hides 50 to 60 px, about 40%. On 844 x 390 the worst is 5 px. Touches still go through and the tip goes away.
-   - Fix: two-line tips, or smaller objectives, on screens under 740 px wide.
-3. **Low, new: the "10 m" scale on the site plan is too small to read** on the sideways job sheet (about 8 px high). `first-job@phone-landscape` in `npm run e2e` fails on this alone. Owner: career.
-4. **Low: sideways, the garage cuts off the rear of the machine** on phones. Owner: artist.
-5. **Low: sideways, some marker labels sit behind the gauges or tip** ("Mud", "Truck bed"). The arrows in the objectives still point the way. Owner: career.
+## Save upgrade
 
-## Can unfinished work pass?
+- **Real builds, same address.** A mid-career save was changed and written by the live build, then opened by the new one after a normal refresh. Cash, condition, stars, licences, upgrades, buckets, tyres, paint, tips, chapters and every setting were identical.
+- **6,000 generated saves** read by both builds side by side, two thirds of them damaged (missing, wrong or absurd values, some cut off in the middle). Every shared field matched. All 36,493 jobs that were open stayed open. The one difference is a limit: the live build caps reputation at 900, the new one does not.
+- 4,000 odd new-format saves: none threw, and all read the same the second time.
+- A save cut off in the middle starts a fresh career in both builds.
 
-Ground was set by hand to find the longest untouched, full-height plug that still passes.
+## Updates and offline
 
-- In the middle of a trench: 0.1 m on most jobs, 0.3 m on "Burst Main", "Pipe in the Ground" and the cut, 0.5 m on the 5.2 m ditch.
-- At one end: at most about 0.45 m inside the marked line.
-- A 1.2 m plug never passes. Only trenches under 10 stations got looser, which means "Burst Main" alone, by one 0.2 m station. That looks fair.
+One address whose files change, as on the real host (`tests/e2e/sw.cjs`).
 
-## Can every job be finished?
+- Live to new: one normal refresh. New to a later build: one normal refresh, and the old files are deleted. Rolling back works the same way.
+- Offline after one visit: refresh, other addresses of the page, and playing free dig all work. If the network drops in the first seconds of the first visit, before the copy is stored, offline does not work yet.
+- An old tab left open keeps playing, and gets the new build on refresh.
+- New page up but its script still missing: blank page, then fine on the next refresh. Offline afterwards, a whole build started. No mixed version was ever seen.
 
-Yes. My bot finished all 18 with a day-one machine, real site data, real physics and real scoring, using only the controls. It shares no code with career's bot.
+## Phone test
 
-| Job | Time | Time star | Stars | Job | Time | Time star | Stars |
-|---|---|---|---|---|---|---|---|
-| yard | 0:54 | 2:00 | 5 | hopper | 6:37 | 7:00 | 5 |
-| lane | 8:02 | 5:30 | 3 | haul | 1:54 | 6:40 | 5 |
-| drain | 3:00 | 4:30 | 5 | sump | 9:55 | 11:00 | 5 |
-| ditch | 5:09 | 7:00 | 5 | main | 8:23 | 10:00 | 5 |
-| stone | 4:38 | 5:30 | 5 | culvert | 4:26 | 8:00 | 5 |
-| storm | 2:33 | 5:00 | 5 | reinstate | 0:56 | 3:30 | 5 |
-| footings | 5:16 | 8:00 | 5 | seawall | 1:58 | 3:00 | 5 |
-| cable | 2:49 | 7:30 | 5 | slip | 3:42 | 9:00 | 5 |
-| septic | 5:37 | 7:00 | 5 | cut | 7:14 | 7:30 | 5 |
+- The full script ran on upright, sideways and desktop in 24 s, with the 3D drawing skipped. With drawing on, software graphics gave 2 frames a second and it gave up with "Struggling", as designed, on all four screens.
+- Save, settings, fitted tools and picture detail were the same afterwards. The next job started normally.
+- Stop, and sending the phone to the home screen, both return to Settings without a card. Turning the phone mid-run finishes normally.
+- The card fits one screenshot, smallest text 14 px (see bug 4).
 
-- **lane:** the 5:30 time star is still not proven. The bot's loader work there is clumsy, so this needs a human try.
-- **slip and reinstate:** accuracy 0.83 and 0.72 against the 0.70 needed. Reinstate is still tight.
-- **cut** leaves the bot 16 seconds under the time star. Main now has 97 seconds to spare and sump 65.
+## Jobs and contracts
 
-## Played through the real screens
+My bot finished **all 23 jobs** with a day-one machine, real physics and real scoring, 22 with five stars. "Pipes" took 7:41 against a time star of 5:20 and got four.
 
-Real touch (mouse on desktop).
+| Job | Time | Time star | Job | Time | Time star | Job | Time | Time star |
+|---|---|---|---|---|---|---|---|---|
+| yard | 0:52 | 2:00 | feed | 1:33 | 4:20 | main | 8:23 | 10:00 |
+| lane | 4:37 | 5:30 | patio | 6:10 | 7:00 | culvert | 4:29 | 8:00 |
+| drain | 3:00 | 4:30 | rib | 6:52 | 8:00 | reinstate | 0:58 | 3:30 |
+| ditch | 5:09 | 7:00 | pipes | 7:41 | 5:20 | seawall | 2:02 | 3:00 |
+| stone | 4:38 | 5:30 | slipway | 4:53 | 7:00 | slip | 4:35 | 9:00 |
+| storm | 1:51 | 5:00 | hopper | 6:37 | 7:00 | cut | 7:14 | 7:30 |
+| footings | 5:16 | 8:00 | haul | 1:58 | 6:40 | cable | 2:49 | 7:30 |
+| septic | 5:37 | 7:00 | sump | 9:55 | 11:00 | | | |
 
-- First job from first launch to results, upright and sideways: 4 stars, $269, saved and still there after a reload.
-- Backhoe with two thumbs on three phone layouts: legs, dig, lift, swing, dump, turn the phone mid-job, pause, resume.
-- Settings, garage purchases, save and reload, job sheet, pause and leaving a job on all five screens.
-- "Sign it off", results, "Next job", job failed and "Try again". The ground state and the cable strike were set by hand there, and the rollover dialog was raised by hand.
-- Sound: silent before the first tap, running after it, the level drops when paused, silent at volume zero. Something quiet still plays while paused.
+- **218 different contracts**, all 12 kinds, all 5 levels, from boards dated May 2027 to January 2031. 214 were finished at the first try.
+- The other four were the bot's fault, not blocked sites: a route search that gave up early (finished after the fix), the machine beached on its own heap (finished after calling the recovery truck), and two where it dropped a pallet upside down. One of those finished on a second run. The other, `c-2028-03-08-9`, my bot never finished, because it kept shoving one pallet out with the other. An upside-down pallet can still be pushed into the patch.
+- Breaking at the 0.4 m spacing the tip suggests gives five stars on patio and rib. A 0.2 m grid misses the time star. The marks on unbroken ground are enough to finish from 99%.
+
+## Tools by real touch
+
+- Buying both tools, reload, wrong-tool warning, "Fit", and swapping front and rear from the pause menu: upright phone, small phone and desktop. Contract board, four contract sheets, starting and leaving: sideways phone.
+- Lent breaker with two thumbs, one holding Hammer and one on the boom: three phone layouts. Lifting one thumb leaves the other working, and turning the phone does not leave the hammer running.
+- Hired tools were proven by bot, not through the screens.
+- Pallet, bricks and pipe lifted at 1280 x 720 on high: tines sit in the pockets and under the pipe, and the picture is clean.
 
 ## Physics under attack
 
-- Held up: bucket forced down on 9 kinds of object, 8 kinds rammed at full throttle, a block crushed against a container, 8 headings into the map edge, a 2.5 m drop, 9 random-input runs of two minutes, and ragged frame times. Nothing exploded, fell through the ground or left the map.
-- **Undermining.** By digging, the bucket reaches about 0.3 m in under the back of the rear tyres, and the machine stays up. With the legs down, 16 hard pulls also dragged it about 1.3 m backwards. Bigger holes were cut in the ground by hand, both at once and over six seconds:
-  - Both rear wheels over a hole: drops 0.2 to 0.3 m onto its belly, nose up 9 to 16 degrees.
-  - One rear wheel: leans 13 to 15 degrees, or 9 with the legs down. Front wheels: nose down 16 to 17.
-  - Left side 0.8 m down: leans 27 to 29 degrees. Left side 1.5 m down: rolls over, reported once.
-  - Whole machine in a 1.5 m shaft: drops level. Nothing jumped, shook or sank, and recovery stood it up every time.
-  - It usually cannot drive out by wheels alone, so the player needs the arm or the recovery truck.
-- It can drive into a 1.2 m pit with near-vertical sides and not get out, which seems fair.
-- Cable strike fires on contact (teeth at 0.62 m) and not at 0.3 m. Rollover is reported once, and recovery stands the machine up.
-- Four identical cuts at 15, 30, 60 and 120 fps gave 0.70, 0.78, 0.78 and 0.77 m3.
-- An hour of mixed work over six sites: median step 0.2 to 0.6 ms on this computer, worst 5 ms, no memory growth.
+- **Logs:** pushed squarely they stay ahead and roll 0.1 to 0.3 m after stopping. Believable. "Storm" failing earlier was my route planner refusing to brush past a loose log.
+- **Carrying pipes and logs:** safe at 1.8 m/s with the tines tilted 8 degrees or more. At 2.5 m/s they fall off below about 16 degrees.
+- **Swapping** tools loaded, moving, buried, overlapping and every frame: calm, soil balance within 7e-6 m3.
+- **Breaking** under its own wheels, and ten minutes flat out: no rollover, nothing sank. One spot goes 0.44 to 0.48 m deep in rock, not the 0.3 m in the notes. The point never passes through fixed objects.
+- **Jamming** tines under nine kinds of object at full throttle: pitches up to 58 degrees, and always came free by lever work and reversing. Loose things are only flung when crushed against the edge of the map, and the live build does that too.
+- **Step time** with 24 loose things, on this computer: median up to 0.65 ms, 99% under 3.1 ms, worst 5.2 ms. A phone five times slower would see about 15 ms now and then, which can cost a frame.
+- Milestone 1 attacks, undermining and scoring all pass, and so do all Milestone 1 browser scenarios.
 
 ## Not verified
 
-- Frame rate, heat and battery on a real phone. WebGL here is software-rendered, and for speed the play tests draw the 3D view only for screenshots.
-- How the game sounds to a person, iOS Safari, vibration, tilt steering, gamepad.
-- Jobs 2 to 18 by touch: proven by bot through the controls, not through the on-screen levers.
-- Difficulty for a human. The bot reads exact positions.
+- Frame rate, heat and battery on a real phone. Software WebGL says nothing about them. The phone test card is the way to find out.
+- How it sounds to a person, iOS Safari, vibration, tilt steering, gamepad.
+- Whole jobs by touch beyond the first one, and difficulty for a human. The bot reads exact positions.
 
 ## Running the tests
 
 - `npm test`: unit tests, used by the deploy.
 - `npm run e2e -- --build`: browser tests; `--only=first-job` picks some, `--shots=DIR` keeps the pictures, `--selftest` checks the harness.
-- `npx vitest run --config tests/pending/vitest.config.ts`: real physics, attacks, scoring, undermining and all 18 jobs (several minutes). `JOB=main LOG=1` runs one job with its story.
+- `node tests/e2e/sw.cjs --live=DIR --new=DIR --later=DIR`: updates and offline, from three built folders.
+- `npx vitest run --config tests/pending/vitest.config.ts`: real physics, attacks, tools, scoring, all 23 jobs and a contract sample (many minutes). `JOB=main LOG=1` runs one job with its story. `SEED=3 N=8 TRADE=slab,pallets` picks contracts.

@@ -4,13 +4,16 @@ import { PROPS, TRUCK_BED } from '../../src/contracts';
 import { SPEC, loaderFK } from '../../src/spec';
 import { JobRun, type Row } from '../../src/career/run';
 import { originalAt } from '../../src/career/objectives';
-import { markerOf, toWorld as shapeWorld, type JobDef } from '../../src/career/types';
+import { inShape, markerOf, toLocal as shapeLocal, toWorld as shapeWorld, type JobDef } from '../../src/career/types';
 import type { Bus } from '../../src/contracts';
 import { Bot, type Result } from './bot';
 import { DEG, clamp, loaderLow, toWorld, wrap, yawOf } from './ik';
 import { blocksFrom, plan, type Block, type Pose } from './plan';
+import { breakArea, hammerAt, entries, forkPose, pickUp, right, rightingStand, setDown, standFor, upright } from './tools';
 
 class JobOver extends Error {}
+/** Loose things the machine can push out of its way without harm. */
+const NUDGE: string[] = ['log', 'pipe', 'cone', 'barrel'];
 const Q = Math.PI / 2, KING = -SPEC.backhoe.kingpost.z;
 
 export class Crew {
@@ -57,23 +60,36 @@ export class Crew {
       case 'pose':
         if (o.pose === 'seatDig') b.digSeat(); else if (o.pose === 'seatDrive') b.driveSeat(); else if (o.pose === 'stabsDown') this.check(b.stabilise(), 'legs'); else this.check(b.stow(), 'stow');
         b.wait(1); return;
-      case 'trench': case 'pit': this.excavate(r); return;
-      case 'load': this.loadTruck(r); return;
-      case 'place': this.pushAll(r); return;
-      case 'level': case 'heap': this.earthmove(r); return;
+      case 'break': this.swap('rear', 'breaker'); this.breakUp(r); return;
+      case 'trench': case 'pit': this.swap('rear', 'bucket'); this.excavate(r); return;
+      case 'load': this.swap('front', 'bucket'); this.loadTruck(r); return;
+      case 'place': if (this.sim.tuning?.frontTool === 'forks') this.carryAll(r); else this.pushAll(r); return;
+      case 'level': case 'heap': this.swap('front', 'bucket'); this.earthmove(r); return;
       default: throw new Error(`no strategy for ${o.kind}`);
     }
   }
 
+  /** What the pause menu does: stand still, then change what is pinned on one end. */
+  private swap(end: 'rear' | 'front', tool: 'bucket' | 'breaker' | 'forks'): void {
+    const k = end === 'rear' ? 'rearTool' : 'frontTool'; if ((this.sim.tuning?.[k] ?? 'bucket') === tool) return;
+    this.bot.stop(); if (end === 'rear') this.bot.stow(); this.sim.setTuning({ [k]: tool }); this.bot.wait(0.5); this.note(`fitted the ${tool}`);
+  }
+
   // ---------- getting about ----------
   /** Plan round the props and follow the legs. */
+  private beached = 0;
   goto(to: Pose, tol = 0.35, o: { avoid?: Block[]; skip?: string[]; speed?: number } = {}): boolean {
     const b = this.bot, s = this.sim.state;
     if (b.c.seat === 'dig' || s.stabL > 0.05 || s.stabR > 0.05) this.check(b.stow(), 'stow');
     for (let attempt = 0; attempt < 3; attempt++) {
       const p = this.pose;
       if (Math.hypot(p.x - to.x, p.z - to.z) < tol && Math.abs(wrap(p.yaw - to.yaw)) < (tol > 1 ? 9 : 5 * DEG)) return true;
-      const legs = plan(p, to, [...blocksFrom(this.sim.props, o.skip), ...(o.avoid ?? [])]);
+      let legs = plan(p, to, [...blocksFrom(this.sim.props, o.skip), ...(o.avoid ?? [])]);
+      if (!legs) { // a driver would rather nudge a loose log aside than give up
+        const light = this.sim.props.filter((q) => NUDGE.includes(q.def.kind)).map((q) => q.def.id);
+        legs = light.length ? plan(p, to, [...blocksFrom(this.sim.props, [...(o.skip ?? []), ...light]), ...(o.avoid ?? [])]) : null;
+        if (legs) this.note(`nudging past loose things to ${to.x.toFixed(1)},${to.z.toFixed(1)}`);
+      }
       if (!legs) { this.note(`no route from ${p.x.toFixed(1)},${p.z.toFixed(1)} to ${to.x.toFixed(1)},${to.z.toFixed(1)}`); return false; }
       for (const leg of legs) {
         const end = leg.pts[leg.pts.length - 1]; let i = 0, best = this.bot.time;
@@ -93,6 +109,7 @@ export class Crew {
     }
     const p = this.pose, d = Math.hypot(p.x - to.x, p.z - to.z), ok = d < Math.max(tol, 0.7);
     if (!ok) this.note(`stopped ${d.toFixed(1)} m from ${to.x.toFixed(1)},${to.z.toFixed(1)}`);
+    if (!ok && d > 1 && ++this.beached % 2 === 0) { this.run.recover(); this.bot.wait(2); this.note('called the recovery truck'); }
     return ok;
   }
   /** Get exactly onto a line by running at it from `run` metres away. */
@@ -112,7 +129,7 @@ export class Crew {
     const station = (i: number) => -hz + ((i + 0.5) / N) * 2 * hz;
     const short = (u: number, v: number) => { const w = shapeWorld(s, u, v); return want - (originalAt(t, w.x, w.z) - t.heightAt(w.x, w.z)); };
     const fails = new Map<string, number>();
-    let side = 1, last = -1;
+    let side = 1, last = -1, lost = 0;
     for (let pass = 0; pass < 90 && r.active && !r.read.done; pass++) {
       // farthest short station over all lanes; lanes worked in the order of most left
       let pick: { u: number; v: number; len: number } | null = null, most = 0;
@@ -145,6 +162,7 @@ export class Crew {
       const len = clamp(Math.min(pick.len, dist - 2.2), 0.45, 1.5);
       const d = this.bot.dig({ x: far.x, z: far.z, bottom: Math.max(base - 0.04, top - 0.4), length: len });
       if (!d.ok) this.note(`dig ${d.why}`);
+      if (!d.ok && /unreachable|stalled|timeout/.test(d.why ?? '') && ++lost > 3) { lost = 0; this.note('sitting badly, setting up again'); this.bot.stow(); const g = this.pose; this.bot.driveTo({ x: g.x + Math.sin(g.yaw) * 5, z: g.z + Math.cos(g.yaw) * 5, speed: 1.2, timeout: 12 }); continue; }
       if (this.sim.state.rear.volume > 0.015) {
         const p = this.pose, k = { x: p.x - Math.sin(p.yaw) * KING, z: p.z - Math.cos(p.yaw) * KING };
         // spoil goes to the side with nothing in the way
@@ -226,12 +244,13 @@ export class Crew {
     const o = r.o; if (o.kind !== 'place') return;
     const s = this.marker(o.marker).shape, tried = new Map<string, number>(), hx = s.type === 'rect' ? s.hx : s.r, hz = s.type === 'rect' ? s.hz : s.r;
     for (let n = 0, stuck = 0; n < 16 && stuck < 3 && r.active && !r.read.done; n++) {
-      const out = o.props.map((id) => this.prop(id)).filter((p) => Math.abs(p.pos.x - s.x) > hx - 0.3 || Math.abs(p.pos.z - s.z) > hz - 0.3 || o.below !== undefined)
+      const loc = (p: PropState) => shapeLocal(s, p.pos.x, p.pos.z);
+      const out = o.props.map((id) => this.prop(id)).filter((p) => Math.abs(loc(p).u) > hx - 0.3 || Math.abs(loc(p).v) > hz - 0.3 || o.below !== undefined)
         .sort((a, b) => (tried.get(a.def.id) ?? 0) - (tried.get(b.def.id) ?? 0) || Math.hypot(a.pos.x - s.x, a.pos.z - s.z) - Math.hypot(b.pos.x - s.x, b.pos.z - s.z));
       const p = out[0]; if (!p) return;
       tried.set(p.def.id, (tried.get(p.def.id) ?? 0) + 1);
       // straight at the marker's nearest face, along the marker's own axis when that works
-      const tx = clamp(p.pos.x, s.x - hx + 1.3, s.x + hx - 1.3), deep = o.below !== undefined, aim = deep ? { x: s.x, z: p.pos.z } : { x: tx, z: s.z };
+      const deep = o.below !== undefined, q0 = loc(p), aim = deep ? shapeWorld(s, 0, q0.v) : shapeWorld(s, clamp(q0.u, -hx + 1.3, hx - 1.3), 0);
       const yaw = Math.atan2(aim.x - p.pos.x, aim.z - p.pos.z), sx = Math.sin(yaw), cz = Math.cos(yaw), size = PROPS[p.def.kind].half[2];
       const lip = loaderFK(loaderLow(0.1)!.arm, loaderLow(0.1)!.bucket).lip.z, back = (d: number) => ({ x: p.pos.x - sx * (lip + size + d), z: p.pos.z - cz * (lip + size + d) });
       const from = { ...p.pos };
@@ -253,24 +272,82 @@ export class Crew {
       b.moveLoader(-22 * DEG, 50 * DEG);
     }
   }
-  /** Clearing, heaping and levelling with the loader. */
+  /** Clearing, heaping and levelling with the loader, from the shape of the work rather than the name of the job. */
   private earthmove(r: Row): void {
-    const id = this.job.id, b = this.bot;
-    if (id === 'lane') { // scoop the slip, tip on the verge
-      const tip = this.marker('tip').shape, heap = { x: 4, z: 0, r: 2.6 };
-      const got = this.scoop(heap, Q);
-      if (got < 0.03) { this.skim(heap, Q, 2); return; }
-      const yaw = 50 * DEG, x = tip.x - 1 + ((this.run.seconds | 0) % 3) * 0.8, z = tip.z - 0.6;
-      this.tipAt(x, z, yaw, 0.9); return;
+    const o = r.o, b = this.bot; if (o.kind !== 'level' && o.kind !== 'heap') return;
+    const heaps = this.heapOf(), m = this.marker(o.marker).shape;
+    if (o.kind === 'level' && o.side === 'both') { this.regrade(r); return; }
+    if (o.kind === 'level' && o.side === 'above') { // backfill from the nearest heap
+      const got = this.scoop(heaps[0], Q); if (got < 0.1) return;
+      const w = shapeWorld(m, 0, [-0.9, 0.9, 0][(this.run.seconds | 0) % 3]); this.tipAt(w.x, w.z, Q, 0.9); this.note(`backfill ${r.read.text}`); return;
     }
-    if (id === 'slip') { const got = this.scoop({ x: 6, z: 0.5, r: 2.7 }, Q); if (got > 0.03) this.tipAt(-4, 2.6, 0.3, 0.9); else this.skim({ x: 6, z: 0, r: 2 }, Q, 2); return; }
-    if (id === 'reinstate') { this.regrade(r); return; }
-    if (id === 'culvert') {
-      const got = this.scoop(this.heapOf()[0], Q); if (got < 0.1) return;
-      const s = this.marker('tr').shape, w = shapeWorld(s, 0, [-0.9, 0.9, 0][(this.run.seconds | 0) % 3]);
-      this.tipAt(w.x, w.z, Q, 0.9); this.note(`backfill ${r.read.text}`); return;
+    // something to clear away: the soil comes from the ground to be cleared, and goes to the tip, or to one side
+    const from = this.run.rows.map((q) => q.o).find((q) => q.kind === 'level' && q.side === 'below'), src = from && from.kind === 'level' ? this.marker(from.marker).shape : null;
+    if (!src) { this.shovel(r); return; }
+    const near = heaps.length ? heaps.reduce((a, h) => (Math.hypot(h.x - src.x, h.z - src.z) < Math.hypot(a.x - src.x, a.z - src.z) ? h : a)) : { ...src, r: 2.4 }, heap = { x: near.x, z: near.z, r: near.r + 0.2 }, yaw = this.openWay(heap);
+    const got = this.scoop(heap, yaw); if (got < 0.03) { this.skim(heap, yaw, 2); return; }
+    const tip = this.job.site.markers.find((q) => q.kind === 'dump' && this.run.rows.some((w) => w.o.kind === 'heap' && w.o.marker === q.id));
+    const n = this.loads++; if (tip) { const q = shapeWorld(tip.shape, 0, [0, 1, -1][n % 3]); this.tipAt(q.x, q.z, Math.atan2(q.x - this.pose.x, q.z - this.pose.z), 0.9); }
+    else { const side = shapeWorld({ type: 'rect', x: heap.x, z: heap.z, hx: 1, hz: 1, yaw }, this.job.id === 'slip' ? -2.1 : 5.5, this.job.id === 'slip' ? -10 : -2 - (n % 3)); this.tipAt(side.x, side.z, Math.atan2(side.x - this.pose.x, side.z - this.pose.z), 0.9); }
+    this.note(`took ${got.toFixed(2)}, ${r.read.text}`);
+  }
+  private loads = 0;
+  /** Heading to come at a heap on, of the four square to the site, with the shortest way round. */
+  private openWay(heap: { x: number; z: number; r: number }): number {
+    const p = this.pose; let best = 0, cost = Infinity;
+    for (const k of [0, 1, 2, 3]) { const yaw = k * Q, d = heap.r + 4.5, at = { x: heap.x - Math.sin(yaw) * d, z: heap.z - Math.cos(yaw) * d, yaw }; if (!plan(at, { ...at, x: at.x - Math.sin(yaw), z: at.z - Math.cos(yaw) }, blocksFrom(this.sim.props), 2000)) continue; const c = Math.hypot(at.x - p.x, at.z - p.z) + 3 * Math.abs(wrap(yaw - p.yaw)); if (c < cost) { cost = c; best = yaw; } }
+    return wrap(best);
+  }
+  /** Take a thin layer of rubble off the ground and tip it in the marker. */
+  private shovel(r: Row): void {
+    const o = r.o, src = this.run.rows.map((q) => q.o).find((q) => q.kind === 'break'); if (o.kind !== 'heap' || !src || src.kind !== 'break') throw new Error(`no earthmoving plan for ${this.job.id}`);
+    const b = this.bot, s = this.marker(src.marker).shape, tip = this.marker(o.marker).shape, n = this.loads++, yaw = Math.round(Math.atan2(tip.x - s.x, tip.z - s.z) / Q) * Q, sx = Math.sin(yaw), cz = Math.cos(yaw), u = [0, 0.5, -0.5][n % 3], flat = loaderLow(0)!, lip = loaderFK(flat.arm, flat.bucket).lip.z;
+    const at = (v: number) => ({ x: s.x + cz * u + sx * (v - lip), z: s.z - sx * u + cz * (v - lip) });
+    if (!this.goto({ ...at(-2.8), yaw })) return; const press = [0.5, 1.2, 0][n % 3]; b.moveLoader(flat.arm - press * DEG, flat.bucket - 2 * press * DEG, { timeout: 4 });
+    b.driveTo({ ...at(1.8), yaw, speed: 1, timeout: 14, hold: () => { b.c.throttle = Math.max(b.c.throttle, 0.4); } });
+    b.until(() => this.sim.state.loaderArm + this.sim.state.loaderBucket > 32 * DEG, 4, () => { b.c.loaderBucket = 1; }); b.moveLoader(-22 * DEG, 60 * DEG);
+    const got = this.sim.state.front.volume; b.driveTo({ ...at(-3.2), yaw, reverse: true, speed: 1.3, timeout: 20 }); this.note(`shovelled ${got.toFixed(2)}, ${r.read.text}`);
+    if (got > 0.04) { const q = shapeWorld(tip, 0, [0, 0.8, -0.8][n % 3]); this.tipAt(q.x, q.z, yaw, 0.8); }
+  }
+
+  // ---------- breaker and forks ----------
+  private breakUp(r: Row): void {
+    const o = r.o, b = this.bot; if (o.kind !== 'break') return;
+    const s = this.marker(o.marker).shape, hx = s.type === 'rect' ? s.hx : s.r, hz = s.type === 'rect' ? s.hz : s.r, t = this.sim.terrain, pts: { x: number; z: number; y: number }[] = [], D = 0.4;
+    const nu = Math.ceil((2 * hx) / D), nv = Math.ceil((2 * hz) / D); for (let a = 0; a < nu; a++) for (let c = 0; c < nv; c++) { const w = shapeWorld(s, -hx + ((a + 0.5) / nu) * 2 * hx, -hz + ((c + 0.5) / nv) * 2 * hz); pts.push({ ...w, y: originalAt(t, w.x, w.z) }); }
+    const axis = s.type === 'rect' ? s.yaw ?? 0 : 0, far = KING + 3.4, here = this.pose;
+    for (const yaw of [axis, axis + Math.PI, axis + Q, axis - Q].sort((p, q) => Math.abs(wrap(p - here.yaw)) - Math.abs(wrap(q - here.yaw)))) {
+      const at = { x: s.x + Math.sin(yaw) * far, z: s.z + Math.cos(yaw) * far }; if (Math.hypot(here.x - at.x, here.z - at.z) > 0.6 || Math.abs(wrap(here.yaw - yaw)) > 8 * DEG) { this.bot.stow(); if (!this.lineUp(at.x, at.z, yaw, true, 4)) continue; }
+      if (this.sim.state.stabL < 0.3) this.check(b.stabilise(), 'legs'); b.c.rpm = 1;
+      const k = breakArea(b, pts, o.depth, { done: () => r.read.done || !r.active, timeout: 300 }); this.note(`broke in ${k.time.toFixed(0)} s, ${k.spots} spots: ${r.read.text}`);
+      // then the marks the game shows on whatever is still whole, as a player would
+      for (let n = 0; n < 60 && r.active && !r.read.done; n++) { const q = r.read.short?.[0]; if (!q) { breakArea(b, pts, o.depth + 0.03, { done: () => r.read.done || !r.active, timeout: 60 }); continue; } const y = originalAt(t, q.x, q.z); hammerAt(b, { x: q.x, z: q.z }, y - o.depth - 0.03, { timeout: 8 }); if (n % 8 === 7) this.note(`marks: ${r.read.short?.length ?? 0} left, ${r.read.text}`); }
+      b.moveJoints({ boom: 30 * DEG }); this.note(`breaking done: ${r.read.text}`); return;
     }
-    throw new Error(`no earthmoving plan for ${id}`);
+    this.note('nowhere to stand for the breaker');
+  }
+  private carryAll(r: Row): void {
+    const o = r.o, b = this.bot; if (o.kind !== 'place') return; const s = this.marker(o.marker).shape, hx = s.type === 'rect' ? s.hx : s.r, hz = s.type === 'rect' ? s.hz : s.r;
+    for (let n = 0, bad = 0; n < 12 && bad < 4 && r.active && !r.read.done; n++) {
+      const all = o.props.map((id) => this.prop(id)), inside = all.filter((p) => inShape(s, p.pos.x, p.pos.z)), p = all.filter((q) => !inside.includes(q)).sort((a, c) => Math.hypot(a.pos.x - this.pose.x, a.pos.z - this.pose.z) - Math.hypot(c.pos.x - this.pose.x, c.pos.z - this.pose.z))[bad % Math.max(1, all.length - inside.length)]; if (!p) { b.wait(1); return; }
+      const cyl = PROPS[p.def.kind].shape === 'cyl', high = forkPose(0.5); b.moveLoader(high.arm, high.bucket);
+      if (!cyl && upright(p) < -0.7) { this.note(`${p.def.id} is upside down, pushing it`); const was = p.pos.x + p.pos.z; this.pushAll(r); if (Math.abs(p.pos.x + p.pos.z - was) < 0.3) bad++; continue; }
+      if (!cyl && upright(p) < 0.7) { const at = rightingStand(p); if (!at || !this.goto(at)) { this.note(`cannot get to the top side of ${p.def.id}`); bad++; continue; } if (!this.check(right(b, p), `stand ${p.def.id} up`)) { bad++; continue; } }
+      // in
+      const ways = entries(p).map((yaw) => ({ yaw, at: standFor(p, yaw, 2.2) })).sort((a, c) => Math.hypot(a.at.x - this.pose.x, a.at.z - this.pose.z) + 2 * Math.abs(wrap(a.yaw - this.pose.yaw)) - Math.hypot(c.at.x - this.pose.x, c.at.z - this.pose.z) - 2 * Math.abs(wrap(c.yaw - this.pose.yaw)));
+      const w = ways.slice(bad % ways.length).find((q) => this.goto(q.at, 0.3)); if (!w) { this.note(`no way to ${p.def.id}`); bad++; continue; }
+      const u = pickUp(b, p, w.yaw); if (!u.ok) { this.note(`${p.def.id}: ${u.why}`); const q = this.pose; b.driveTo({ x: q.x - Math.sin(q.yaw) * 2.5, z: q.z - Math.cos(q.yaw) * 2.5, yaw: q.yaw, reverse: true, speed: 1, timeout: 12 }); bad++; continue; }
+      const q = this.pose; b.driveTo({ x: q.x - Math.sin(q.yaw) * 2.5, z: q.z - Math.cos(q.yaw) * 2.5, yaw: q.yaw, reverse: true, speed: 1.2, timeout: 12 });
+      // and down in a free corner of the marker
+      const off = Math.hypot(p.pos.x - this.pose.x, p.pos.z - this.pose.z), size = cyl ? 1.5 : 0.8, spots: { x: number; z: number; yaw: number; c: number }[] = [];
+      for (let a = -hx + 0.8; a <= hx - 0.7; a += 0.5) for (let c = -hz + 0.8; c <= hz - 0.7; c += 0.5) { const g = shapeWorld(s, a, c); if (this.sim.props.some((z) => z !== p && Math.hypot(z.pos.x - g.x, z.pos.z - g.z) < size + 0.8)) continue; for (const k of [0, 1, 2, 3]) { const yaw = wrap((s.type === 'rect' ? s.yaw ?? 0 : 0) + k * Q); spots.push({ ...g, yaw, c: Math.hypot(g.x - Math.sin(yaw) * 6 - this.pose.x, g.z - Math.cos(yaw) * 6 - this.pose.z) + 2 * Math.abs(wrap(yaw - this.pose.yaw)) - 1.5 * ((g.x - s.x) * Math.sin(yaw) + (g.z - s.z) * Math.cos(yaw)) }); } }
+      let down = false; for (const g of spots.sort((a, c) => a.c - c.c).slice(0, 12)) {
+        const back = (d: number) => ({ x: g.x - Math.sin(g.yaw) * (off + d), z: g.z - Math.cos(g.yaw) * (off + d), yaw: g.yaw }), wide = cyl ? blocksFrom(this.sim.props, [p.def.id]).map((k) => ({ ...k, hx: k.hx + 0.5, hz: k.hz + 0.5 })) : [];
+        if (!this.goto(back(1.5), 0.35, { skip: [p.def.id], avoid: wide, speed: 1.8 })) continue; if (!this.sim.state.forks?.ids.includes(p.def.id)) { this.note(`dropped ${p.def.id} on the way`); break; }
+        b.driveTo({ ...back(0), speed: 0.8, tol: 0.1, timeout: 15 }); this.check(setDown(b, p), `set ${p.def.id} down`); down = true; break;
+      }
+      if (!down) bad++; this.note(`${p.def.id} now at ${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}: ${r.read.text}`);
+    }
   }
   /** Carry to a point, lift a little, tip, back off. The lip ends up over (x,z). */
   private tipAt(x: number, z: number, yaw: number, height: number): void {
@@ -294,15 +371,15 @@ export class Crew {
   }
   /** Shove the heap into the hole in lanes, then back-drag. */
   private regrade(r: Row): void {
-    const b = this.bot, s = this.marker('fill').shape, t = this.sim.terrain;
+    const b = this.bot, o = r.o; if (o.kind !== 'level') return; const s = this.marker(o.marker).shape, t = this.sim.terrain, h = this.heapOf()[0], yaw = Math.round(Math.atan2(s.x - h.x, s.z - h.z) / Q) * Q, sx = Math.sin(yaw), cz = Math.cos(yaw), gap = Math.hypot(s.x - h.x, s.z - h.z);
     for (let n = 0; n < 9 && r.active; n++) {
-      const u = [0, -1.1, 1.1][n % 3], reach = loaderFK(loaderLow(0.06)!.arm, loaderLow(0.06)!.bucket).lip.z;
-      if (!this.goto({ x: -3.6 - reach, z: u, yaw: Q })) return;
-      this.low(0.06); b.driveTo({ x: s.x + 1.5 - reach, z: u, yaw: Q, speed: 1.1, timeout: 25, hold: () => { b.c.throttle = Math.max(b.c.throttle, 0.4); } });
+      const u = [0, -1.1, 1.1][n % 3], reach = loaderFK(loaderLow(0.06)!.arm, loaderLow(0.06)!.bucket).lip.z, at = (v: number) => ({ x: s.x + cz * u + sx * (v - reach), z: s.z - sx * u + cz * (v - reach), yaw });
+      if (!this.goto(at(-gap - h.r - 0.6))) return;
+      this.low(0.06); b.driveTo({ ...at(1.5), speed: 1.1, timeout: 25, hold: () => { b.c.throttle = Math.max(b.c.throttle, 0.4); } });
       b.moveLoader(-25 * DEG, 20 * DEG); // drop what is held
-      b.driveTo({ x: -3.6 - reach, z: u, yaw: Q, reverse: true, speed: 2 });
+      b.driveTo({ ...at(-gap - h.r - 0.6), reverse: true, speed: 2 });
       this.note(`pass ${n + 1}: ${r.read.text}, accuracy ${r.read.accuracy?.toFixed(2)}, middle at ${t.heightAt(s.x, s.z).toFixed(2)}`);
-      if (n % 3 === 2) this.skim({ x: s.x, z: s.z, r: 1.8 }, Q, 2);
+      if (n % 3 === 2) this.skim({ x: s.x, z: s.z, r: 1.8 }, yaw, 2);
     }
   }
 }

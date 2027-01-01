@@ -167,6 +167,7 @@ export class Bot {
 
     // clear height first: swing with the bucket up, then lower over the entry
     let r = this.moveJoints({ boom: Math.max(s.boom, 35 * DEG) });
+    if (!r.ok && this.unhook()) r = this.moveJoints({ boom: Math.max(s.boom, 35 * DEG) });
     if (r.ok) r = this.moveJoints({ swing });
     // dipper out before the boom comes down, or the teeth plough the ground on the way
     if (r.ok && s.dipper < -95 * DEG) r = this.moveJoints({ dipper: -75 * DEG, bucket: -40 * DEG }, { tol: 5 * DEG });
@@ -193,9 +194,16 @@ export class Bot {
     const ok = this.until(wristUp, 8, () => {
       this.c.boom = 1; this.c.bucket = -this.spool(level() - s.bucket, 2 * DEG);
     });
-    this.release();
+    this.release(); if (!ok && this.unhook()) return { ok: true, error: 0, time: this.time - t0 };
     return { ok, why: ok ? undefined : 'bucket did not come out', error: 0, time: this.time - t0 };
   }
+  /** Teeth caught under a hard lip: open the bucket, push the dipper out a little, lift. The load is lost. */
+  unhook(): boolean {
+    const s = this.sim.state, b0 = s.boom; this.unhooked++;
+    this.until(() => s.boom > b0 + 12 * DEG, 7, () => { this.c.bucket = -1; this.c.dipper = 0.3; this.c.boom = this.c.bucket < 0 && s.bucket > -30 * DEG ? 1 : 0.2; }); this.release();
+    return s.boom > b0 + 8 * DEG;
+  }
+  unhooked = 0;
   /** Swing to a world point and open the bucket. `clear` = world height every part of the bucket must pass over. */
   dump(p: { x: number; z: number; clear: number }): Result & { carry: Carry | null; left: number } {
     this.digSeat();
@@ -208,6 +216,7 @@ export class Bot {
     if (!pose) return fail('no pose clears that height');
     const { boom, dipper, bucket } = pose.joints;
     let r = this.moveJoints({ boom, dipper, bucket }, { tol: 2.5 * DEG });
+    if (!r.ok && this.unhook()) r = this.moveJoints({ boom, dipper, bucket }, { tol: 2.5 * DEG });
     if (!r.ok) return fail(`raise: ${r.why}`, r.error);
     r = this.moveJoints({ swing }, { tol: 2 * DEG });
     if (!r.ok) return fail(`swing: ${r.why}`, r.error);

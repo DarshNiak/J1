@@ -1,7 +1,7 @@
 /** Can every career job be finished on a stock machine? Real sites, physics and scoring. JOB=id,id limits it; LOG=1 prints the story. */
 import { expect, it } from 'vitest';
 import { createBus } from '../../src/bus';
-import { applyResult, tuningOf } from '../../src/career/economy';
+import { applyResult, startKit, tuningOf } from '../../src/career/economy';
 import { JOBS } from '../../src/career/jobs';
 import { freshSave } from '../../src/career/save';
 import { createSim } from '../../src/physics';
@@ -11,7 +11,7 @@ const only = process.env.JOB?.split(',');
 for (const job of JOBS.filter((j) => !only || only.includes(j.id))) {
   it(`${job.id} can be finished`, async () => {
     const bus = createBus(), sim = await createSim(bus), save = freshSave();
-    sim.setTuning(tuningOf(save)); // day-one machine, nothing bought
+    sim.setTuning(tuningOf(save, startKit(save, job))); // day-one machine, nothing bought; tools lent or hired as the game does
     const c = new Crew(sim, bus, job, Math.max(900, job.par * 4));
     c.play();
     const o = c.run.outcome(), res = applyResult(save, job, o);
