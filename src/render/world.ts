@@ -77,7 +77,7 @@ export class World {
     for (let i = 0; i < per; i++) g.attributes.normal.setXYZ(i, 0, 1, 0), g.attributes.normal.setXYZ(i + per, 0, 1, 0); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); this.far = new THREE.Mesh(g, ground.farMat); this.far.receiveShadow = false; this.far.matrixAutoUpdate = false; this.group.add(this.far);
   }
   private place(geo: THREE.BufferGeometry, mat: THREE.Material, at: { x: number; z: number; y: number; yaw: number; s: number; tint?: number; v?: number }[], ) {
-    if (!at.length) return; const m = new THREE.InstancedMesh(geo, mat, at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color(); at.forEach((a, i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(Y, a.yaw), new THREE.Vector3(a.s, a.s, a.s))); if (a.tint !== undefined) c.set(a.tint); else c.setRGB(0.5 * (a.v ?? 1), 0.5 * (a.v ?? 1), 0.48 * (a.v ?? 1)); m.setColorAt(i, c); }); m.receiveShadow = false; this.group.add(m); this.stuff.push(m);
+    if (!at.length) return; const m = new THREE.InstancedMesh(geo, mat, at.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color(); at.forEach((a, i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(Y, a.yaw), new THREE.Vector3(a.s, a.s, a.s))); if (a.tint !== undefined) c.set(a.tint); else c.setRGB(0.5 * (a.v ?? 1), 0.5 * (a.v ?? 1), 0.48 * (a.v ?? 1)); m.setColorAt(i, c); }); m.receiveShadow = false; m.matrixAutoUpdate = false; this.group.add(m); this.stuff.push(m);
   }
   load(site: SiteDef, ground: Ground, props: Props, fol: Foliage, dense: number) {
     if (this.far) { this.group.remove(this.far); this.far.geometry.dispose(); } for (const m of this.stuff) { this.group.remove(m); m.dispose(); } for (const w of this.water) { this.group.remove(w); w.geometry.dispose(); } this.stuff = []; this.water = [];
@@ -118,9 +118,11 @@ export class World {
     const o: { x: number; z: number; y: number; yaw: number; s: number; v: number }[] = []; for (let t = 0; t < n * 8 && o.length < n; t++) { const ax = r() < 0.5, a = Math.round((r() - 0.5) * 8), q = (r() - 0.5) * 8, qx = ax ? a : q, qz = ax ? q : a, px = qx * span, pz = qz * 52; /* inverse of the shader's rotation */ const det = 0.94 * 0.94 + 0.34 * 0.34, x = (px * 0.94 - pz * 0.34) / det, z = (px * 0.34 + pz * 0.94) / det, d = Math.max(Math.abs(x), Math.abs(z)) - H; if (d < 30 || d > 260 || !ok(x, z, 5)) continue; const dir = ax ? Math.atan2(-0.94, -0.34) : Math.atan2(-0.34, 0.94); o.push({ x, z, y: hy(x, z) - 0.05, yaw: dir, s: 1.25 + r() * 0.5, v: 0.8 + r() * 0.3 }); } return o;
   }
   /** Reflections and ambient light come from the sky itself. */
-  bakeEnv(renderer: THREE.WebGLRenderer): THREE.Texture {
-    const P = new THREE.PMREMGenerator(renderer), sc = new THREE.Scene(), m = this.sky.clone(); const u = this.su.uSunVis.value; this.su.uSunVis.value = u * 0.25; sc.add(m); this.env?.dispose(); this.env = P.fromScene(sc, 0.02, 0.1, 100); this.su.uSunVis.value = u; P.dispose(); return this.env.texture;
+  private pm: THREE.PMREMGenerator | null = null;
+  bakeEnv(renderer: THREE.WebGLRenderer, size = 256): THREE.Texture {
+    const P = this.pm ??= new THREE.PMREMGenerator(renderer), sc = new THREE.Scene(), m = this.sky.clone(); const u = this.su.uSunVis.value; this.su.uSunVis.value = u * 0.25; sc.add(m); this.env?.dispose(); this.env = P.fromScene(sc, 0.02, 0.1, 100, { size }); this.su.uSunVis.value = u; return this.env.texture;
   }
+  lostContext() { this.pm = null; this.env = null; }
   update(cam: THREE.Vector3, focus: THREE.Vector3, range: number, res: number) {
     this.rainU.uC.value.copy(cam); const s = this.sun, t = s.target.position, tx = range * 2 / res; // snap the shadow box to texels so edges do not crawl
     const f = this.sunDir; sA.crossVectors(Math.abs(f.y) > 0.95 ? sX : sY, f).normalize(); sB.crossVectors(f, sA); const a = Math.round(focus.dot(sA) / tx) * tx, b = Math.round(focus.dot(sB) / tx) * tx, c = focus.dot(f); t.set(0, 0, 0).addScaledVector(sA, a).addScaledVector(sB, b).addScaledVector(f, c); s.position.copy(t).addScaledVector(f, 45);

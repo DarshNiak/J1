@@ -6,7 +6,7 @@ import { markerOf, toWorld, type JobDef } from './types';
 const GAP = 0.4, R = 0.3;
 export function spotsFor(job: JobDef): Marker[] {
   const out: Marker[] = [];
-  for (const o of job.objectives) if (o.kind === 'trench' || o.kind === 'pit') {
+  for (const o of job.objectives) if (o.kind === 'trench' || o.kind === 'pit' || o.kind === 'break') {
     const s = markerOf(job.site, o.marker).shape, hx = s.type === 'rect' ? s.hx : s.r, hz = s.type === 'rect' ? s.hz : s.r;
     const nu = o.kind === 'trench' ? 1 : Math.max(1, Math.round((hx * 2) / GAP)), nv = Math.max(1, Math.round((hz * 2) / GAP));
     for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) {

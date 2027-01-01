@@ -2,6 +2,8 @@
 import { sound, soundIfReady, variantOf } from './bank';
 import { clamp, SR } from './dsp';
 
+/** Filter sweeps worked out per block instead of per sample: same sound, much cheaper. */
+export const slow = (p: AudioParam): void => { try { p.automationRate = 'k-rate'; } catch { /* fixed on some browsers */ } };
 /** AudioParam that only schedules when the value really moved: keeps automation lists and CPU down. */
 export class Param {
   private last = NaN;
@@ -27,11 +29,11 @@ export class Mixer {
   private plugged = true; private idleAt = 0; private ext: GainNode; private pre: GainNode;
   private open: number; // cab filter fully open; Bluetooth can drop a phone's context to 16 or 24 kHz
   private loops: Loop[] = [];
-  private strips: Strip[] = [];
+  private strips: Strip[] = []; private blows: Strip[] = []; private nextBlow = 0;
   constructor(readonly ctx: BaseAudioContext) {
     const ext = ctx.createGain(), lp = ctx.createBiquadFilter(), boom = ctx.createBiquadFilter(), cab = ctx.createGain(), pre = ctx.createGain();
     this.ext = ext; this.pre = pre;
-    lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = this.open = Math.min(18000, ctx.sampleRate * 0.49);
+    lp.type = 'lowpass'; slow(lp.frequency); lp.Q.value = 0.5; lp.frequency.value = this.open = Math.min(18000, ctx.sampleRate * 0.49);
     boom.type = 'peaking'; boom.frequency.value = 130; boom.Q.value = 0.9; boom.gain.value = 0;
     ext.connect(lp).connect(boom).connect(cab).connect(pre);
     this.cabLp = new Param(lp.frequency, 0.09); this.cabBoom = new Param(boom.gain, 0.09); this.cabGain = new Param(cab.gain, 0.09);
@@ -49,6 +51,7 @@ export class Mixer {
     pre.gain.value = 0; this.master = new Param(pre.gain, 0.06);
     pre.connect(hp).connect(lim).connect(trim).connect(clip).connect(ctx.destination);
     for (let i = 0; i < 12; i++) this.strips.push(new Strip(ctx, true));
+    for (let i = 0; i < 3; i++) this.blows.push(new Strip(ctx, true));
     for (let i = 0; i < 14; i++) this.strips.push(new Strip(ctx, false));
   }
   /** gate = how open each group is for the current scene */
@@ -81,10 +84,17 @@ export class Mixer {
       if (!s || c.prio < s.prio || (c.prio === s.prio && c.began < s.began)) s = c;
     }
     if (!s || (s.until > now && s.prio > prio)) return;
-    s.start(sound(variantOf(name)), this.bus[out], gain, pan, rate, lp, prio, Math.max(when, now), now);
+    const v = variantOf(name), b = out === 'ui' ? sound(v) : soundIfReady(v); if (!b) return; // still baking: better silent than a stalled frame
+    s.start(b, this.bus[out], gain, pan, rate, lp, prio, Math.max(when, now), now);
   }
-  sweep(t: number): void { for (const l of this.loops) l.sweep(t); for (const s of this.strips) s.sweep(t); }
-  activeVoices(): number { let n = 0; for (const l of this.loops) if (l.playing) n++; for (const s of this.strips) if (s.until > this.ctx.currentTime) n++; return n; }
+  /** Breaker blows have three strips of their own, used in turn, so a rapid beat can never push other sounds out. */
+  blow(name: string, gain: number, pan: number, rate: number, lp: number, when: number): void {
+    const b = soundIfReady(variantOf(name)); if (!b) return;
+    const now = this.ctx.currentTime, s = this.blows[this.nextBlow]; this.nextBlow = (this.nextBlow + 1) % this.blows.length;
+    s.start(b, this.bus.fx, gain, pan, rate, lp, 1, Math.max(when, now), now);
+  }
+  sweep(t: number): void { for (const l of this.loops) l.sweep(t); for (const s of this.strips) s.sweep(t); for (const s of this.blows) s.sweep(t); }
+  activeVoices(): number { let n = 0; for (const l of this.loops) if (l.playing) n++; for (const s of this.strips) if (s.until > this.ctx.currentTime) n++; for (const s of this.blows) if (s.until > this.ctx.currentTime) n++; return n; }
 }
 /** Output level after the limiter, including the makeup gain DynamicsCompressor adds by itself. Set from offline renders. */
 const LIMITER_TRIM = 0.68;
@@ -102,7 +112,7 @@ export class Loop {
   private quiet = 0;
   get playing(): boolean { return !!this.src; }
   constructor(private ctx: BaseAudioContext, readonly name: string, private out: AudioNode, tau: number) {
-    this.g = ctx.createGain(); this.g.gain.value = 0; this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; this.f.Q.value = 0.5; this.f.frequency.value = Math.min(15000, ctx.sampleRate * 0.49); this.p = ctx.createStereoPanner();
+    this.g = ctx.createGain(); this.g.gain.value = 0; this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; slow(this.f.frequency); this.f.Q.value = 0.5; this.f.frequency.value = Math.min(15000, ctx.sampleRate * 0.49); this.p = ctx.createStereoPanner();
     this.g.connect(this.f).connect(this.p);
     this.pg = new Param(this.g.gain, tau, 0.03); this.pf = new Param(this.f.frequency, 0.06, 0.03); this.pp = new Param(this.p.pan, 0.06, 0.02, 0.01);
   }
@@ -134,7 +144,7 @@ class Strip {
   private src: AudioBufferSourceNode | null = null;
   constructor(private ctx: BaseAudioContext, readonly world: boolean) {
     this.g = ctx.createGain(); this.p = ctx.createStereoPanner();
-    if (world) { this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; this.f.Q.value = 0.5; this.g.connect(this.f).connect(this.p); } else this.g.connect(this.p);
+    if (world) { this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; slow(this.f.frequency); this.f.Q.value = 0.5; this.g.connect(this.f).connect(this.p); } else this.g.connect(this.p);
   }
   start(b: AudioBuffer, out: AudioNode, gain: number, pan: number, rate: number, lp: number, prio: number, when: number, now: number): void {
     const g = this.g.gain;

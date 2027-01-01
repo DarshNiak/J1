@@ -49,6 +49,9 @@ const m = (v: number) => `${v.toFixed(2)} m`;
 
 /** A trench station counts when it is this close to the target depth. */
 export const DEPTH_TOL = 0.06;
+const HARD = new Set(['rock', 'concrete', 'asphalt']);
+/** Slack on how deep ground must be cracked. */
+export const BREAK_TOL = 0.03;
 const TRENCH_FRAC = 0.9;
 /** Stations that must be deep enough. One short one is always forgiven, however short the trench. */
 export const stationsNeeded = (n: number) => Math.min(n - 1, Math.ceil(n * TRENCH_FRAC - 1e-9));
@@ -119,6 +122,16 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
         return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / o.frac) * 0.5), text: atDepth(frac / o.frac, done), accuracy: clamp(1 - over / n / 0.5), short: !done && frac / o.frac >= NEARLY ? short : undefined };
       };
     }
+    case 'break': {
+      // the top of whatever is still in one piece, under the rubble. Once cracked it stays cracked, even if the machine drives over it and packs it down
+      const all = cells(0), hard = all.filter((i) => HARD.has(t.soilIndexAt(i))), idx = hard.length ? hard : all, best = new Float32Array(idx.length);
+      return () => {
+        let ok = 0, sum = 0; const short: Short[] = [];
+        for (let n = 0; n < idx.length; n++) { const i = idx[n], d = (best[n] = Math.max(best[n], t.original[i] - (t.height[i] - t.loose[i]))), left = o.depth - BREAK_TOL - d; if (left <= 0) ok++; else short.push({ x: (i % t.n) * t.cell - t.half, z: Math.floor(i / t.n) * t.cell - t.half, left }); sum += clamp(d / (o.depth - BREAK_TOL)); }
+        const n = idx.length || 1, frac = ok / n, done = frac >= o.frac;
+        return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / o.frac) * 0.5), text: `${done ? 100 : Math.min(99, Math.floor((frac / o.frac) * 100))}% broken`, accuracy: null, short: !done && frac / o.frac >= NEARLY ? short : undefined };
+      };
+    }
     case 'level': {
       const idx = cells(0);
       return () => {
@@ -153,6 +166,7 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
       let c = 0, text = '', why: string | undefined;
       for (const q of sim.props) if (o.props.includes(q.def.id)) {
         const b = bodyOf(q); if (!inShape(shape!, b.x, b.z)) continue;
+        if (sim.state.forks?.ids.includes(q.def.id)) { text = 'Set it down'; continue; }
         if (o.below === undefined) { c++; continue; }
         // buried means all of it: deep enough in the middle, and no end left up on the bank
         const mid = originalAt(t, b.x, b.z) - b.base, proud = b.top - originalAt(t, b.high.x, b.high.z);

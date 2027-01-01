@@ -1,6 +1,6 @@
 /** The place itself: beds that loop and calls that happen now and then, chosen by biome, hour and weather. */
 import type { SiteDef } from '../contracts';
-import { prebake, soundIfReady } from './bank';
+import { DIG_LOOP, PLACE_SET, POUR_LOOP, prebake, release, SOIL_SET, soundIfReady } from './bank';
 import { clamp } from './dsp';
 import { Loop, Mixer } from './mixer';
 
@@ -32,11 +32,16 @@ export class Ambience {
     if (biome === 'quarry') { add('far_clank', 0.11, 21, 1600, 0.8, 1.15); if (!night) add('breaker', 0.1, 44, 1300); add('crow', 0.07, 50, 2500); }
     if (rain) { add('thunder', 0.3, 75, 900, 0.8, 1.1); add('drip', 0.06, 3.5, 6000, 0.7, 1.4); }
     this.calls = c;
-    prebake([...BEDS.filter((b) => L[b] > 0), ...(rain ? ['rain_roof'] : []), ...c.map((x) => x.name)]);
+const want: string[] = [...BEDS.filter((b) => L[b] > 0), ...(rain ? ['rain_roof'] : []), ...c.map((x) => x.name)];
+    if (site) { // and the soils the machine will meet here
+      const soils = new Set(site.layers.map((l) => l.soil)); for (const g of site.ground) if ('soil' in g) soils.add(g.soil);
+      for (const s of soils) want.push(DIG_LOOP[s], POUR_LOOP[s]);
+    }
+    release([...PLACE_SET, ...SOIL_SET].filter((n) => !want.includes(n))); prebake([...new Set(want)]);
   }
   update(dt: number, t: number, inCab: boolean, audible: boolean): void {
     this.t += dt;
-    for (const b of BEDS) { const gust = b === 'wind' ? 0.8 + 0.35 * Math.sin(this.t * 0.11) * Math.sin(this.t * 0.047 + 1) : 1; this.loops[b].set(audible ? this.level[b] * gust : 0, t); }
+    for (const b of BEDS) { const gust = b === 'wind' ? 0.8 + 0.35 * Math.sin(this.t * 0.11) * Math.sin(this.t * 0.047 + 1) : 1; this.loops[b].set(audible && this.level[b] > 0 ? this.level[b] * gust : 0, t); }
     this.roof.set(audible && this.wet && inCab ? 0.34 * this.wet : 0, t, 1, 6000);
     if (!audible) return;
     for (const c of this.calls) if (this.t >= c.next) {

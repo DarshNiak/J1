@@ -201,6 +201,13 @@ export class TerrainImpl implements Terrain {
     }
     this.touch(i0, k0, i1, k1);
   }
+  /** Break `th` metres of the solid under a vertex into loose rubble, which swells where it lies. Stops at the next layer. Returns loose m3. */
+  shatter(v: number, th: number): number {
+    if (!interior(v)) return 0;
+    const top = this.height[v] - this.loose[v], kind = this.kindAt(v, top - 0.005); let d = 0.02; while (d < th && this.kindAt(v, top - d) === kind) d += 0.01;
+    if (this.loose[v] < d) this.looseKind[v] = kind;
+    this.height[v] += d * (SWELL - 1); this.loose[v] += d * SWELL; this.compact[v] = 0; this.wake5(v); this.touchV(v); return d * SWELL * A;
+  }
   markTrack(v: number, amount: number): void {
     const c = this.compact[v]; if (c >= 1) return;
     this.compact[v] = Math.min(1, c + amount); this.touchV(v);

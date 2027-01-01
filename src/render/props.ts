@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../contracts';
 import { PROPS, TRUCK_BED, type PropKind, type PropState, type Soil } from '../contracts';
 import { Geo, clamp, lerp, noise2, rng, type Surf } from './geo';
-import { DECAL, SOIL_HEX, surfMaterial } from './materials';
+import { DECAL, SOIL_HEX, castInstanced, surfMaterial } from './materials';
 import type { Foliage } from './foliage';
 
 const s = (c: number, r = 0.8, m = 0, d = 0.5): Surf => ({ c, r, m, d }); const T = (c: number, r = 0.6, d = 0.6): Surf => ({ c, r, p: 1, d });
@@ -12,6 +12,13 @@ const both = (fn: (k: number) => void) => { fn(1); fn(-1); };
 const sphere = (g: Geo, x: number, y: number, z: number, r: number, su: Surf, sy = 1, ws = 12, hs = 8) => { const q = new THREE.SphereGeometry(r, ws, hs); q.scale(1, sy, 1); q.translate(x, y, z); g.add(q, su); };
 const wheel = (g: Geo, x: number, y: number, z: number, r: number, w: number, rim = GREY, seg = 18) => { const h = w / 2, o = Math.sign(x) || 1; g.lathe([[-h, r * 0.55], [-h, r * 0.9], [-h * 0.8, r], [h * 0.8, r], [h, r * 0.9], [h, r * 0.55]], RUB, seg, x, y, z); g.lathe([[o * h * 0.9, r * 0.57], [o * h * 0.55, r * 0.5], [o * h * 0.4, r * 0.2], [o * h * 0.7, r * 0.16], [o * h * 0.7, 0]], rim, 12, x, y, z, o < 0); };
 
+/** Pallet on five feet, open on all four sides. Gap height and foot half-size match the fork-pocket colliders in physics/props.ts. */
+const GAP = 0.115, FOOT = 0.06, DECK = GAP + 0.03;
+function palletBase(g: Geo, hx: number, hz: number) {
+  const dark = s(0x6e5230, 0.95); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) g.box(a * (hx - FOOT), GAP / 2, b * (hz - FOOT), FOOT * 2, GAP, FOOT * 2, dark, 0.004);
+  for (const q of [-1, 0, 1]) g.box(0, GAP + 0.006, q * (hz - 0.06), hx * 2, 0.012, 0.1, WOOD2, 0.002);
+  const n = Math.round(hx * 2 / 0.15); for (let i = 0; i < n; i++) g.box(lerp(-hx + 0.06, hx - 0.06, i / (n - 1)), GAP + 0.021, 0, 0.115, 0.018, hz * 2, WOOD, 0.003);
+}
 function rock(g: Geo, r: number, seed: number, c: Surf, sy = 1) {
   const q = new THREE.IcosahedronGeometry(r, 2), p = q.attributes.position, v = new THREE.Vector3(); // flat facets with low-frequency lumps
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = noise2(v.x * 2.6 / r * 0.45 + seed + 9, v.y * 2.6 / r * 0.45 + v.z * 1.3 / r + 20) * 0.34 + 0.8; const d = [[0.8, 0.5, 0.3], [-0.6, 0.6, 0.5], [0.1, -0.4, 0.9], [-0.3, 0.2, -0.93]]; let k = n; for (const a of d) { const t = (v.x * a[0] + v.y * a[1] + v.z * a[2]) / r; if (t * k > 0.72) k = 0.72 / t; } v.multiplyScalar(Math.min(k, 1)); p.setXYZ(i, v.x, v.y * sy, v.z); }
@@ -64,7 +71,7 @@ export function propGeo(k: PropKind): Geo {
     case 'cone': { g.box(0, 0.02, 0, 0.4, 0.04, 0.4, BLACK, 0.01); const at = (y: number) => lerp(0.14, 0.03, y / 0.74); for (const [a, b, c] of [[0.04, 0.26, ORANGE], [0.26, 0.4, WHITE], [0.4, 0.52, ORANGE], [0.52, 0.62, WHITE], [0.62, 0.74, ORANGE]] as [number, number, Surf][]) g.rod([0, a, 0], [0, b, 0], at(a), c, 14, at(b), b > 0.7); return g; }
     case 'barrier': { for (let i = 0; i < 2; i++) { const y = 0.42 + i * 0.36; for (let j = 0; j < 8; j++) g.box(-0.875 + j * 0.25, y, 0, 0.25, 0.22, 0.05, j % 2 ? ORANGE : WHITE, 0.002); } both((q) => { g.box(q * 0.8, 0.5, 0, 0.07, 0.98, 0.07, DGREY, 0.008); g.box(q * 0.8, 0.05, 0, 0.16, 0.1, 0.5, BLACK, 0.02); }); return g; }
     case 'pipe': { const c = s(0x9c9a92, 0.9); g.lathe([[-hx, hy - 0.05], [-hx, hy], [hx - 0.22, hy], [hx - 0.2, hy], [hx, hy], [hx, hy - 0.05]], c, 24, 0, hy, 0); g.lathe([[hx - 0.18, hy - 0.05], [-hx, hy - 0.05]], s(0x4c4a46, 0.95), 24, 0, hy, 0); for (const x of [-1.2, 1.2]) g.lathe([[x - 0.03, hy - 0.001], [x + 0.03, hy - 0.001]], s(0x3f6f95), 24, 0, hy, 0); return g; }
-    case 'pallet': { for (const z of [-0.42, 0, 0.42]) g.box(0, 0.07, z, 1.2, 0.09, 0.1, WOOD2, 0.005); for (let i = 0; i < 6; i++) g.box(-0.5 + i * 0.2, 0.13, 0, 0.16, 0.024, 1, WOOD, 0.004); const r = rng(3); for (let y = 0; y < 5; y++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) g.box(-0.29 + i * 0.58, 0.215 + y * 0.148, -0.24 + j * 0.48, 0.55, 0.138, 0.46, s([0xcfc6ae, 0xc4bba2, 0xd6cfba][(r() * 3) | 0], 0.95), 0.03); return g; }
+    case 'pallet': { palletBase(g, hx, hz); const r = rng(3); for (let y = 0; y < 5; y++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) g.box(-0.29 + i * 0.58, DECK + 0.075 + y * 0.151, -0.24 + j * 0.48, 0.55, 0.142, 0.46, s([0xcfc6ae, 0xc4bba2, 0xd6cfba][(r() * 3) | 0], 0.95), 0.03); return g; }
     case 'boulder': rock(g, 0.45, 2, s(0x8b867d, 0.95)); return g;
     case 'barrel': { const c = s(0x2e5f8f, 0.45, 0.3); g.lathe([[-hx, 0], [-hx, hy * 0.92], [-hx + 0.02, hy], [-0.16, hy * 0.97], [-0.14, hy], [-0.12, hy * 0.97], [0.12, hy * 0.97], [0.14, hy], [0.16, hy * 0.97], [hx - 0.02, hy], [hx, hy * 0.92], [hx, 0]], c, 20, 0, hy, 0); g.rod([hx - 0.005, hy + 0.17, 0], [hx + 0.01, hy + 0.17, 0], 0.035, GREY, 8); return g; }
     case 'log': { g.lathe([[-hx, 0], [-hx, hy * 0.9]], s(0xcaa06a, 0.9), 14, 0, hy, 0); g.lathe([[-hx, hy * 0.96], [-0.5, hy], [0.6, hy * 0.97], [hx, hy * 0.92]], s(0x5f4a34, 0.98), 14, 0, hy, 0); g.lathe([[hx, hy * 0.9], [hx, 0]], s(0xcaa06a, 0.9), 14, 0, hy, 0); g.rod([0.5, hy + 0.1, 0.1], [0.58, hy + 0.17, 0.24], 0.05, s(0x5f4a34, 0.98), 8, 0.035); return g; }
@@ -77,7 +84,7 @@ export function propGeo(k: PropKind): Geo {
     case 'hydrant': { const c = s(0xb52a20, 0.45); g.rod([0, 0, 0], [0, 0.06, 0], 0.15, c, 14); g.rod([0, 0.06, 0], [0, 0.6, 0], 0.095, c, 14); sphere(g, 0, 0.6, 0, 0.11, c, 1); g.rod([0, 0.68, 0], [0, 0.79, 0], 0.03, GREY, 6); g.rod([-0.15, 0.45, 0], [0.15, 0.45, 0], 0.055, GREY, 10); g.rod([0, 0.42, 0], [0, 0.42, 0.15], 0.065, GREY, 10); return g; }
     case 'buried_pipe': { const c = s(0xd9721f, 0.6); g.lathe([[-hx, 0], [-hx, hy], [hx, hy], [hx, 0]], c, 18, 0, hy, 0); for (const x of [-2, 0, 2]) g.lathe([[x - 0.1, hy + 0.0], [x - 0.1, hy + 0.02], [x + 0.1, hy + 0.02], [x + 0.1, hy]], s(0xb85c14, 0.6), 18, 0, hy, 0); return g; }
     case 'buried_cable': { g.lathe([[-hx, 0], [-hx, hy], [hx, hy], [hx, 0]], s(0xb51e1e, 0.55), 12, 0, hy, 0); for (let i = 0; i < 12; i++) g.lathe([[-2.8 + i * 0.5, hy + 0.002], [-2.72 + i * 0.5, hy + 0.002]], s(0xf0c419), 12, 0, hy, 0); return g; }
-    case 'bricks': { const r = rng(8); g.box(0, 0.05, 0, 0.98, 0.1, 0.98, WOOD2, 0.01); for (let y = 0; y < 8; y++) for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { if (i > 0 && i < 3 && j > 0 && j < 7 && y < 7) continue; const t = y % 2, a = -0.36 + i * 0.24, b = -0.42 + j * 0.12; g.box(t ? b : a, 0.145 + y * 0.084, t ? a : b, t ? 0.112 : 0.232, 0.078, t ? 0.232 : 0.112, s([0xa5563a, 0xb0603f, 0x964a33][(r() * 3) | 0], 0.95, 0, 0.3), 0.001); } both((q) => g.box(q * 0.25, 0.45, 0, 0.02, 0.72, 1.0, s(0x2c6f4a, 0.5), 0.001)); return g; }
+    case 'bricks': { const r = rng(8); palletBase(g, hx, hz); for (let y = 0; y < 8; y++) for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { if (i > 0 && i < 3 && j > 0 && j < 7 && y < 7) continue; const t = y % 2, a = -0.36 + i * 0.24, b = -0.42 + j * 0.12; g.box(t ? b : a, DECK + 0.041 + y * 0.0825, t ? a : b, t ? 0.112 : 0.232, 0.077, t ? 0.232 : 0.112, s([0xa5563a, 0xb0603f, 0x964a33][(r() * 3) | 0], 0.95, 0, 0.3), 0.001); } both((q) => g.box(q * 0.25, DECK + 0.33, 0, 0.02, 0.672, 1.0, s(0x2c6f4a, 0.5), 0.001)); return g; }
     case 'container': { const c = T(0xffffff, 0.55, 0.9), n = 20; both((q) => { const pts: [number, number][] = []; for (let i = 0; i <= n; i++) { const z = lerp(-2.9, 2.9, i / n), o = i % 2 ? 0 : 0.04; pts.push([z - 0.05, o], [z + 0.05, o]); } for (let i = 0; i + 1 < pts.length; i++) { const [z0, o0] = pts[i], [z1, o1] = pts[i + 1], dz = z1 - z0, d = (o1 - o0) * q, l = Math.hypot(dz, d) || 1, X = (o: number) => q * (hx - 0.05 + o); const a = g.v(X(o0), 0.15, z0, q * dz / l, 0, -Math.abs(d) / l * Math.sign(o1 - o0), c), b = g.v(X(o1), 0.15, z1, q * dz / l, 0, -Math.abs(d) / l * Math.sign(o1 - o0), c), e = g.v(X(o1), 2.5, z1, q * dz / l, 0, -Math.abs(d) / l * Math.sign(o1 - o0), c), f = g.v(X(o0), 2.5, z0, q * dz / l, 0, -Math.abs(d) / l * Math.sign(o1 - o0), c); g.quad(a, b, e, f); } for (const z of [-hz + 0.07, hz - 0.07]) g.box(q * (hx - 0.07), hy, z, 0.14, hy * 2, 0.14, c, 0.015); g.box(q * (hx - 0.05), 2.53, 0, 0.1, 0.13, 5.9, c, 0.01); g.box(q * (hx - 0.05), 0.1, 0, 0.1, 0.18, 5.9, c, 0.01); });
       g.box(0, 2.54, 0, 2.3, 0.05, 5.9, c, 0.01); g.box(0, 1.3, -hz + 0.06, 2.2, 2.4, 0.05, c, 0.01); both((q) => { g.box(q * 0.55, 1.3, hz - 0.06, 1.05, 2.35, 0.05, c, 0.015); for (const d of [0.25, 0.8]) g.rod([q * d, 0.15, hz - 0.01], [q * d, 2.45, hz - 0.01], 0.02, GREY, 6); g.box(q * 0.4, 1.15, hz + 0.0, 0.3, 0.05, 0.03, GREY, 0.006); }); g.box(0, 0.08, hz - 0.07, 2.3, 0.16, 0.1, c, 0.01); g.box(0, 2.52, hz - 0.07, 2.3, 0.14, 0.1, c, 0.01); g.box(0, 0.12, 0, 2.3, 0.05, 5.9, DGREY, 0.001); return g; }
     case 'wall': { const r = rng(6); g.box(0, 0.94, 0, 4, 1.88, 0.24, s(0x5e5a53, 0.98), 0.001); for (let y = 0; y < 7; y++) { let x = -2; while (x < 1.98) { const w = Math.min(2 - x, 0.3 + r() * 0.35); if (w > 0.06) g.box(x + w / 2, 0.13 + y * 0.265, 0, w - 0.02, 0.25, 0.3, s([0x8d887c, 0x9a9486, 0x7f7a70, 0xa39a88][(r() * 4) | 0], 0.97), 0.02); x += w; } } g.box(0, 1.94, 0, 4, 0.12, 0.3, CONC, 0.02); return g; }
@@ -133,7 +140,7 @@ export class Props {
       const idx = by.get(k); if (!idx) continue; const meshes: THREE.InstancedMesh[] = [];
       if (k === 'tree') { const t = this.fol.tree(biome === 'quarry' || biome === 'coast' ? 'pine' : 'broad', true); meshes.push(new THREE.InstancedMesh(t.geometry, t.material, idx.length)); }
       else meshes.push(new THREE.InstancedMesh(this.geometry(k), this.surf.mat, idx.length));
-      for (const m of meshes) { m.frustumCulled = false; m.castShadow = k !== 'buried_cable' && k !== 'buried_pipe'; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const P = PAINTS[k]; idx.forEach((pi, j) => { let h = 0; for (const ch of props[pi].def.id) h = (h * 31 + ch.charCodeAt(0)) | 0; h = Math.abs(h); if (k === 'tree') tc.setRGB(0.42 + (h % 7) * 0.03, 0.44 + (h % 5) * 0.03, 0.42 + (h % 3) * 0.03); else tc.set(P ? P[h % P.length] : 0xffffff); m.setColorAt(j, tc); }); this.group.add(m); }
+      for (const m of meshes) { m.frustumCulled = false; m.castShadow = k !== 'buried_cable' && k !== 'buried_pipe'; if (k !== 'tree') { m.customDepthMaterial = castInstanced; m.renderOrder = -1; } m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const P = PAINTS[k]; idx.forEach((pi, j) => { let h = 0; for (const ch of props[pi].def.id) h = (h * 31 + ch.charCodeAt(0)) | 0; h = Math.abs(h); if (k === 'tree') tc.setRGB(0.42 + (h % 7) * 0.03, 0.44 + (h % 5) * 0.03, 0.42 + (h % 3) * 0.03); else tc.set(P ? P[h % P.length] : 0xffffff); m.setColorAt(j, tc); }); this.group.add(m); }
       this.batches.push({ kind: k, idx, meshes, last: new Float32Array(idx.length * 7).fill(1e9) });
       if (k === 'truck') for (const i of idx) { const g = new THREE.PlaneGeometry(1, 1, 9, 16); g.rotateX(-Math.PI / 2); const mesh = new THREE.Mesh(g, this.soilMat()); mesh.visible = false; mesh.receiveShadow = true; this.group.add(mesh); this.loads.push({ i, mesh, vol: -1, col: new THREE.Color(SOIL_HEX.topsoil), want: new THREE.Color(SOIL_HEX.topsoil) }); }
       if (k === 'lamp') for (const i of idx) { const p = props[i]; q4.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w); this.lamps.push(v3.set(0, 5.7, 1).applyQuaternion(q4).add(p.pos as THREE.Vector3).clone()); }
@@ -142,7 +149,8 @@ export class Props {
   }
   /** Tell the nearest truck what colour just landed in it. */
   landed(x: number, z: number, soil: Soil, props: readonly PropState[]) { let b = null as (typeof this.loads)[0] | null, bd = 1e9; for (const l of this.loads) { const p = props[l.i].pos, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; b = l; } } b?.want.set(SOIL_HEX[soil]); }
-  update(props: readonly PropState[], dt: number, T: Terrain) {
+  /** True if anything was moved. */
+  update(props: readonly PropState[], dt: number, T: Terrain): boolean {
     let moved = false;
     for (const b of this.batches) {
       let ch = false; for (let j = 0; j < b.idx.length; j++) {
@@ -160,5 +168,6 @@ export class Props {
       for (let i = 0; i < a.count; i++) { const u = (i % 10) / 9, v = Math.floor(i / 10) / 16, m = Math.pow(Math.sin(Math.PI * u), 0.7) * Math.pow(Math.sin(Math.PI * clamp(v, 0, 1)), 0.6) || 0; a.setXYZ(i, lerp(B.x[0], B.x[1], u), B.floor + base + mound * m * (0.75 + 0.5 * noise2(v * 5, u * 3)) + (noise2(i * 3.3, 1) - 0.5) * 0.05, lerp(B.z[0], B.z[1], v)); }
       a.needsUpdate = true; l.mesh.geometry.computeVertexNormals(); l.mesh.geometry.computeBoundingSphere();
     }
+    return moved;
   }
 }

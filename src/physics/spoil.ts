@@ -39,8 +39,8 @@ export class Spoil {
   private rnd(): number { this.seed = Math.imul(this.seed, 1103515245) + 12345 | 0; return ((this.seed >>> 8) & 0xffff) / 65536; }
   reset(): void { this.clods.count = 0; this.front.clear(); this.rear.clear(); this.has[0] = this.has[1] = false; this.digV.fill(0); this.spV.fill(0); this.landV.fill(0); this.sync(); }
   /** Tip everything in the buckets onto the ground where they are. */
-  emptyBuckets(): void {
-    [this.front, this.rear].forEach((b, i) => { const c = (i ? this.m.rear : this.m.front).c; for (let k = 0; k < b.by.length; k++) if (b.by[k] > 0) this.t.deposit(c[0], c[2], b.by[k], k, 0.7); b.clear(); });
+  emptyBuckets(which = 3): void {
+    [this.front, this.rear].forEach((b, i) => { if (!(which & (1 << i))) return; const c = (i ? this.m.rear : this.m.front).c; for (let k = 0; k < b.by.length; k++) if (b.by[k] > 0) this.t.deposit(c[0], c[2], b.by[k], k, 0.7); b.clear(); });
     this.has[0] = this.has[1] = false; this.sync();
   }
   rebase(): void { this.has[0] = this.has[1] = false; }
@@ -48,7 +48,7 @@ export class Spoil {
   airVolume(): number { let s = 0; for (let i = 0; i < this.clods.count; i++) s += this.vol[i]; return s; }
 
   step(dt: number, trucks: PropState[]): void {
-    this.cut(this.m.front, this.front, 0); this.cut(this.m.rear, this.rear, 1);
+    if (!this.m.forks) this.cut(this.m.front, this.front, 0); if (!this.m.breaker) this.cut(this.m.rear, this.rear, 1);
     this.spill(dt, this.m.front, this.front, 0); this.spill(dt, this.m.rear, this.rear, 1);
     this.fly(dt, trucks); this.sync(); this.evT += dt;
     if (this.evT > 0.06) this.flush();
@@ -107,7 +107,7 @@ export class Spoil {
       this.throw(c[0] + k.sw[0] * o - tw[0] * j, c[1] + k.sw[1] * o - tw[1] * j + 0.03, c[2] + k.sw[2] * o - tw[2] * j, k.v[0] + tw[0] * 0.5 + (this.rnd() - 0.5) * 0.4, k.v[1] * 0.5 + tw[1] * 0.4, k.v[2] + tw[2] * 0.5 + (this.rnd() - 0.5) * 0.4, vol, kind);
     }
   }
-  private throw(x: number, y: number, z: number, vx: number, vy: number, vz: number, vol: number, kind: number): void {
+  throw(x: number, y: number, z: number, vx: number, vy: number, vz: number, vol: number, kind: number): void {
     const C = this.clods; if (C.count >= MAX) { this.t.deposit(x, z, vol, kind, 0.3); return; }
     const i = C.count++, a = i * 3; C.pos[a] = x; C.pos[a + 1] = y; C.pos[a + 2] = z; this.vel[a] = vx; this.vel[a + 1] = vy; this.vel[a + 2] = vz; this.vol[i] = vol; C.soil[i] = kind; C.radius[i] = Math.cbrt(vol * 0.2387) * 0.9;
   }

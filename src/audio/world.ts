@@ -4,6 +4,7 @@ import { DIG_LOOP, HIT, POUR_LOOP } from './bank';
 import { clamp, smooth } from './dsp';
 import { SPEC } from '../spec';
 import { Loop, Mixer } from './mixer';
+import { Tools } from './tools';
 
 /** The ears ride on the camera. Until the view supplies one, they sit where that camera normally would. */
 export class Ear {
@@ -33,7 +34,7 @@ class Follow { // event-fed level: fast up, slower down
   step(dt: number, target: number, t: number): void { this.level += (target - this.level) * Math.min(1, dt * (target > this.level ? this.up : this.down)); this.loop.set(this.level < 0.002 ? 0 : this.level, t, this.rate, this.lp, this.pan); this.feed = 0; }
 }
 export class World {
-  ear = new Ear();
+  ear = new Ear(); tools: Tools;
   live = false; // false in menus and while a site settles
   private dig = new Map<string, Follow>(); private pour = new Map<string, Follow>(); private digForce = 0;
   private pads: Record<'L' | 'R', V3> = { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } };
@@ -60,6 +61,7 @@ export class World {
     });
     on('rollover', () => { this.m.play('crash', 'fx', 0.95, 0, 1, 20000, 5); this.m.play('glass', 'fx', 0.35, 0.2, 1, 20000, 4, this.m.ctx.currentTime + 0.12); });
     on('gear', (e) => this.gear(e.gear));
+    this.tools = new Tools(m, this.ear, on, (soil, v, at) => { const f = this.pour.get(POUR_LOOP[soil])!; f.feed += v; this.aim(f, at); });
     on('seat', () => this.m.play('seat', 'machineIn', 0.3, 0, 1, 9000, 2));
   }
   private lastGear = 0;
@@ -95,6 +97,7 @@ export class World {
   update(dt: number, sim: Sim, cam: CameraMode, t: number, at?: Listener): void {
     const s = sim.state; this.now += dt;
     this.ear.place(s, cam, s.seat === 'dig', at);
+    if (this.live) this.tools.update(dt, sim, t);
     const q = s.quat, lx = 1 - 2 * (q.y * q.y + q.z * q.z), lz = 2 * (q.x * q.z - q.w * q.y), L = this.pads.L, R = this.pads.R, st = SPEC.stabilizer; // +X is the machine's left, and +Z runs forward at right angles to it
     const bx = s.pos.x - lz * st.z, bz = s.pos.z + lx * st.z; L.x = bx + lx * st.x; L.z = bz + lz * st.x; R.x = bx - lx * st.x; R.z = bz - lz * st.x; L.y = R.y = s.pos.y;
     this.bedFill = 0; for (const p of sim.props) if (p.def.kind === 'truck') this.bedFill = Math.max(this.bedFill, clamp(p.loadVolume / 5));
@@ -113,6 +116,6 @@ export class World {
   }
   /** the engine thins out with distance by the same law as everything else */
   machineGain(p: V3): number { this.ear.hear(p); return this.ear.gain; }
-  hush(): void { this.waterT = this.buzzT = 0; this.digForce = 0; this.lastGear = 0; }
+  hush(): void { this.tools.hush(); this.waterT = this.buzzT = 0; this.digForce = 0; this.lastGear = 0; }
 }
 const HARD: Partial<Record<Soil, number>> = { rock: 1, concrete: 1, asphalt: 0.8, gravel: 0.55 };

@@ -1,6 +1,6 @@
 import type { Bus, Controls, Input, InputOptions, MachineState, Seat } from '../contracts';
 import { layout, type Insets, type Spot } from './layout';
-import { KEY_CARD, LOADER_TEXT, shape, sticks, tiltSteer, type StickMap } from './mapping';
+import { FORK_TEXT, KEY_CARD, keyCard, LOADER_TEXT, shape, sticks, tiltSteer, type StickMap } from './mapping';
 export { KEY_CARD } from './mapping';
 
 const CSS = `
@@ -11,8 +11,8 @@ const CSS = `
 .bhc.touch .bhc-c.on{display:flex}.bhc-c:focus-visible{outline:3px solid var(--on);outline-offset:2px}
 .bhc-c.act,.bhc-c[aria-pressed=true]{background:var(--on);border-color:#fff;color:#1b0d04;text-shadow:none}
 .bhc-c svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.bhc-c small{position:absolute;bottom:2px;left:0;right:0;font-size:12px;line-height:1;pointer-events:none}.bhc-c small:not(:empty){display:block}.bhc-c:has(small) svg{margin-bottom:10px;width:50%;height:50%}.bhc-stick{border-radius:50%}.bhc-stick.act{background:rgba(14,30,31,.8);color:inherit;border-color:var(--on);text-shadow:0 1px 2px #000}
-.bhc-stick span{position:absolute;pointer-events:none;max-width:50px}.bhc-stick .u{top:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .d{bottom:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .l{left:4px}.bhc-stick .r{right:4px}
+.bhc-c small{position:absolute;bottom:2px;left:0;right:0;font-size:12px;line-height:1;pointer-events:none}.bhc-c small:not(:empty){display:block}.bhc-c:has(small) svg{margin-bottom:10px;width:50%;height:50%}.bhc-c[data-control=hammer]{gap:5px;font-size:14px}.bhc-c[data-control=hammer] svg{width:25px;height:25px}.bhc-c[data-control=hammer] em{font-style:normal;pointer-events:none}.bhc-stick{border-radius:50%}.bhc-stick.act{background:rgba(14,30,31,.8);color:inherit;border-color:var(--on);text-shadow:0 1px 2px #000}
+.bhc-stick span{position:absolute;pointer-events:none;max-width:50px}.bhc-stick .u{top:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .d{bottom:5px;left:50%;transform:translateX(-50%);max-width:90px;white-space:nowrap}.bhc-stick .l{left:4px;width:min-content}.bhc-stick .r{right:4px;width:min-content}
 .bhc-knob{position:absolute;left:50%;top:50%;width:26%;height:26%;margin:-13% 0 0 -13%;border-radius:50%;background:#f3f6ea;border:3px solid #16302f;box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none;opacity:.92}
 .act>.bhc-knob{background:var(--on)}
 .bhc-wheel{border:0!important;background:none!important;border-radius:50%}.bhc-wheel svg{width:100%;height:100%;stroke-width:1;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));will-change:transform}
@@ -26,6 +26,7 @@ const CSS = `
 const I = {
   seat: '<svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 0 1 15-2M20 15a8.5 8.5 0 0 1-15 2M19.5 2.5V7.500h-5M4.500 21.500v-5h5"/></svg>',
   cam: '<svg viewBox="0 0 24 24"><path d="M3 7.500h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.600"/></svg>',
+  hammer: '<svg viewBox="0 0 24 24"><path d="M9 2.500h6v9H9zM10.500 11.500h3v5L12 20l-1.500-3.500zM5 20l-2 1.500M19 20l2 1.500M6 16l-2.500-.8M18 16l2.500-.8"/></svg>',
   more: '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M5 11l7-7 7 7M12 4v11M5 20.500h14"/></svg>', down: '<svg viewBox="0 0 24 24"><path d="M5 10l7 7 7-7M12 17V3M5 21h14"/></svg>',
   left: '<svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg>', right: '<svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg>', chev: '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>',
@@ -33,7 +34,7 @@ const I = {
 };
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const big = (...a: number[]) => { let m = 0; for (const v of a) if (Math.abs(v) > Math.abs(m)) m = v; return m; };
-const fresh = (): Controls => ({ seat: 'drive', throttle: 0, brake: 0, steer: 0, direction: 1, gear: 2, autoGear: true, parkBrake: false, fourWheelDrive: true, diffLock: false, loaderArm: 0, loaderBucket: 0, swing: 0, boom: 0, dipper: 0, bucket: 0, stabL: 0, stabR: 0, rpm: 0.7, engineOn: true, horn: false, lights: false, beacon: false });
+const fresh = (): Controls => ({ seat: 'drive', throttle: 0, brake: 0, steer: 0, direction: 1, gear: 2, autoGear: true, parkBrake: false, fourWheelDrive: true, diffLock: false, loaderArm: 0, loaderBucket: 0, swing: 0, boom: 0, dipper: 0, bucket: 0, stabL: 0, stabR: 0, rpm: 0.7, aux: 0, engineOn: true, horn: false, lights: false, beacon: false });
 type Toggle = 'fourWheelDrive' | 'diffLock' | 'parkBrake' | 'lights' | 'beacon' | 'engineOn';
 
 export function createInput(root: HTMLElement, bus: Bus): Input {
@@ -54,7 +55,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   const camera = () => { look.cycleCamera = true; tap(); };
 
   // ---------- touch controls ----------
-  const spots: Partial<Record<Spot, HTMLElement>> = {}, T = { steer: 0, throttle: 0, brake: false, lx: 0, ly: 0, rx: 0, ry: 0, ox: 0, oy: 0, sL: 0, sR: 0, left: false, right: false, horn: false };
+  const spots: Partial<Record<Spot, HTMLElement>> = {}, T = { steer: 0, throttle: 0, brake: false, lx: 0, ly: 0, rx: 0, ry: 0, ox: 0, oy: 0, sL: 0, sR: 0, left: false, right: false, horn: false, hammer: false }; const fit = { breaker: false, forks: false };
   const releases: (() => void)[] = [];
   /** One finger per control; the finger keeps it until lifted, wherever it slides. */
   const grab = (e: HTMLElement, on: (x: number, y: number, first: boolean, r: DOMRect) => void, off: () => void) => {
@@ -90,7 +91,8 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   const thrBar = slide('throttle', 'Throttle', 'Go', (v) => { T.throttle = v; }, () => { T.throttle = 0; });
   const rpmBar = slide('rpm', 'Hand throttle', 'Revs', (v) => { c.rpm = v; }, () => {});
   hold('brake', 'Brake', 'Brake', (v) => { T.brake = v; });
-  names(stick('loader', 'Loader lever', (x, y) => { T.ox = x; T.oy = y; }), LOADER_TEXT);
+  hold('hammer', 'Hammer, hold', `${I.hammer}<em>Hammer</em>`, (v) => { T.hammer = v; });
+  const ol = stick('loader', 'Loader lever', (x, y) => { T.ox = x; T.oy = y; });
   const sl = stick('stickL', 'Left backhoe lever', (x, y) => { T.lx = x; T.ly = y; }), sr = stick('stickR', 'Right backhoe lever', (x, y) => { T.rx = x; T.ry = y; });
   // the operator faces the rear here, so the leg on the left hand is the machine's right one
   for (const [s, k] of [['L', 'sR'], ['R', 'sL']] as const) { const n = s === 'L' ? 'Left' : 'Right'; hold(`stab${s}D`, `${n} stabiliser down`, `${I.down}<small>Leg</small>`, (v) => { T[k] = v ? 1 : 0; }); hold(`stab${s}U`, `${n} stabiliser up`, `${I.up}<small>Leg</small>`, (v) => { T[k] = v ? -1 : 0; }); }
@@ -106,16 +108,16 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   let shut0 = false; try { shut0 = localStorage.getItem('bhc-keys') === '0'; } catch { /* storage blocked */ }
   const keysCard = (s: boolean) => { shut0 = s; card.classList.toggle('shut', s); card.firstElementChild!.textContent = s ? 'Keys (M)' : c.seat === 'drive' ? 'Driving seat' : 'Backhoe seat'; try { localStorage.setItem('bhc-keys', s ? '0' : '1'); } catch { /* storage blocked */ } };
   press(card.firstElementChild as HTMLElement, () => keysCard(!shut0));
-  const fillCard = (s: Seat) => { const row = ([k, t]: [string, string]) => `<dt>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${t}</dd>`; list.innerHTML = `<dl>${KEY_CARD[s].map(row).join('')}</dl><dl>${KEY_CARD.any.map(row).join('')}</dl>`; keysCard(shut0); };
+  const fillCard = (s: Seat) => { const row = ([k, t]: [string, string]) => `<dt>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${t}</dd>`; list.innerHTML = `<dl>${keyCard(s, fit).map(row).join('')}</dl><dl>${KEY_CARD.any.map(row).join('')}</dl>`; keysCard(shut0); };
 
   // ---------- layout and looks ----------
   let map: { left: StickMap; right: StickMap } = sticks(opt), W = 0, H = 0, inKey = '';
   function place(): void {
     W = innerWidth; H = innerHeight; const p = getComputedStyle(probe), ins: Insets = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, b: parseFloat(p.paddingBottom) || 0, l: parseFloat(p.paddingLeft) || 0 }; inKey = `${ins.t},${ins.r},${ins.b},${ins.l}`;
-    const steering = opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, L = layout(W, H, ins, opt.size, opt.leftHanded, c.seat, steering);
+    const steering = opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, L = layout(W, H, ins, opt.size, opt.leftHanded, c.seat, steering, fit.breaker);
     for (const k of Object.keys(spots) as Spot[]) { const e = spots[k]!, r = L[k]; e.classList.toggle('on', !!r); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px${/^(loader|stick.)$/.test(k) ? `;font-size:${clamp(r.w * 0.095, 11, 14)}px` : ''}`; }
     const r = L.tray!; trayEl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;grid-template-columns:repeat(${W > H ? 8 : 4},1fr)`; trayEl.classList.toggle('on', tray); moreB.setAttribute('aria-expanded', String(tray));
-    map = sticks(opt); names(sl, map.left.text); names(sr, map.right.text); ui.classList.toggle('touch', touch); ui.classList.toggle('desk', !touch); fillCard(c.seat); paint();
+    map = sticks(opt); names(ol, fit.forks ? FORK_TEXT : LOADER_TEXT); for (const [e, m] of [[sl, map.left], [sr, map.right]] as const) names(e, fit.breaker && m.x[0] === 'bucket' ? { ...m.text, left: 'In', right: 'Out' } : m.text); ui.classList.toggle('touch', touch); ui.classList.toggle('desk', !touch); fillCard(c.seat); paint();
   }
   function paint(): void {
     const b = shut.children; for (let i = 0; i < 3; i++) b[i].classList.toggle('sel', c.direction === 1 - i);
@@ -174,7 +176,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   };
 
   function releaseAll(): void { down.clear(); for (const r of releases) r(); fingers.clear(); K.steer = K.thr = K.brk = 0; K.a.fill(0); zero(); }
-  function zero(): void { c.throttle = c.brake = c.steer = c.loaderArm = c.loaderBucket = c.swing = c.boom = c.dipper = c.bucket = c.stabL = c.stabR = 0; c.horn = false; }
+  function zero(): void { c.throttle = c.brake = c.steer = c.loaderArm = c.loaderBucket = c.swing = c.boom = c.dipper = c.bucket = c.stabL = c.stabR = c.aux = 0; c.horn = false; }
 
   // ---------- what the machine feels like in the hand ----------
   let felt = 0; const feel = (ms: number | number[], every: number) => { const t = performance.now(); if (t - felt > every) { felt = t; buzz(ms); } };
@@ -189,6 +191,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
       if ((checkT += dt) > 0.5) { checkT = 0; const p = getComputedStyle(probe); if (innerWidth !== W || innerHeight !== H || inKey !== `${parseFloat(p.paddingTop) || 0},${parseFloat(p.paddingRight) || 0},${parseFloat(p.paddingBottom) || 0},${parseFloat(p.paddingLeft) || 0}`) place(); }
       if (!enabled) return;
       if (used !== (c.seat === 'dig' ? 1 : 2)) { used = c.seat === 'dig' ? 1 : 2; place(); } // the career may set the seat itself
+      if (!!s.hammer !== fit.breaker || !!s.forks !== fit.forks) { fit.breaker = !!s.hammer; fit.forks = !!s.forks; T.hammer = false; place(); } // tools change in the garage or from the pause menu
       pad(dt); kph = s.speed;
       const left = kd('KeyA'), right = kd('KeyD');
       c.horn = T.horn || G.horn || !!kd('KeyH');
@@ -204,8 +207,9 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
         rest = c.throttle < 0.02 ? rest + dt : 0; c.brake = clamp(Math.max(K.brk, rest > 0.15 ? (Math.abs(kph) < 0.4 ? 0.35 : 0.07) : 0), 0, 1);
         shape(T.ox, T.oy, 0.1, s1); shape(G.rx, G.ry, 0.14, s2);
         c.loaderArm = big(-s1.y, -s2.y, go(0, kd('ArrowUp') - kd('ArrowDown'), dt)); c.loaderBucket = big(-s1.x, -s2.x, go(1, kd('ArrowLeft') - kd('ArrowRight'), dt));
-        c.swing = c.boom = c.dipper = c.bucket = c.stabL = c.stabR = 0;
+        c.swing = c.boom = c.dipper = c.bucket = c.stabL = c.stabR = c.aux = 0;
       } else {
+        c.aux = fit.breaker ? Math.max(T.hammer ? 1 : 0, kd('Space'), G.thr) : 0;
         c.throttle = c.steer = c.brake = 0; if (!c.parkBrake) c.brake = 0.1; c.loaderArm = c.loaderBucket = 0;
         const out = { swing: go(2, right - left, dt), boom: go(3, kd('ArrowUp') - kd('ArrowDown'), dt), dipper: go(4, kd('KeyW') - kd('KeyS'), dt), bucket: go(5, kd('ArrowLeft') - kd('ArrowRight'), dt) };
         for (const [m, tx, ty, gx, gy] of [[map.left, T.lx, T.ly, G.lx, G.ly], [map.right, T.rx, T.ry, G.rx, G.ry]] as const) { shape(tx, ty, 0.1, s1); shape(gx, gy, 0.14, s2); out[m.x[0]] = big(out[m.x[0]], m.x[1] * s1.x, m.x[1] * s2.x); out[m.y[0]] = big(out[m.y[0]], m.y[1] * s1.y, m.y[1] * s2.y); }

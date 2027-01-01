@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layout, type Insets, type Layout, type Rect } from '../src/input/layout';
-import { KEY_CARD, shape, sticks, tiltSteer } from '../src/input/mapping';
+import { KEY_CARD, keyCard, shape, sticks, tiltSteer } from '../src/input/mapping';
 
 const screens: [string, number, number, Insets][] = [
   ['notched phone upright', 390, 844, { t: 47, r: 0, b: 34, l: 0 }], ['notched phone sideways', 844, 390, { t: 0, r: 47, b: 21, l: 47 }], ['small phone upright', 360, 640, { t: 0, r: 0, b: 0, l: 0 }], ['small phone sideways', 667, 375, { t: 0, r: 0, b: 0, l: 0 }],
@@ -14,7 +14,7 @@ const faults = (L: Layout, W: number, H: number, i: Insets) => {
 };
 describe('touch layout', () => {
   for (const [name, W, H, ins] of screens) it(`fits the ${name}`, () => {
-    for (const seat of ['drive', 'dig'] as const) for (const steering of ['wheel', 'buttons', 'tilt'] as const) for (const lefty of [false, true]) for (const size of [0.7, 1, 1.4]) expect(faults(layout(W, H, ins, size, lefty, seat, steering), W, H, ins), `${seat} ${steering} ${lefty} ${size}`).toEqual([]);
+    for (const seat of ['drive', 'dig'] as const) for (const steering of ['wheel', 'buttons', 'tilt'] as const) for (const lefty of [false, true]) for (const size of [0.7, 1, 1.4]) for (const hammer of [false, true]) expect(faults(layout(W, H, ins, size, lefty, seat, steering, hammer), W, H, ins), `${seat} ${steering} ${lefty} ${size} ${hammer}`).toEqual([]);
   });
   it('leaves the top for the job display at normal size', () => {
     for (const [name, W, H, ins] of screens) for (const seat of ['drive', 'dig'] as const) { const L = layout(W, H, ins, 1, false, seat, 'wheel'); delete L.tray; expect(Math.min(...Object.values(L).map((r) => r.y)) - ins.t, `${name} ${seat}`).toBeGreaterThan(W > H ? 170 : 300); }
@@ -26,6 +26,9 @@ describe('touch layout', () => {
     const r = layout(844, 390, screens[1][3], 1, false, 'drive', 'buttons'), l = layout(844, 390, screens[1][3], 1, true, 'drive', 'buttons');
     expect(r.throttle!.x).toBeGreaterThan(422); expect(l.throttle!.x).toBeLessThan(422); expect(l.steerL!.x).toBeLessThan(l.steerR!.x);
   });
+});
+it('shows the hammer button only in the dig seat with a breaker, clear of the job display', () => {
+  for (const [name, W, H, ins] of screens) { expect(layout(W, H, ins, 1, false, 'dig', 'wheel').hammer).toBeUndefined(); expect(layout(W, H, ins, 1, false, 'drive', 'wheel', true).hammer).toBeUndefined(); const h = layout(W, H, ins, 1, false, 'dig', 'wheel', true).hammer!; expect(h.w, name).toBeGreaterThan(95); expect(h.y - ins.t, name).toBeGreaterThan(W > H ? 110 : 250); }
 });
 describe('levers', () => {
   it('is still at rest, fine in the middle, full at the rim and does not bleed', () => {
@@ -44,4 +47,9 @@ describe('levers', () => {
 });
 it('the key card never lists one key twice for a seat', () => {
   for (const s of ['drive', 'dig'] as const) { const k = [...KEY_CARD[s], ...KEY_CARD.any].flatMap((r) => r[0].split(' ')); expect(new Set(k).size).toBe(k.length); }
+});
+it('the key card follows the tools fitted', () => {
+  const on = { breaker: true, forks: true }, off = { breaker: false, forks: false }; expect(keyCard('dig', off)).toEqual(KEY_CARD.dig); expect(keyCard('drive', off)).toEqual(KEY_CARD.drive);
+  expect(keyCard('dig', on)[0]).toEqual(['Space', 'Hold to hammer']); expect(keyCard('drive', on).map((r) => r[1])).toContain('Tilt forks up / down');
+  for (const s of ['drive', 'dig'] as const) { const k = [...keyCard(s, on), ...KEY_CARD.any].flatMap((r) => r[0].split(' ')); expect(new Set(k).size).toBe(k.length); }
 });

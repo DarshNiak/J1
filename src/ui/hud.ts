@@ -5,7 +5,7 @@ import { edgeDepth, heading, originalAt } from '../career/objectives';
 import type { JobRun, Row } from '../career/run';
 import { NAGS, TIPS, tipText, type Ctx } from '../career/tips';
 import type { Save } from '../career/save';
-import { markerOf, inShape, type Line } from '../career/types';
+import { markerOf, inShape, type Kit, type Line } from '../career/types';
 import { h, text, toggle } from './dom';
 import { staffSvg } from './drawings';
 
@@ -36,7 +36,7 @@ export class Hud {
   private radio: { line: Line; left: number }[] = []; private nag: { id: string; left: number } | null = null; private nagHold = new Map<string, number>(); private nagCool = new Map<string, number>();
   private shown = ''; private spotSaid = -1; private spotLeft = 0; private whyFor = 0;
 
-  constructor(private d: Deps, private save: Save, private run: JobRun | null, place: string, onPause: () => void) {
+  constructor(private d: Deps, private save: Save, private run: JobRun | null, place: string, onPause: () => void, private kit: () => Kit = () => ({ rear: 'bucket', front: 'bucket' })) {
     this.el = h('div', { class: 'hud', testid: 'hud' }, h('div', { class: 'hud-top' }, this.plate, h('button', { class: 'hud-pause', 'aria-label': 'Pause', testid: 'btn-pause', html: PAUSE, onclick: onPause })), this.gauges, this.staff, this.msg, this.tip);
     if (!run) { this.plate.replaceChildren(h('div', { class: 'hud-head' }, h('span', { class: 'hud-step' }, 'Free dig'), h('span', { class: 'hud-clock' }, place))); }
   }
@@ -54,7 +54,7 @@ export class Hud {
     for (const t of run.job.tips) if (t.stage === run.stage) this.tipQueue.push(t.tip);
     if (this.tipCtx && !this.tipQueue.includes(this.tipCtx.id)) this.tipCtx.okFor = 9;
   }
-  private ctx(t: number, m: Record<string, number>): Ctx { return { s: this.d.sim.state, c: this.d.input.controls, run: this.run, input: this.save.settings.input, t, m }; }
+  private ctx(t: number, m: Record<string, number>): Ctx { return { s: this.d.sim.state, c: this.d.input.controls, run: this.run, kit: this.kit(), input: this.save.settings.input, t, m }; }
 
   update(dt: number, touch: boolean) {
     this.acc += dt;
@@ -89,8 +89,10 @@ export class Hud {
     this.bubble.style.transform = `translate(${Math.max(-13, Math.min(13, roll * k)).toFixed(1)}px,${Math.max(-13, Math.min(13, pitch * k)).toFixed(1)}px)`;
     text(this.tilt, `${Math.round(Math.max(Math.abs(pitch), Math.abs(roll)))}\u00b0`);
     toggle(this.vial, 'warn', s.tipRisk > 0.55); toggle(this.tip, 'on', s.tipRisk > 0.75 );
-    const pay = dig ? s.rear : s.front;
-    text(this.load, `${Math.round(pay.mass / 10) * 10} kg`); text(this.loadWhat, pay.mass > 15 ? pay.soil : dig ? 'hoe bucket' : 'loader bucket');
+    const kit = this.kit(), pay = dig ? s.rear : s.front;
+    if (dig && kit.rear === 'breaker') { text(this.load, s.hammer && s.hammer.rate > 0.5 ? (s.hammer.bite > 0.15 ? 'Biting' : 'No bite') : 'Ready'); text(this.loadWhat, 'breaker'); }
+    else if (!dig && kit.front === 'forks') { text(this.load, `${Math.round((s.forks?.mass ?? 0) / 10) * 10} kg`); text(this.loadWhat, s.forks?.ids.length ? 'on the forks' : 'forks empty'); }
+    else { text(this.load, `${Math.round(pay.mass / 10) * 10} kg`); text(this.loadWhat, pay.mass > 15 ? pay.soil : dig ? 'hoe bucket' : 'loader bucket'); }
     text(this.speed, `${Math.round(Math.abs(s.speed) * 3.6)}`);
     // staff: shown when a cutting edge matters
     const level = this.rows.find((r) => r.row.o.kind === 'level' && r.row.o.level !== 'original' && !r.row.read.done), on = dig || !!level;
@@ -108,7 +110,7 @@ export class Hud {
   /** Depth wanted where the teeth are now, else the first dig still open. */
   private target(x: number, z: number): number | null {
     let first: number | null = null;
-    for (const r of this.rows) if (r.row.o.kind === 'trench' || r.row.o.kind === 'pit') {
+    for (const r of this.rows) if (r.row.o.kind === 'trench' || r.row.o.kind === 'pit' || r.row.o.kind === 'break') {
       if (inShape(markerOf(this.run!.job.site, r.row.o.marker).shape, x, z, 0.5)) return r.row.o.depth;
       if (!r.row.read.done) first ??= r.row.o.depth;
     }
@@ -129,7 +131,7 @@ export class Hud {
     // 3. a dig that is nearly there: say what the ring means, once a stage
     if (this.run?.spot && this.spotSaid !== this.stage) { this.spotSaid = this.stage; this.spotLeft = 6; }
     if (!this.run?.spot) this.spotLeft = 0;
-    if (this.spotLeft > 0) { this.spotLeft -= el; this.show('spot', 'tip', 'Nearly at depth', 'The purple ring marks a shallow spot. Take a little more there.'); return; }
+    if (this.spotLeft > 0) { this.spotLeft -= el; const b = this.run?.rows.some((q) => q.active && q.o.kind === 'break'); this.show('spot', 'tip', b ? 'Nearly there' : 'Nearly at depth', b ? 'The purple ring marks a piece that is still whole. Hit it there.' : 'The purple ring marks a shallow spot. Take a little more there.'); return; }
     // 4. placed, but it does not count: say why, for as long as that is so
     const why = this.rows.find((r) => r.row.read.why)?.row.read.why; this.whyFor = why ? this.whyFor + el : 0;
     if (why && this.whyFor > 1.5) { this.show('why', 'hint', 'Not in yet', why); return; }

@@ -1,9 +1,10 @@
 import type { InputOptions, Tuning } from '../contracts';
-import { BUCKETS, PAINTS, START_CASH, TYRES, UPGRADES, type UpgradeId } from './economy';
+import { BUCKETS, PAINTS, START_CASH, TOOLS, TYRES, UPGRADES, type UpgradeId } from './economy';
 import { JOBS } from './jobs';
 import { CHAPTERS } from './story';
+import type { Kit, Tool } from './types';
 
-export const SAVE_KEY = 'backhoe-sim', SAVE_VERSION = 2;
+export const SAVE_KEY = 'backhoe-sim', SAVE_VERSION = 3;
 export interface Settings {
   input: InputOptions; quality: 'auto' | 'low' | 'medium' | 'high'; tips: boolean;
   volumes: { master: number; machine: number; effects: number; ambience: number; music: number };
@@ -14,6 +15,9 @@ export interface Save {
   licences: string[]; upgrades: Record<UpgradeId, number>;
   buckets: Tuning['rearBucket'][]; bucket: Tuning['rearBucket']; tyresOwned: Tuning['tyres'][]; tyres: Tuning['tyres'];
   paints: string[]; paint: string; seenTips: string[]; seenChapters: number[]; settings: Settings;
+  tools: Tool[]; kit: Kit;
+  /** Today's contract board. `level` is fixed when the day's board is first put up, so a contract never changes under the player. `done` is index to stars; `signed` counts every contract ever finished. */
+  board: { day: string; level: number; done: Record<string, number>; signed: number };
 }
 export const defaultSettings = (): Settings => ({
   input: { pattern: 'excavator', invertBoom: false, leftHanded: false, size: 1, haptics: true, steering: 'wheel' },
@@ -22,6 +26,7 @@ export const defaultSettings = (): Settings => ({
 export const freshSave = (settings = defaultSettings()): Save => ({
   v: SAVE_VERSION, started: false, cash: START_CASH, rep: 0, condition: 82, seconds: 0, jobs: {}, licences: [], upgrades: { engine: 0, flow: 0, pressure: 0 },
   buckets: ['standard'], bucket: 'standard', tyresOwned: ['industrial'], tyres: 'industrial', paints: ['biscuit'], paint: 'biscuit', seenTips: [], seenChapters: [], settings,
+  tools: [], kit: { rear: 'bucket', front: 'bucket' }, board: { day: '', level: 1, done: {}, signed: 0 },
 });
 
 type Any = Record<string, unknown>;
@@ -31,7 +36,7 @@ const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const pick = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
 const list = <T extends string>(v: unknown, all: readonly T[]): T[] => (Array.isArray(v) ? all.filter((x) => v.includes(x)) : []);
 
-/** Version 1 kept a flat `money` and `stars` map. */
+/** Version 1 kept a flat `money` and `stars` map. Version 2 had no attachments and no contract board: both start empty and everything else carries over as it is. */
 function migrate(d: Any): Any {
   if (d.v === 1) {
     const jobs: Any = {};
@@ -45,7 +50,7 @@ export function parseSave(raw: string | null): Save {
   let data: Any = {};
   try { data = obj(JSON.parse(raw ?? '{}')); } catch { /* corrupt: start fresh */ }
   const f = freshSave(), d = migrate(data), s = obj(d.settings), i = obj(s.input), vol = obj(s.volumes), u = obj(d.upgrades), j = obj(d.jobs), out: Save = { ...f };
-  out.started = bool(d.started, false); out.cash = Math.round(num(d.cash, f.cash, 0, 1e8)); out.rep = Math.round(num(d.rep, 0, 0, JOBS.length * 50));
+  out.started = bool(d.started, false); out.cash = Math.round(num(d.cash, f.cash, 0, 1e8)); out.rep = Math.round(num(d.rep, 0, 0, 1e6));
   out.condition = num(d.condition, f.condition, 0, 100); out.seconds = num(d.seconds, 0, 0, 1e9);
   for (const job of JOBS) {
     const q = obj(j[job.id]);
@@ -58,6 +63,12 @@ export function parseSave(raw: string | null): Save {
   out.paints = [...new Set(['biscuit', ...list(d.paints, PAINTS.map((b) => b.id))])]; out.paint = pick(d.paint, out.paints, 'biscuit');
   out.seenTips = Array.isArray(d.seenTips) ? d.seenTips.filter((x): x is string => typeof x === 'string').slice(0, 100) : [];
   out.seenChapters = Array.isArray(d.seenChapters) ? d.seenChapters.filter((x): x is number => typeof x === 'number').slice(0, 20) : [];
+  out.tools = list(d.tools, Object.keys(TOOLS) as Tool[]);
+  const k = obj(d.kit), b = obj(d.board);
+  if (k.rear === 'breaker' && out.tools.includes('breaker')) out.kit.rear = 'breaker';
+  if (k.front === 'forks' && out.tools.includes('forks')) out.kit.front = 'forks';
+  out.board = { day: typeof b.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(b.day) ? b.day : '', level: Math.round(num(b.level, 1, 1, 5)), signed: Math.round(num(b.signed, 0, 0, 1e9)), done: {} };
+  for (const [i, v] of Object.entries(obj(b.done)).slice(0, 500)) if (/^\d{1,4}$/.test(i) && typeof v === 'number') out.board.done[i] = Math.round(num(v, 1, 1, 5));
   const g = f.settings;
   out.settings = {
     input: { pattern: pick(i.pattern, ['excavator', 'backhoe'], g.input.pattern), invertBoom: bool(i.invertBoom, false), leftHanded: bool(i.leftHanded, false), size: num(i.size, 1, 0.7, 1.4), haptics: bool(i.haptics, true), steering: pick(i.steering, ['wheel', 'buttons', 'tilt'], 'wheel') },

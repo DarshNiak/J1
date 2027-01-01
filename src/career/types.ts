@@ -1,5 +1,9 @@
 import type { Marker, Shape, SiteDef } from '../contracts';
 
+/** Things the machine can carry instead of a bucket, and what is on each end. */
+export type Tool = 'breaker' | 'forks';
+export interface Kit { rear: 'bucket' | 'breaker'; front: 'bucket' | 'forks' }
+
 export type CastId = 'nora' | 'wilk' | 'imani' | 'dev' | 'pell' | 'client';
 export interface Line { who: CastId; text: string; name?: string } // name overrides the speaker for one-off clients
 
@@ -19,6 +23,8 @@ export type Objective = Base & (
   | { kind: 'load'; prop: string; tonnes: number }
   | { kind: 'place'; marker: string; props: string[]; count: number; /** prop base must sit this far below original ground */ below?: number }
   | { kind: 'clear'; marker: string; props: string[] }
+  /** Hard ground inside the marker cracked to rubble at least `depth` down. Lifting the rubble out is a separate job. */
+  | { kind: 'break'; marker: string; depth: number; frac: number }
 );
 
 export interface JobDef {
@@ -33,6 +39,10 @@ export interface JobDef {
   tips: { stage: number; tip: string }[]; // tutorial prompt ids, see tips.ts
   objectives: Objective[];
   site: SiteDef;
+  /** Attachments the work calls for. Not owned: hired for a fee, or free when also in `lend`. */
+  tools?: Tool[]; lend?: Tool[];
+  /** Set on generated work, which is paid and recorded apart from the career. */
+  contract?: { day: string; index: number; level: number };
 }
 export interface ChapterDef { n: number; name: string; place: string; biome: SiteDef['biome']; intro: string; licence?: { id: string; name: string; price: number; why: string } }
 export const markerOf = (s: SiteDef, id: string): Marker => {
@@ -52,4 +62,19 @@ export function toWorld(s: Shape, u: number, v: number): { x: number; z: number 
 export function inShape(s: Shape, x: number, z: number, grow = 0): boolean {
   const { u, v } = toLocal(s, x, z);
   return s.type === 'circle' ? Math.hypot(u, v) <= s.r + grow : Math.abs(u) <= s.hx + grow && Math.abs(v) <= s.hz + grow;
+}
+/** What has to be on the machine for an objective. Empty when anything will do. */
+export function needs(o: Objective, job: JobDef): Partial<Kit> {
+  switch (o.kind) {
+    case 'break': return { rear: 'breaker' };
+    case 'trench': case 'pit': return { rear: 'bucket' };
+    case 'load': case 'level': case 'heap': return { front: 'bucket' };
+    case 'place': return job.tools?.includes('forks') ? { front: 'forks' } : {};
+    default: return {};
+  }
+}
+/** The ends that are wrong for every one of these objectives that cares about them, and what should be there. */
+export function wrongKit(kit: Kit, os: Objective[], job: JobDef): Partial<Kit> {
+  const all = os.map((o) => needs(o, job)), rear = all.flatMap((n) => n.rear ?? []), front = all.flatMap((n) => n.front ?? []);
+  return { ...(rear.length && !rear.includes(kit.rear) ? { rear: rear[0] } : {}), ...(front.length && !front.includes(kit.front) ? { front: front[0] } : {}) };
 }

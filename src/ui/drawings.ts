@@ -40,10 +40,10 @@ export const PEG = 118, LEAD = 96, CHAP_GAP = 84;
 export interface Peg { x: number; y: number; chapter: number; index: number }
 /** Ground height (0 top .. 1 bottom of the drawing band) along each chapter, hand shaped. */
 const RELIEF: number[][] = [[.52, .5, .5, .49], [.53, .6, .62, .55], [.5, .47, .47, .46], [.38, .62, .78, .6], [.5, .44, .44, .5], [.56, .62, .66, .8]];
-export function section(perChapter: number, height: number): { width: number; pegs: Peg[]; svg: string; starts: number[] } {
-  const cw = (perChapter - 1) * PEG + LEAD + CHAP_GAP, width = cw * RELIEF.length + 40, top = height * 0.16, band = height * 0.68;
+export function section(counts: number[], height: number): { width: number; pegs: Peg[]; svg: string; starts: number[] } {
+  const cws = counts.map((n) => (n - 1) * PEG + LEAD + CHAP_GAP), from = counts.map((_, c) => cws.slice(0, c).reduce((a, b) => a + b, 0)), width = cws.reduce((a, b) => a + b, 40), top = height * 0.16, band = height * 0.68;
   const pts: [number, number][] = [[0, top + band * .52]];
-  RELIEF.forEach((r, c) => r.forEach((v, i) => pts.push([c * cw + ((i + 0.5) / r.length) * cw, top + band * v])));
+  RELIEF.forEach((r, c) => r.forEach((v, i) => pts.push([from[c] + ((i + 0.5) / r.length) * cws[c], top + band * v])));
   pts.push([width, top + band * 0.84]);
   const at = (x: number): number => { let i = 0; while (i < pts.length - 2 && pts[i + 1][0] < x) i++; const [a, b] = [pts[i], pts[i + 1]], t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0]))), e = t * t * (3 - 2 * t); return a[1] + (b[1] - a[1]) * e; };
   const line = (off: number) => { let d = ''; for (let x = 0; x <= width; x += 8) d += `${x ? 'L' : 'M'}${x} ${(at(x) + off + (off ? Math.sin(x / 53 + off) * 4 : 0)).toFixed(1)}`; return d; };
@@ -51,9 +51,9 @@ export function section(perChapter: number, height: number): { width: number; pe
   const pegs: Peg[] = [], starts: number[] = [];
   let art = '';
   for (let c = 0; c < RELIEF.length; c++) {
-    starts.push(c * cw);
-    for (let i = 0; i < perChapter; i++) { const x = c * cw + LEAD + i * PEG; pegs.push({ x, y: at(x), chapter: c + 1, index: i }); }
-    const g = (x: number, s: string, scale = 1) => { art += `<g transform="translate(${x} ${at(x).toFixed(1)}) scale(${scale})">${s}</g>`; }, m = c * cw;
+    starts.push(from[c]);
+    for (let i = 0; i < counts[c]; i++) { const x = from[c] + LEAD + i * PEG; pegs.push({ x, y: at(x), chapter: c + 1, index: i }); }
+    const g = (x: number, s: string, scale = 1) => { art += `<g transform="translate(${x} ${at(x).toFixed(1)}) scale(${scale})">${s}</g>`; }, m = from[c];
     const house = '<path d="M-17 1v-22L0 -37 17 -21V1M-5 1v-12H5V1M9 -32v-9h5v13"/>', ash = '<path d="M0 1v-20M0 -12l-7 -7M0 -19a11 12 0 1 1 .1 0"/>';
     if (c === 0) { g(m + 36, house); g(m + LEAD + PEG * .5, ash); g(m + LEAD + PEG * 1.5, '<path d="M-13 1v-20h26V1M-13 -19L0 -30l13 11M0 -30v-22M-4 -46h8"/>'); }
     if (c === 1) { g(m + 38, '<path d="M-22 1v-20l8 -11h28l8 11V1M-7 1v-13H7V1M-7 -12L7 1M7 -12L-7 1"/>'); g(m + LEAD + PEG * .5, '<path d="M-28 0c2 -9 4 -9 5 0M-16 0c2 -9 4 -9 5 0M-4 0c2 -9 4 -9 5 0M8 0c2 -9 4 -9 5 0M20 0c2 -9 4 -9 5 0"/>'); g(m + LEAD + PEG * 1.5, ash, 1.2); }

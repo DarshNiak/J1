@@ -1,7 +1,6 @@
 /** Finished AudioBuffers by name. A worker does the synthesis; anything needed before it answers is baked on the spot. */
 import type { PropKind, Soil } from '../contracts';
-import { SR } from './dsp';
-import { B } from './recipes';
+import { B, bakeSound } from './recipes';
 import Baker from './bake.worker?worker&inline';
 
 export const DIG_LOOP: Record<Soil, string> = { topsoil: 'dig_topsoil', clay: 'dig_clay', sand: 'dig_sand', gravel: 'dig_gravel', rock: 'dig_rock', asphalt: 'dig_asphalt', concrete: 'dig_rock' };
@@ -13,21 +12,33 @@ export const HIT: Record<PropKind, string> = {
 };
 export const MUSIC_ROOT: Record<string, number> = { m_gtr_lo: 110, m_gtr_hi: 246.94, m_bass: 73.42, m_ep: 293.66, m_pad: 220, m_reed: 440 };
 export const SOUND_NAMES = Object.keys(B);
+/** Only wanted once the tool is on the machine. */
+export const TOOL_SETS = {
+  breaker: SOUND_NAMES.filter((n) => /^(blow_|crack)/.test(n)),
+  forks: SOUND_NAMES.filter((n) => /^(tine_|timber_|fork_|setdown_|rack_)/.test(n)),
+};
+/** Place sounds: kept for the current site only. */
+export const PLACE_SET = SOUND_NAMES.filter((n) => /^(wind|leaves|crickets|traffic|surf|rain|rain_roof|quarry_hum|bird\d|gull|crow|rooster|cow|dog|owl|bell|passby|thunder|far_clank|breaker|drip)$/.test(n));
+/** Soil textures: those of the soils on this site; any other is baked when it first speaks, a few hundredths of a second late. */
+export const SOIL_SET = [...new Set([...Object.values(DIG_LOOP), ...Object.values(POUR_LOOP)])];
+const RARE = ['water', 'buzz', 'crank'];
+/** Wanted on every site, in the order they are likely to be heard. */
+export const CORE_SET = SOUND_NAMES.filter((n) => !PLACE_SET.includes(n) && !SOIL_SET.includes(n) && !RARE.includes(n) && !TOOL_SETS.breaker.includes(n) && !TOOL_SETS.forks.includes(n)).sort((a, c) => +c.startsWith('ui_') - +a.startsWith('ui_'));
 const VARIANTS: Record<string, number> = {};
-for (const k of SOUND_NAMES) { const m = /^(hit_\w+?|glass|clod|bed_boom)(\d)$/.exec(k); if (m) VARIANTS[m[1]] = Math.max(VARIANTS[m[1]] ?? 0, +m[2] + 1); }
+for (const k of SOUND_NAMES) { const m = /^(hit_\w+?|glass|clod|bed_boom|blow_\w+?|crack|timber_creak|setdown_wood|rack_clank)(\d)$/.exec(k); if (m) VARIANTS[m[1]] = Math.max(VARIANTS[m[1]] ?? 0, +m[2] + 1); }
 
 const done = new Map<string, AudioBuffer>();
 const asked = new Set<string>(), queue: string[] = [];
 let worker: Worker | null | undefined, timer = 0;
 export const bakeTimes: Record<string, number> = {};
-function keep(name: string, ch: Float32Array[]): AudioBuffer {
-  const b = new AudioBuffer({ length: ch[0].length, numberOfChannels: ch.length, sampleRate: SR });
+function keep(name: string, rate: number, ch: Float32Array[]): AudioBuffer {
+  const b = new AudioBuffer({ length: ch[0].length, numberOfChannels: ch.length, sampleRate: rate });
   ch.forEach((x, i) => b.copyToChannel(x as Float32Array<ArrayBuffer>, i));
   done.set(name, b);
   return b;
 }
 function bake(name: string): AudioBuffer {
-  const t0 = performance.now(), d = B[name](), b = keep(name, Array.isArray(d) ? d : [d]);
+  const t0 = performance.now(), d = bakeSound(name), b = keep(name, d.rate, d.ch);
   bakeTimes[name] = performance.now() - t0;
   return b;
 }
@@ -45,12 +56,14 @@ export function prebake(names: string[]): void {
   if (worker === undefined) {
     try {
       const w = (worker = new Baker());
-      w.onmessage = (e: MessageEvent<{ name: string; ch: Float32Array[] }>) => { if (!done.has(e.data.name)) keep(e.data.name, e.data.ch); };
-      w.onerror = () => { worker = null; w.terminate(); for (const n of asked) if (!done.has(n)) queue.push(n); kick(); }; // no workers here: slices on the main thread
+      w.onmessage = (e: MessageEvent<{ name: string; rate: number; ch: Float32Array[] }>) => { if (asked.has(e.data.name) && !done.has(e.data.name)) keep(e.data.name, e.data.rate, e.data.ch); };
+      w.onerror = () => { if (worker !== w) return; worker = null; w.terminate(); for (const n of asked) if (!done.has(n)) queue.push(n); kick(); }; // no workers here: slices on the main thread
     } catch { worker = null; }
   }
   for (const n of names) if (!done.has(n) && !asked.has(n)) { asked.add(n); if (worker) worker.postMessage(n); else queue.push(n); }
   kick();
 }
 function kick(): void { if (!timer && queue.length) timer = setTimeout(slice, 20) as unknown as number; }
-function slice(): void { timer = 0; const q = queue.shift(); if (q && !done.has(q)) bake(q); kick(); }
+function slice(): void { timer = 0; let q = queue.shift(); while (q && (done.has(q) || !asked.has(q))) q = queue.shift(); if (q) bake(q); kick(); }
+/** Forget buffers that are no longer wanted; they are baked again if they ever are. */
+export function release(names: string[]): void { for (const n of names) { done.delete(n); asked.delete(n); } }

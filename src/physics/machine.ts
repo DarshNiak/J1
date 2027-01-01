@@ -21,6 +21,7 @@ const OFF = [[0, 0, 0], [0, FR.radius, FR.z], [0, LD.pivot.y, LD.pivot.z], [0, 0
 const AXD = [0, 2, 0, 0, 1, 0, 0, 0, 1, 1], AXS = [1, 1, -1, -1, -1, 1, 1, 1, -1, -1];
 const SWINGM = 250, AXLEM = 450, STABM = 90;
 const CH_M = SPEC.mass - (AXLEM + LD.armMass + LD.mass + SWINGM + BH.boomMass + BH.dipperMass + BH.bucketMass + 2 * STABM);
+const BK = SPEC.breaker, FK = SPEC.forks;
 const MASS = [CH_M, AXLEM, LD.armMass, LD.mass, SWINGM, BH.boomMass, BH.dipperMass, BH.bucketMass, STABM, STABM];
 const COM = [[0, 0.92, 0], [0, 0, 0], [0, 0.02, 1.25], [0, 0.28, 0.34], [0, 0.05, -0.1], [0, 0.05, -1.3], [0, 0.05, -0.75], [0, 0.12, -0.5], [0, 0.35, 0], [0, 0.35, 0]];
 const INERT = [[4300, 5200, 1500], [25, 130, 125], [290, 480, 200], [55, 230, 210], [12, 8, 12], [245, 245, 10], [62, 62, 6], [18, 20, 9], [8, 3, 8], [8, 3, 8]];
@@ -32,11 +33,15 @@ const BETA = 40 * Math.PI / 180, SB = Math.sin(BETA), CB = Math.cos(BETA), RFL =
 export interface Tool { link: number; front: boolean; w: number; len: number; tip: [number, number, number]; t: [number, number, number]; n: [number, number, number]; side: number }
 /** One bucket's working state, shared with the soil code. World vectors are refreshed every substep. */
 export interface ToolState extends Tool { c: Float64Array; tw: Float64Array; nw: Float64Array; sw: Float64Array; v: Float64Array; depth: number; force: number; mass: number; fill: number; soil: number }
+type Shape = Omit<Tool, 'link' | 'front'>;
+const FRONT: Shape = { w: LD.width, len: LD.depth, tip: [0, 0, LD.depth], t: [0, 0, 1], n: [0, 1, 0], side: 0.55 }, FORKS: Shape = { w: FK.width * 2, len: FK.length, tip: [0, -FK.thickness, FK.length], t: [0, 0, 1], n: [0, 1, 0], side: 0.3 };
+const REAR: Shape = { w: BH.width, len: RFL, tip: [0, 0, -BH.bucketLength], t: [0, -SB, -CB], n: [0, -CB, SB], side: 0.4 }, BREAKER: Shape = { w: BK.pointRadius * 2, len: 0.3, tip: [0, 0, -BK.length], t: [0, 0, -1], n: [0, -1, 0], side: 0.5 };
 const tool = (t: Tool): ToolState => ({ ...t, c: new Float64Array(3), tw: new Float64Array(3), nw: new Float64Array(3), sw: new Float64Array(3), v: new Float64Array(3), depth: 0, force: 0, mass: 0, fill: 0, soil: 0 });
 
 /** A hydraulic function. fp/fm: max cylinder effort in + / - direction (Nm, or N for stabilisers). */
 interface Cyl { dof: number; name: string; fp: number; fm: number; rate: number; min: number; max: number }
 const P_RELIEF = 2.3e7, Q_MAX = 2.75e-3; // 230 bar, 165 l/min
+const Q_HAMMER = 1.5e-3, P_HAMMER = 1.5e7; // 90 l/min at 150 bar
 const ST_TRAVEL = ST.upY - ST.downY;
 const CYL: Cyl[] = [
   { dof: J.arm, name: 'loaderArm', fp: 150e3, fm: 95e3, rate: 0.62, min: LD.arm.min, max: LD.arm.max },
@@ -50,9 +55,9 @@ const CYL: Cyl[] = [
 ];
 const NC = CYL.length;
 /** Ground contact points that are not tyres or cutting edges. */
-interface Pt { link: number; p: [number, number, number]; area: number; mu: number; kind: 'body' | 'pad' | 'tipF' | 'tipR' | 'heelF' | 'heelR' | 'arm'; hu: number; hw: number }
+interface Pt { link: number; p: [number, number, number]; area: number; mu: number; kind: 'body' | 'pad' | 'chisel' | 'tipF' | 'tipR' | 'heelF' | 'heelR' | 'arm'; hu: number; hw: number }
 const C0 = SPEC.chassis, K0 = SPEC.cab;
-const pts = (rw: number): Pt[] => {
+const pts = (rw: number, breaker = false, forks = false): Pt[] => {
   const o: Pt[] = [];
   const add = (link: number, p: [number, number, number], area: number, kind: Pt['kind'], mu = 0.5, hu = 0, hw = 0) => o.push({ link, p, area, mu, kind, hu, hw });
   for (const s of [1, -1]) {
@@ -62,12 +67,14 @@ const pts = (rw: number): Pt[] => {
     add(0, [s * C0.halfWidth, C0.top, C0.zMax], 0.1, 'body');
     add(0, [s * (HT + RE.width / 2), RE.radius + 0.35, RE.z], 0.2, 'body', 0.7); add(0, [s * (HT + FR.width / 2), FR.radius + 0.2, FR.z], 0.15, 'body', 0.7);
     add(8 + (s > 0 ? 0 : 1), [0, 0, 0], ST.padHalf * ST.padHalf * 4, 'pad', 0.75, ST.padHalf, ST.padHalf);
-    add(3, [s * LD.width / 2, 0, LD.depth], 0.022, 'tipF', 0.35); add(3, [s * (LD.width / 2 - 0.12), 0, 0.08], 0.28, 'heelF', 0.4, 0.15, 0.2);
+    if (forks) { add(3, [s * FK.spacing / 2, -FK.thickness, FK.length], 0.012, 'tipF', 0.35); add(3, [s * FK.spacing / 2, -FK.thickness, 0.1], 0.1, 'arm', 0.4); add(3, [s * FK.rackWidth / 2, FK.rackHeight, 0], 0.05, 'arm'); }
+    else { add(3, [s * LD.width / 2, 0, LD.depth], 0.022, 'tipF', 0.35); add(3, [s * (LD.width / 2 - 0.12), 0, 0.08], 0.28, 'heelF', 0.4, 0.15, 0.2); }
     add(2, [s * 0.62, 0.05, LD.armLength * 0.55], 0.1, 'arm');
-    add(7, [s * rw * 0.47, 0, -BH.bucketLength], 0.0055 * rw / 0.6, 'tipR', 0.4);
+    if (!breaker) add(7, [s * rw * 0.47, 0, -BH.bucketLength], 0.0055 * rw / 0.6, 'tipR', 0.4);
   }
-  add(7, [0, SB * RFL, -BH.bucketLength + CB * RFL], 0.13 * rw / 0.6, 'heelR', 0.4, 0.12, rw / 2);
-  add(7, [0, 0.33, -0.18], 0.1, 'heelR', 0.4, 0.1, rw / 2);
+  if (breaker) { add(7, [0, 0, -BK.length], Math.PI * BK.pointRadius ** 2, 'chisel', 0.7); for (const s of [1, -1]) add(7, [0, s * BK.bodyRadius, -BK.length * 0.62], 0.04, 'arm', 0.5); }
+  else { add(7, [0, SB * RFL, -BH.bucketLength + CB * RFL], 0.13 * rw / 0.6, 'heelR', 0.4, 0.12, rw / 2);
+  add(7, [0, 0.33, -0.18], 0.1, 'heelR', 0.4, 0.1, rw / 2); }
   add(6, [0, 0, -BH.dipperLength], 0.05, 'arm'); add(6, [0, -0.1, -0.8], 0.08, 'arm'); add(5, [0, 0.1, -BH.boomLength], 0.08, 'arm');
   add(5, [0, 0, -1.3], 0.1, 'arm'); add(4, [0, -0.35, -0.1], 0.1, 'body');
   return o;
@@ -104,8 +111,8 @@ export class Machine {
   private bx = new Float64Array(4); private by = new Float64Array(4); private wl = new Int32Array(4); private wn = new Float64Array(12); private wp = new Float64Array(12); private wf = new Float64Array(12); private kx = new Float64Array(4); private ky = new Float64Array(4);
   // ground points
   pts = pts(BH.width); private ptP = new Float64Array(64 * 3); private plast = new Float64Array(64).fill(1e9); ptN = new Float64Array(64); private ptRow = new Int32Array(64); private ptHit = new Float64Array(64);
-  front = tool({ link: 3, front: true, w: LD.width, len: LD.depth, tip: [0, 0, LD.depth], t: [0, 0, 1], n: [0, 1, 0], side: 0.55 });
-  rear = tool({ link: 7, front: false, w: BH.width, len: RFL, tip: [0, 0, -BH.bucketLength], t: [0, -SB, -CB], n: [0, -CB, SB], side: 0.4 });
+  front = tool({ link: 3, front: true, ...FRONT });
+  rear = tool({ link: 7, front: false, ...REAR });
   tuning: Tuning = { enginePower: 1, hydFlow: 1, hydPressure: 1, rearBucket: 'standard', tyres: 'industrial' };
   digForce = 0; tipRisk = 0; yawRate = 0; private tn: V3 = { x: 0, y: 1, z: 0 }; private drawT = 0; private time = 0; private quiet = new Float64Array(64); private prevPad = [0, 0]; private cquiet = 0;
   private driveRow = -1; private taxle = 0;
@@ -114,8 +121,15 @@ export class Machine {
 
   setTuning(u: Partial<Tuning>): void {
     Object.assign(this.tuning, u);
-    const f = this.widthFactor(); this.rear.w = BH.width * f; this.pts = pts(this.rear.w); this.plast.fill(1e9);
+    const b = this.breaker = this.tuning.rearTool === 'breaker', k = this.forks = this.tuning.frontTool === 'forks', r = this.rear, f = this.front;
+    Object.assign(r, b ? BREAKER : REAR); if (!b) r.w = BH.width * this.widthFactor(); Object.assign(f, k ? FORKS : FRONT);
+    this.base[7] = b ? BK.mass : MASS[7]; this.base[3] = k ? FK.mass : MASS[3]; this.com[7] = b ? [0, 0, -0.38] : COM[7]; this.com[3] = k ? [0, 0.2, 0.3] : COM[3]; this.iner[7] = b ? [19, 19, 6] : INERT[7]; this.iner[3] = k ? [48, 62, 46] : INERT[3];
+    for (const i of [3, 7]) this.warm.fill(0, S.pt); this.pts = pts(b ? BH.width : r.w, b, k); this.plast.fill(1e9); this.ptN.fill(0); this.ptRow.fill(-1); this.kick = this.hammerFlow = 0; this.chisel = this.pts.findIndex((p) => p.kind === 'chisel');
   }
+  /** Fitted tools, and what the breaker needs from the solver. */
+  breaker = false; forks = false; hammerFlow = 0; kick = 0; private chisel = -1; private base = [...MASS]; private com = [...COM]; private iner = [...INERT]; private hq = 0;
+  /** Push of the ground on the breaker point, N. */
+  get chiselLoad(): number { return this.chisel >= 0 ? this.ptN[this.chisel] : 0; }
   widthFactor(): number { return this.tuning.rearBucket === 'narrow' ? 0.5 : this.tuning.rearBucket === 'wide' ? 1.5 : 1; }
 
   /** Upright at a spot, square to the slope, in the road-travel pose, at rest. */
@@ -210,7 +224,7 @@ export class Machine {
       const ux = wy * rz - wz * ry, uy = wz * rx - wx * rz, uz = wx * ry - wy * rx;
       const fx = m * (bA[i3] + qy * rz - qz * ry + wy * uz - wz * uy), fy = m * (bA[i3 + 1] + qz * rx - qx * rz + wz * ux - wx * uz + g), fz = m * (bA[i3 + 2] + qx * ry - qy * rx + wx * uy - wy * ux);
       // world inertia
-      const b = i * 9, I0 = INERT[i][0], I1 = INERT[i][1], I2 = INERT[i][2], a0 = R[b], a1 = R[b + 1], a2 = R[b + 2], a3 = R[b + 3], a4 = R[b + 4], a5 = R[b + 5], a6 = R[b + 6], a7 = R[b + 7], a8 = R[b + 8];
+      const In = this.iner[i], b = i * 9, I0 = In[0], I1 = In[1], I2 = In[2], a0 = R[b], a1 = R[b + 1], a2 = R[b + 2], a3 = R[b + 3], a4 = R[b + 4], a5 = R[b + 5], a6 = R[b + 6], a7 = R[b + 7], a8 = R[b + 8];
       const xx = a0 * a0 * I0 + a1 * a1 * I1 + a2 * a2 * I2, xy = a0 * a3 * I0 + a1 * a4 * I1 + a2 * a5 * I2, xz = a0 * a6 * I0 + a1 * a7 * I1 + a2 * a8 * I2, yy = a3 * a3 * I0 + a4 * a4 * I1 + a5 * a5 * I2, yz = a3 * a6 * I0 + a4 * a7 * I1 + a5 * a8 * I2, zz = a6 * a6 * I0 + a7 * a7 * I1 + a8 * a8 * I2;
       const lx = xx * wx + xy * wy + xz * wz, ly = xy * wx + yy * wy + yz * wz, lz = xz * wx + yz * wy + zz * wz;
       const tx = xx * qx + xy * qy + xz * qz + wy * lz - wz * ly, ty = xy * qx + yy * qy + yz * qz + wz * lx - wx * lz, tz = xz * qx + yz * qy + zz * qz + wx * ly - wy * lx;
@@ -279,14 +293,20 @@ export class Machine {
       const helped = this.cylT[i] * s < 0; // gravity does the work: oil regenerates across the ports
       this.qReq[i] = want * f / P_RELIEF * (helped ? 0.35 : 1); sum += this.qReq[i]; sumw += this.qReq[i] * (1.3 - load);
     }
+    // the hammer drinks from the same pump, at a steady back-pressure
+    const ax = this.breaker && c.aux && c.aux > 0.03 ? Math.min(1, c.aux) : 0, hd = ax - this.hq; this.hq += Math.max(-8 * dt, Math.min(8 * dt, hd));
+    const hReq = this.hq * Q_HAMMER; let hGot = hReq; sum += hReq; sumw += hReq * 0.75;
     // shared pump: the easiest load takes the most oil, leftovers go round once more
     let used = 0;
     if (sum <= Qp) { for (let i = 0; i < NC; i++) this.qGot[i] = this.qReq[i]; used = sum; }
     else {
       for (let i = 0; i < NC; i++) { const f = this.spool[i] > 0 ? CYL[i].fp : CYL[i].fm, load = Math.min(1, Math.abs(this.cylT[i]) / (f * press)); this.qGot[i] = Math.min(this.qReq[i], Qp * this.qReq[i] * (1.3 - load) / Math.max(1e-12, sumw)); used += this.qGot[i]; }
+      hGot = Math.min(hReq, Qp * hReq * 0.75 / Math.max(1e-12, sumw)); used += hGot;
       const left = Qp - used, short = sum - used; if (left > 0 && short > 1e-9) for (let i = 0; i < NC; i++) this.qGot[i] += left * (this.qReq[i] - this.qGot[i]) / short;
+      if (left > 0 && short > 1e-9) hGot += left * (hReq - hGot) / short;
       used = Qp;
     }
+    this.hammerFlow = hGot / Q_HAMMER;
     this.hydQ = Qp > 1e-6 ? used / (Q_MAX * u.hydFlow) : 0;
     this.D.fill(0); this.D[J.osc] = 900; this.tt[J.osc] = 0; this.tlo[J.osc] = -2500; this.thi[J.osc] = 2500;
     const o = this.jq[1], ol = FR.oscillation;
@@ -425,6 +445,7 @@ export class Machine {
     const set = IDLE + (WMAX - IDLE) * Math.max(c.seat === 'drive' ? thr : 0, hand), x = this.we / WMAX;
     const tmax = u.enginePower * (x < 0.3 ? 250 + 300 * x : 340 + 95 * Math.sin(Math.min(1, (x - 0.3) / 0.7) * 2.6) - 75 * Math.max(0, x - 0.72) / 0.28);
     let hp = 0; for (let i = 0; i < NC; i++) { const y = CYL[i], w = this.nu[y.dof], t = this.cylT[i]; if (Math.abs(this.spool[i]) > 0.02 && t * w > 0) hp += t * w; }
+    hp += this.hammerFlow * Q_HAMMER * P_HAMMER;
     if (this.relief) hp = Math.max(hp, P_RELIEF * Q_MAX * u.hydFlow * x * 0.5);
     this.hydTorque += ((hp / 0.85 / Math.max(60, this.we)) - this.hydTorque) * Math.min(1, dt * 12);
     const fr = 28 + 0.12 * this.we;
@@ -445,7 +466,7 @@ export class Machine {
       const p = this.pts[i], a = i * 3; this.ptRow[i] = -1;
       this.world(p.link, p.p[0], p.p[1], p.p[2], ptP, a); const x = ptP[a], y = ptP[a + 1], z = ptP[a + 2], h = t.heightAt(x, z);
       if (y >= h || (p.link === 0 && this.R[4] > 0.9 && y > h)) { plast[i] = 1e9; this.ptN[i] = 0; this.warm[S.pt + i * 3] = 0; continue; }
-      const tip = p.kind === 'tipF' || p.kind === 'tipR', vi = t.idx(x, z), depth = h - y, loose = t.isLoose(vi, y + 0.01), si = t.kindAt(vi, y + (loose ? 0 : 0.01)), s = SP[si];
+      const tip = p.kind === 'tipF' || p.kind === 'tipR' || p.kind === 'chisel', vi = t.idx(x, z), depth = h - y, loose = t.isLoose(vi, y + 0.01), si = t.kindAt(vi, y + (loose ? 0 : 0.01)), s = SP[si];
       const first = plast[i] > 1e8; if (plast[i] > h) plast[i] = h;
       const wet = s.hard ? 0 : t.wet[vi] * 0.45;
       // teeth that are also cutting sideways sink far more easily than teeth pushed straight in
@@ -479,10 +500,10 @@ export class Machine {
     for (const k of [this.front, this.rear]) {
       const c = k.c, tw = k.tw, nw = k.nw, sw = k.sw, v = k.v; k.depth = 0; k.force = 0;
       let mx = v[0], mz = v[2], l = Math.hypot(mx, mz); if (l < 0.04) { mx = tw[0]; mz = tw[2]; l = Math.hypot(mx, mz) || 1; } mx /= l; mz /= l;
-      const ns = k.front ? 7 : 3; let Fa = 0, Fs = 0, dsum = 0, off = 0, dmax = 0; const rake = Math.abs(Math.asin(Math.max(-1, Math.min(1, tw[1]))));
+      const ns = k.front ? 7 : 3, skim = this.breaker && !k.front ? 0.05 : 0.004; let Fa = 0, Fs = 0, dsum = 0, off = 0, dmax = 0; const rake = Math.abs(Math.asin(Math.max(-1, Math.min(1, tw[1]))));
       for (let i = 0; i < ns; i++) {
         const o = ((i + 0.5) / ns - 0.5) * k.w, x = c[0] + sw[0] * o, y = c[1] + sw[1] * o, z = c[2] + sw[2] * o, xs = x + mx * 0.17, zs = z + mz * 0.17;
-        const d = Math.min(t.heightAt(xs, zs), t.heightAt(x + mx * 0.3, z + mz * 0.3) + 0.3) - y; if (d <= 0.004) continue;
+        const d = Math.min(t.heightAt(xs, zs), t.heightAt(x + mx * 0.3, z + mz * 0.3) + 0.3) - y; if (d <= skim) continue;
         const vi = t.idx(xs, zs), h = t.height[vi];
         let cd = 0, phi = 0; for (let j = 0; j < 4; j++) { const yy = y + d * (j + 0.3) / 4, si = t.kindAt(vi, Math.min(yy, h - 0.002)), s = SP[si]; cd += (t.isLoose(vi, yy) ? s.cl : s.c) * d / 4; if (j === 0) { phi = si; k.soil = si; } }
         const s = SP[phi], sd = k.w / ns; feeFactors(s, rake);
@@ -493,7 +514,7 @@ export class Machine {
       off /= Fa; Fa *= 1 + 0.35 * Math.min(1.2, k.fill); k.depth = dsum;
       const sp = Math.hypot(v[0], v[1], v[2]) + 0.03, vt = v[0] * tw[0] + v[1] * tw[1] + v[2] * tw[2], vn = v[0] * nw[0] + v[1] * nw[1] + v[2] * nw[2];
       const ct = Math.max(0.45, Math.min(1, Math.abs(vt) / sp + 0.15)), cn = Math.max(0.4, Math.min(1, Math.abs(vn) / sp + 0.1)), x = c[0] + sw[0] * off, y = c[1] + sw[1] * off, z = c[2] + sw[2] * off, b = S.tool + (k.front ? 0 : 3);
-      const r0 = this.row(b, 0, 1e-7, -Fa * ct * dt, Fa * 0.3 * dt); this.jac(r0, k.link, x, y, z, tw[0], tw[1], tw[2]);
+      const ax = skim > 0.01 ? 0 : 1, r0 = this.row(b, 0, 1e-7, -Fa * ct * dt * ax, Fa * 0.3 * dt * ax); /* the breaker point has its own ground contact along its axis */ this.jac(r0, k.link, x, y, z, tw[0], tw[1], tw[2]);
       const r1 = this.row(b + 1, 0, 1e-7, -Fa * 0.8 * cn * dt, 0); this.jac(r1, k.link, x, y, z, nw[0], nw[1], nw[2]);
       const r2 = this.row(b + 2, 0, 1e-7, -Fs * dt, Fs * dt); this.jac(r2, k.link, x, y, z, sw[0], sw[1], sw[2]); k.force = r0 + 1;
     }
@@ -503,16 +524,16 @@ export class Machine {
   private propRows(dt: number, c: Contacts): void {
     const P = this.tp, V = this.tv;
     for (let j = 0; j < c.n; j++) {
-      const j3 = j * 3, link = c.link[j], b = c.body[j], nx = c.nr[j3], ny = c.nr[j3 + 1], nz = c.nr[j3 + 2];
+      c.r[j] = -1; const j3 = j * 3, link = c.link[j], b = c.body[j], nx = c.nr[j3], ny = c.nr[j3 + 1], nz = c.nr[j3 + 2];
       this.world(link, c.lp[j3], c.lp[j3 + 1], c.lp[j3 + 2], P, 0);
       let qx = c.lq[j3], qy = c.lq[j3 + 1], qz = c.lq[j3 + 2];
       if (b >= 0) { const R = c.br, o = b * 9, x = qx, y = qy, z = qz; qx = c.bp[b * 3] + R[o] * x + R[o + 1] * y + R[o + 2] * z; qy = c.bp[b * 3 + 1] + R[o + 3] * x + R[o + 4] * y + R[o + 5] * z; qz = c.bp[b * 3 + 2] + R[o + 6] * x + R[o + 7] * y + R[o + 8] * z; }
       const dist = (qx - P[0]) * nx + (qy - P[1]) * ny + (qz - P[2]) * nz; if (dist > 0.06) continue;
       const pen = -dist, tg = dist > 0 ? -dist / dt : Math.min(1.2, Math.max(0, pen - 0.006) * 14);
       const first = this.time > this.cquiet; if (first) this.velAt(link, P[0], P[1], P[2], V);
-      const r = this.row(-1, tg, 2e-7, 0, 1e9); this.prow(r, link, b, P, qx, qy, qz, nx, ny, nz, c);
+      const r = this.row(-1, tg, 2e-7, 0, 1e9); c.r[j] = r; this.prow(r, link, b, P, qx, qy, qz, nx, ny, nz, c);
       let ax = Math.abs(nx) < 0.7 ? 0 : 0, ay = -nz, az = ny; if (Math.abs(nx) > 0.7) { ax = nz; ay = 0; az = -nx; } const l = Math.hypot(ax, ay, az); ax /= l; ay /= l; az /= l;
-      const mu = link === 1 || (link === 0 && c.collider[j] > 1) ? 0.7 : 0.32, r1 = this.fric(-1, 0, 2e-7, mu, r, -1); this.prow(r1, link, b, P, qx, qy, qz, ax, ay, az, c);
+      const mu = link === 1 || (link === 0 && c.collider[j] > 1) ? 0.7 : this.forks && link === 3 ? (c.lp[j3 + 2] > FK.length - 0.4 ? 0.14 : 0.45) : 0.32, r1 = this.fric(-1, 0, 2e-7, mu, r, -1); this.prow(r1, link, b, P, qx, qy, qz, ax, ay, az, c);
       const r2 = this.fric(-1, 0, 2e-7, mu, r, r1); this.prow(r2, link, b, P, qx, qy, qz, ny * az - nz * ay, nz * ax - nx * az, nx * ay - ny * ax, c);
       if (first) {
         let vn = V[0] * nx + V[1] * ny + V[2] * nz; if (b >= 0) vn -= c.v[b * 6] * nx + c.v[b * 6 + 1] * ny + c.v[b * 6 + 2] * nz;
@@ -587,15 +608,16 @@ export class Machine {
   step(dt: number, c: Controls, pw: PropWorld): void {
     const { nu, v, rhs0, R, jq } = this; this.time += dt;
     for (const k of [this.front, this.rear]) { // payload rides in the bucket
-      const i = k.link, m = k.mass; this.mass[i] = MASS[i] + m;
-      const px = 0, py = k.front ? 0.3 + 0.1 * k.fill : 0.05, pz = k.front ? 0.45 : -0.45, T = MASS[i] + m; this.lcom[i * 3] = px; this.lcom[i * 3 + 1] = (COM[i][1] * MASS[i] + py * m) / T; this.lcom[i * 3 + 2] = (COM[i][2] * MASS[i] + pz * m) / T;
+      const i = k.link, m = k.mass, B = this.base[i], Cm = this.com[i]; this.mass[i] = B + m;
+      const px = 0, py = k.front ? 0.3 + 0.1 * k.fill : 0.05, pz = k.front ? 0.45 : -0.45, T = B + m; this.lcom[i * 3] = px; this.lcom[i * 3 + 1] = (Cm[1] * B + py * m) / T; this.lcom[i * 3 + 2] = (Cm[2] * B + pz * m) / T;
     }
     this.kin(); this.tools(dt); this.inertia(dt); this.nr = 0;
     for (let i = 0; i < NB; i++) { let s = 0; for (let j = 0; j < NB; j++) s += this.M[i * NB + j] * nu[j]; rhs0[i] = s - dt * this.h[i]; }
+    if (this.kick !== 0) { const k = this.rear, r = this.row(-1, 0, 0, 0, 0); this.jac(r, k.link, k.c[0], k.c[1], k.c[2], -k.tw[0], -k.tw[1], -k.tw[2]); for (let i = 0; i < NB; i++) rhs0[i] += this.JR[r * N + i] * this.kick; this.kick = 0; this.nr = 0; }
     this.hydraulics(dt, c); this.driveline(dt, c); this.tyres(dt, c); this.points(dt); this.cutting(dt); pw.begin(dt); this.propRows(dt, pw.c);
     const lim = this.t.half - 2.2; // fence at the edge of the map
     for (let a = 0; a < 3; a += 2) if (Math.abs(this.p[a]) > lim) { const s = -Math.sign(this.p[a]), r = this.row(-1, (Math.abs(this.p[a]) - lim) * 3, 1e-7, 0, 1e9); this.JR[r * N + a] = s; }
-    this.solve(dt, pw.c); pw.end(dt);
+    this.solve(dt, pw.c); pw.end(dt); { const k = pw.c; for (let j = 0; j < k.n; j++) k.f[j] = k.r[j] >= 0 ? this.lam[k.r[j]] / dt : 0; }
     for (let i = 0; i < N; i++) nu[i] = v[i];
     let s = Math.hypot(nu[0], nu[1], nu[2]); if (s > 18) for (let i = 0; i < 3; i++) nu[i] *= 18 / s;
     s = Math.hypot(nu[3], nu[4], nu[5]); if (s > 5) for (let i = 3; i < 6; i++) nu[i] *= 5 / s;
@@ -616,7 +638,7 @@ export class Machine {
       const y = CYL[i], d = y.dof, f = sat[d] > 0 ? thi[d] : sat[d] < 0 ? tlo[d] : D[d] * (tt[d] - nu[d]); this.cylT[i] = f; this.rates[i] = nu[d];
       const s = this.spool[i], F = s > 0 ? y.fp : y.fm, P = this.tuning.hydPressure; if (Math.abs(s) > 0.05) { if (f * s > 0) pr = Math.max(pr, Math.min(1, Math.abs(f) / (F * P))); if (f * s > 0 && Math.abs(f) > F * P * 0.97 && Math.abs(nu[d]) < Math.abs(tt[d]) * 0.5) rel = true; if (this.stopFlag[i] && i !== 2) { pr = 1; rel = true; } }
     }
-    this.reliefT = rel ? this.reliefT + dt : 0; this.relief = this.reliefT > 0.12; pr = Math.max(0.06, pr) * (this.we > 30 ? 1 : 0); this.hydP += (pr - this.hydP) * Math.min(1, dt * 20);
+    this.reliefT = rel ? this.reliefT + dt : 0; this.relief = this.reliefT > 0.12; pr = Math.max(0.06, 0.65 * Math.min(1, this.hammerFlow * 1.5), pr) * (this.we > 30 ? 1 : 0); this.hydP += (pr - this.hydP) * Math.min(1, dt * 20);
     for (let w = 0, r = 0; w < 4; w++) {
       if (!this.wcon[w]) continue;
       while (r < this.nr && this.slot[r] !== S.wheel + w * 6) r++;

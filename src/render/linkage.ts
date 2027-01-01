@@ -7,6 +7,8 @@ export const add = (p: P2, q: P2): P2 => [p[0] + q[0], p[1] + q[1]];
 const len = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const L = SPEC.loader, B = SPEC.backhoe;
 
+/** Ear on the fork carriage, behind the rack so the load can sit flat against it. Stays inside the same linkage and ram travel. */
+export const FORK_EAR: P2 = [0.36, 1.75];
 export const ANCH = {
   // loader, arm frame: origin pivot, a along pivot -> bucket pin
   liftBase: [0.327, -0.902] as P2, liftArm: [1.55, 0.6] as P2, elbow: [1.72, 0.68] as P2,
@@ -24,8 +26,8 @@ function fourBar(P: P2, H: P2, r: number, l: number): P2 {
 }
 const ear = (e: P2, ang: number): P2 => [e[0] * Math.cos(e[1] + ang), e[0] * Math.sin(e[1] + ang)];
 /** Loader linkage in the arm frame. */
-export function tiltLinkage(bucket: number) {
-  const H = add([L.armLength, 0], ear(ANCH.tiltEar, bucket));
+export function tiltLinkage(bucket: number, at: P2 = ANCH.tiltEar) {
+  const H = add([L.armLength, 0], ear(at, bucket));
   return { K: fourBar(ANCH.tiltPivot, H, ANCH.tiltRocker, ANCH.tiltLink), H };
 }
 /** Backhoe bucket linkage in the dipper frame. */

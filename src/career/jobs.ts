@@ -22,7 +22,7 @@ const EARTH: SiteDef['layers'] = [{ soil: 'topsoil', thickness: 0.3 }, { soil: '
 const SANDY: SiteDef['layers'] = [{ soil: 'topsoil', thickness: 0.2 }, { soil: 'sand', thickness: 3 }, { soil: 'clay', thickness: 99 }];
 const STONY: SiteDef['layers'] = [{ soil: 'gravel', thickness: 2.5 }, { soil: 'rock', thickness: 99 }];
 
-// ---------- the eighteen jobs ----------
+// ---------- the hand-made jobs ----------
 export const JOBS: JobDef[] = [
   // ===== 1 Old Biscuit =====
   {
@@ -176,6 +176,33 @@ export const JOBS: JobDef[] = [
       markers: [rect('burn', 'place', 0, 17, 7, 4, 'Burn patch')],
     },
   },
+  {
+    id: 'feed', chapter: 2, title: 'Feed Day', client: 'Kola Abara', teaches: 'Pallet forks', fee: 500, par: 260, tools: ['forks'], lend: ['forks'],
+    brief: [
+      { who: 'client', name: 'Kola Abara', text: 'The feed came. The driver put it where he stopped, which is where the cows are not.' },
+      { who: 'dev', text: 'I have hung my forks on her for the day. They are on loan. I know exactly how straight they are.' },
+      { who: 'nora', text: 'Tines flat and low, drive right in, tip back, then lift. Carry it by your knees, not over your head.' },
+    ],
+    radio: [
+      { stage: 1, line: { who: 'nora', text: 'If the back wheels feel light, they are. Put it down and have a think.' } },
+    ],
+    done: [
+      { who: 'client', name: 'Kola Abara', text: 'Two pallets, no split bags. The last man left a trail. The crows still ask about him.' },
+      { who: 'dev', text: 'Still straight. You may borrow my spanners one day. Not soon.' },
+    ],
+    tips: [{ stage: 1, tip: 'forksIn' }, { stage: 1, tip: 'forksLift' }, { stage: 1, tip: 'forksDown' }],
+    objectives: [{ id: 'p', stage: 1, kind: 'place', marker: 'store', props: ['p1', 'p2'], count: 2, text: 'Carry both pallets to the store' }],
+    site: {
+      id: 'feed', name: 'Abara Farm, yard', seed: 24, biome: 'farm', hour: 7.5, weather: 'clear', wetness: 0.2, layers: EARTH,
+      ground: [road(3, 3, 17, 14, 'gravel', 0.15)],
+      props: [
+        p('p1', 'pallet', -3, 9), p('p2', 'pallet', 1.5, 9.5), p('shed', 'shed', 19, -3, Q), p('shed2', 'shed', 19, 2, Q), p('brl', 'barrel', 16, 7.5), p('brl2', 'barrel', 16.6, 8.4, 0.5), p('log', 'log', -16, -8, 0.7),
+        ...fence('fn', -25, 22, 20, 'x'), ...fence('fw', -25, -18, 16, 'z'), ...trees('t', [-30, 8], [-12, 28], [20, 28], [30, -12], [6, -24], [-14, -24]),
+      ],
+      spawn: { x: 0, z: 0, yaw: 0 },
+      markers: [rect('store', 'place', 12, 1, 2.4, 2.6, 'Feed store')],
+    },
+  },
   // ===== 3 What Lies Under =====
   {
     id: 'footings', chapter: 3, title: 'Two Footings', client: 'Larch Close Homes', teaches: 'Accurate depth', fee: 620, par: 480,
@@ -244,6 +271,37 @@ export const JOBS: JobDef[] = [
       markers: [rect('pit', 'dig', 0, -5.6, 0.7, 0.7, 'Septic pit', { depth: 1.2 })],
     },
   },
+  {
+    id: 'patio', chapter: 3, title: 'The Old Patio', client: 'Larch Close, number 9', teaches: 'The breaker', fee: 760, par: 420, tools: ['breaker'], lend: ['breaker'],
+    brief: [
+      { who: 'client', name: 'Number 9', text: 'My uncle poured that patio in one weekend. He did not believe in doing things twice.' },
+      { who: 'dev', text: 'So I am lending you the breaker. She goes where the back bucket was. Keep the point upright and lean on it.' },
+      { who: 'nora', text: 'Crack the whole slab. Then turn round and take the rubble off with the front bucket.' },
+    ],
+    radio: [
+      { stage: 1, line: { who: 'dev', text: 'Press first, then hammer. If she rattles in thin air, that is my bushes you are spending.' } },
+      { stage: 2, line: { who: 'nora', text: 'That is a slab no longer. Legs up, come round, and scoop it off. Tip it in the patch.' } },
+    ],
+    done: [
+      { who: 'client', name: 'Number 9', text: 'There was a newspaper under it. He had done the crossword and got it wrong.' },
+      { who: 'dev', text: 'Point is still sharp. I can sell you one just like it, if you ever stop buying paint.' },
+    ],
+    tips: [{ stage: 1, tip: 'breakStand' }, { stage: 1, tip: 'breakPress' }, { stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'stabsUp' }],
+    objectives: [
+      { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.14, frac: 0.85, text: 'Break up the patio' },
+      { id: 'h', stage: 2, kind: 'heap', marker: 'tip', m3: 0.4, text: 'Scoop the rubble into the patch' },
+    ],
+    site: {
+      id: 'patio', name: 'Larch Close, number 9', seed: 34, biome: 'suburb', hour: 10.5, weather: 'clear', wetness: 0.15, layers: EARTH,
+      ground: [road(0, 24, 39, 3.2), road(0, -5, 1.3, 1, 'concrete', 0.14)],
+      props: [
+        p('house', 'house', -15, -14, 0.1), p('house2', 'house', 22, -12), p('shed', 'shed', 13, -17), ...fence('fb', -14, -22, 11, 'x'), ...trees('t', [-26, 8], [27, 8], [3, -28], [-20, 14]),
+        p('car', 'car', -12, 19.5, Q), p('lamp', 'lamp', 4, 19.5), p('loo', 'portaloo', -11, 9), p('brk', 'bricks', -12, 5), p('pal', 'pallet', -13, 2.5),
+      ],
+      spawn: { x: 0, z: 0, yaw: 0 },
+      markers: [rect('slab', 'dig', 0, -5, 1.2, 0.9, 'Patio', { depth: 0.14 }), rect('tip', 'dump', 10, -6, 2.6, 3.4, 'Tip here')],
+    },
+  },
   // ===== 4 Stone =====
   {
     id: 'hopper', chapter: 4, title: 'By the Tonne', client: 'Gannet Quarry', teaches: 'Fast truck loading', fee: 900, par: 420,
@@ -307,6 +365,37 @@ export const JOBS: JobDef[] = [
       props: [p('pump', 'container', 14, 6), p('pp1', 'pipe', 10, -2, 1.2), p('pp2', 'pipe', 11, -3, 1.3), p('b1', 'boulder', -12, -8), p('b2', 'boulder', -13, -6.5), p('lamp', 'lamp', 9, 4), p('loo', 'portaloo', 15, 11), ...cones('c', [-5, -2], [5, -2])],
       spawn: { x: 0, z: 1, yaw: 0 },
       markers: [rect('sump', 'dig', 0, -4.8, 0.65, 0.65, 'Sump', { depth: 1.1 }), rect('ch', 'dig', 0, -6.9, 0.35, 1.2, 'Channel', { depth: 0.5 })],
+    },
+  },
+  {
+    id: 'rib', chapter: 4, title: 'The Hard Rib', client: 'Gannet Quarry', teaches: 'Changing tools on site', fee: 1120, par: 480, tools: ['breaker'],
+    brief: [
+      { who: 'nora', text: 'They want a pipe trench across the bench, and there is a rib of rock lying right along the line.' },
+      { who: 'nora', text: 'Break it first. Then stop, pause, and put the digging bucket back on. A breaker is a poor spoon.' },
+      { who: 'wilk', text: 'The last crew used language on it. The rock did not mind.' },
+    ],
+    radio: [
+      { stage: 1, line: { who: 'nora', text: 'Start at the near end and work away from you, a boot length at a time.' } },
+      { stage: 2, line: { who: 'nora', text: 'She is rubble. Pause, swap the breaker for the bucket, and dig it out.' } },
+    ],
+    done: [
+      { who: 'wilk', text: 'I drove over the pipe with nine tonnes on. It did not notice. I did not breathe.' },
+      { who: 'nora', text: 'Two tools, one hole, no swearing on the radio. You are getting expensive.' },
+    ],
+    tips: [{ stage: 1, tip: 'breakStand' }, { stage: 1, tip: 'breakPress' }, { stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'swapTool' }],
+    objectives: [
+      { id: 'b', stage: 1, kind: 'break', marker: 'rib', depth: 0.28, frac: 0.94, text: 'Break the rock, 0.28\u00a0m' },
+      { id: 't', stage: 2, kind: 'trench', marker: 'tr', depth: 0.6, text: 'Dig the trench, 0.6\u00a0m' },
+    ],
+    site: {
+      id: 'rib', name: 'Gannet Quarry, middle bench', seed: 44, biome: 'quarry', hour: 16.5, weather: 'cloudy', wetness: 0.15, layers: [{ soil: 'clay', thickness: 2.4 }, { soil: 'rock', thickness: 99 }],
+      ground: [rough(0.03, 9), road(0, -5.2, 0.5, 0.75, 'rock', 0.28)],
+      props: [
+        p('pp1', 'pipe', 9, 3, 0.3), p('pp2', 'pipe', 9.4, 4.2, 0.35), p('box', 'container', -20, -12, Q), p('loo', 'portaloo', -17, -6), p('b1', 'boulder', 13, -13), p('b2', 'boulder', 15, -12), p('b3', 'boulder', 14, -10.5), p('lamp', 'lamp', -9, 8),
+        ...cones('c', [-3.5, -11], [3.5, -11]), p('w1', 'barrier', -4, 16), p('w2', 'barrier', 0, 16), p('w3', 'barrier', 4, 16), p('truck', 'truck', 18, 12, 0.5),
+      ],
+      spawn: { x: 0, z: 0, yaw: 0 },
+      markers: [rect('rib', 'dig', 0, -5.2, 0.6, 0.85, 'Rock', { depth: 0.28 }), rect('tr', 'dig', 0, -5.3, 0.35, 1.5, 'Trench', { depth: 0.6 })],
     },
   },
   // ===== 5 Night Shift =====
@@ -382,6 +471,32 @@ export const JOBS: JobDef[] = [
       markers: [rect('fill', 'grade', 4, 0, 1.6, 1.6, 'Fill level', { level: 0 })],
     },
   },
+  {
+    id: 'pipes', chapter: 5, title: 'Night Delivery', client: 'County Highways', teaches: 'Long loads in tight places', fee: 1550, par: 320, tools: ['forks'],
+    brief: [
+      { who: 'imani', text: 'The pipe lorry came an hour early and left them in the live lane. It opens at six.' },
+      { who: 'imani', text: 'Two of them on the rack area inside the barriers, please. The third can wait for the day shift.' },
+      { who: 'nora', text: 'They are three metres long and you are not. Get the middle of the pipe on the forks and turn wide.' },
+    ],
+    radio: [
+      { stage: 1, line: { who: 'nora', text: 'Tip back a touch before you lift, or it will roll off and go to the seaside.' } },
+    ],
+    done: [
+      { who: 'imani', text: 'Lane clear at ten to six. I saw the first car go through. He waved. I think it was a wave.' },
+    ],
+    tips: [{ stage: 1, tip: 'forksLong' }, { stage: 1, tip: 'forksDown' }],
+    objectives: [{ id: 'p', stage: 1, kind: 'place', marker: 'rack', props: ['p1', 'p2', 'p3'], count: 2, text: 'Carry two pipes to the rack' }],
+    site: {
+      id: 'pipes', name: 'Route 9, northbound', seed: 54, biome: 'highway', hour: 4.5, weather: 'clear', wetness: 0.15, layers: EARTH,
+      ground: [road(0, 6, 5, 39), road(14, 0, 9, 9, 'gravel', 0.15)],
+      props: [
+        p('p1', 'pipe', 0, 9), p('p2', 'pipe', 0.3, 11, 0.04), p('p3', 'pipe', -0.2, 13, -0.03), p('b1', 'barrier', 7, 8.5, Q), p('b2', 'barrier', 7, 11, Q), p('b3', 'barrier', 7, -8.5, Q), p('b4', 'barrier', 7, -11, Q), ...cones('c', [-4.4, 4], [-4.4, 9], [-4.4, 14], [-4.4, -4]),
+        p('lp1', 'lamp', -7, 2), p('lp2', 'lamp', -7, 18), p('lp3', 'lamp', 21, 11), p('sg', 'sign', -3.5, 19), p('box', 'container', 21, -6), ...trees('t', [-16, 10], [-20, -12], [28, 18], [24, -20]),
+      ],
+      spawn: { x: 0, z: 0, yaw: 0 },
+      markers: [rect('rack', 'place', 14.5, 0.5, 3, 3.2, 'Pipe rack')],
+    },
+  },
   // ===== 6 The Cut =====
   {
     id: 'seawall', chapter: 6, title: 'Blocks for the Wall', client: 'Saltmere harbour', teaches: 'Heavy loads, placed', fee: 1900, par: 180,
@@ -448,6 +563,36 @@ export const JOBS: JobDef[] = [
       props: [p('lp1', 'lamp', -6, -6), p('lp2', 'lamp', 6, -6), p('lp3', 'lamp', 7, 6), p('box', 'container', 18, 8), p('truck', 'truck', -16, 10, 0.4), p('car', 'car', -22, 14), p('car2', 'car', 20, 16, 0.5), p('b1', 'barrier', -5, 10), p('b2', 'barrier', 0, 10.5), p('log', 'log', 9, -2, 0.8)],
       spawn: { x: 0, z: -4.5, yaw: 0 },
       markers: [rect('tr', 'dig', 0, -9.3, 0.4, 2.3, 'The cut', { depth: 0.8 })],
+    },
+  },
+  {
+    id: 'slipway', chapter: 6, title: 'Low Tide', client: 'Saltmere harbour', teaches: 'Both tools at once', fee: 2400, par: 420, tools: ['breaker', 'forks'],
+    brief: [
+      { who: 'client', name: 'Harbour master', text: 'The sea has gone back where it lives. It left the old slipway in pieces, except for the piece in the way.' },
+      { who: 'nora', text: 'Breaker on the back, forks on the front. Crack the slab, then bring the stone across for the new wall.' },
+      { who: 'nora', text: 'No clock on this one, boss. Nobody is drowning. Enjoy it.' },
+    ],
+    radio: [
+      { stage: 1, line: { who: 'dev', text: 'Look at her. Both ends working. I welded half of that, you know.' } },
+      { stage: 2, line: { who: 'client', name: 'Harbour master', text: 'Both pallets by the line, please. The stone is heavy. So was the last lot, and look where it went.' } },
+    ],
+    done: [
+      { who: 'client', name: 'Harbour master', text: 'The wall gets a plaque. We put your name on it. We spelled it right, we checked.' },
+      { who: 'nora', text: 'I came down to see it. First site I have stood on in two years. Good work looks better in person.' },
+    ],
+    tips: [{ stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'stabsUp' }, { stage: 2, tip: 'forksIn' }],
+    objectives: [
+      { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.16, frac: 0.85, text: 'Break up the slab' },
+      { id: 'p', stage: 2, kind: 'place', marker: 'line', props: ['b1', 'b2'], count: 2, text: 'Bring both pallets to the wall' },
+    ],
+    site: {
+      id: 'slipway', name: 'Saltmere slipway', seed: 64, biome: 'coast', hour: 8, weather: 'clear', wetness: 0.3, layers: [{ soil: 'sand', thickness: 0.3 }, { soil: 'clay', thickness: 99 }],
+      ground: [road(3, 4, 18, 14, 'gravel', 0.2), road(0, -5, 1.2, 0.9, 'concrete', 0.16)],
+      props: [
+        p('b1', 'pallet', -3.5, 10), p('b2', 'pallet', 1.5, 10.5), p('w1', 'wall', 17, 9, Q), p('w2', 'wall', 17, 13, Q), p('w3', 'wall', 17, -6, Q), p('box', 'container', -16, -10, Q), p('lamp', 'lamp', -10, 15), p('car', 'car', -14, 18, 0.4), p('brl', 'barrel', -12, -6), p('log', 'log', 9, -14, 0.3), p('shed', 'shed', 20, 20),
+      ],
+      spawn: { x: 0, z: 0, yaw: 0 },
+      markers: [rect('slab', 'dig', 0, -5, 1.1, 0.8, 'Slab', { depth: 0.16 }), rect('line', 'place', 12, 1.5, 2.6, 2.8, 'New wall')],
     },
   },
 ];

@@ -65,7 +65,7 @@ B.beeper = () => { // 1 s: half on, half off
   return x; };
 B.horn = () => { const { x, n, r } = loopBuf(1, 126); for (const f of [392, 494]) for (let h = 1; h < 11; h++) for (let i = 0; i < n; i++) x[i] += Math.sin((2 * Math.PI * f * h * i) / SR + h * 1.7 + f) * (h === 3 || h === 4 ? 0.9 : 0.6) / h ** 0.75; layer(x, r, 1600, 1, 0.05); return bed(x, 0.2); };
 B.crank = bakeCrank; B.catch = bakeCatch; B.shutdown = bakeShutdown; B.engine = bakeEngine; B.exhaustIR = exhaustIR; B.blockIR = blockIR;
-B.noise = () => bed(white(4 * SR, rng(9)), 0.2);
+B.noise = () => bed(white(2 * SR, rng(9)), 0.2);
 
 // ---------- one-shots ----------
 function modal(sec: number, seed: number, modes: number[][], o: { thud?: number; click?: number; grit?: number; lp?: number; spread?: number } = {}): Float32Array {
@@ -107,6 +107,40 @@ B.groan = () => { // steel under strain: slow stick-slip through arm modes
 B.pad = () => modal(0.5, 316, [[96, 0.14, 0.6], [228, 0.1, 0.45], [472, 0.08, 0.3], [960, 0.05, 0.15]], { thud: 0.6, click: 0.25, grit: 0.15 });
 variants('clod', (v) => { const r = rng(320 + v), x = buf(0.34); ping(x, 8, 130, 0.07, 0.25, false, 0.6); for (let i = 0; i < 7; i++) thwack(x, r, i * 0.03 + 0.014 * r(), logRange(r, 1100, 2100), 1.6, 0.002, range(r, 0.025, 0.05), (i ? 0.75 : 1) * range(r, 0.5, 1) * (1 - i * 0.07)); return shot(x); }, 3);
 variants('bed_boom', (v) => modal(1, 330 + v, [[78, 0.4, 0.6], [124, 0.45, 0.7], [197, 0.5, 0.6], [306, 0.4, 0.5], [470, 0.3, 0.35], [742, 0.2, 0.2]], { thud: 0.35, grit: 0.35, spread: 0.05 }));
+// ---------- attachments ----------
+/** One breaker blow, 0.2 s: piston on chisel (ring), what the chisel stands in (body), and grit. Kept out of 3-5 kHz, where repetition hurts. */
+function blow(seed: number, ring: number[][], body: number[][], click: number, grit: number, top: number): Float32Array {
+  const r = rng(seed), x = buf(0.2);
+  for (const [f, d, g] of ring) ping(x, 6, f * range(r, 0.985, 1.015), d, g * range(r, 0.8, 1.2));
+  for (const [f, q, d, g] of body) thwack(x, r, 0, f, q, 0.0012, d, g);
+  if (click) burst(x, 4, 0.008, click, 3800, r, false, 0.0002);
+  for (let i = 0; i < 6 && grit; i++) thwack(x, r, 0.02 + 0.1 * r(), logRange(r, 1200, 2600), 2, 0.0006, 0.018, grit * r());
+  return shot(biquad(x, 'lp', top, 0.6), 0.9, 0.03);
+}
+variants('blow_rock', (v) => blow(700 + v, [[1120, 0.07, 0.5], [1870, 0.055, 0.42], [2740, 0.035, 0.2]], [[620, 1, 0.06, 0.7], [210, 0.8, 0.07, 0.5]], 0.6, 0.35, 5200), 3);
+variants('blow_concrete', (v) => blow(710 + v, [[1420, 0.04, 0.3], [2280, 0.03, 0.25]], [[440, 3.2, 0.13, 1], [830, 3, 0.09, 0.8], [160, 0.9, 0.08, 0.4]], 0.7, 0.45, 5200), 3); // the slab answers, hollow
+variants('blow_asphalt', (v) => blow(720 + v, [[980, 0.03, 0.22]], [[530, 1, 0.055, 1], [230, 0.8, 0.07, 0.6]], 0.25, 0.15, 2600), 2);
+variants('blow_soil', (v) => blow(730 + v, [[900, 0.025, 0.1]], [[330, 0.8, 0.08, 1], [620, 0.9, 0.05, 0.35]], 0.06, 0, 1500), 2);
+variants('blow_blank', (v) => blow(740 + v, [[545, 0.1, 0.75], [1310, 0.085, 0.6], [2120, 0.06, 0.32]], [[1000, 0.8, 0.02, 0.4]], 0.45, 0, 4600), 2); // nothing under the point: the housing rings like a dropped pipe
+variants('crack', (v) => { const r = rng(750 + v), x = buf(0.7); for (let i = 0; i < 7; i++) { const t = i ? 0.02 + 0.22 * r() ** 1.3 : 0, a = i ? range(r, 0.25, 0.7) : 1; thwack(x, r, t, logRange(r, 900, 2400), 1, 0.0004, range(r, 0.02, 0.05), a); thwack(x, r, t, 340, 1, 0.001, 0.09, a * 0.6); } for (let i = 0; i < 14; i++) ping(x, Math.round((0.12 + 0.4 * r()) * SR), logRange(r, 700, 2600), 0.03, 0.14 * r()); return shot(x, 0.9, 0.08); });
+B.crack_soft = () => { const r = rng(755), x = buf(0.5); for (let i = 0; i < 6; i++) thwack(x, r, 0.035 * i + 0.02 * r(), logRange(r, 380, 950), 1.2, 0.002, 0.07, i ? range(r, 0.3, 0.7) : 1); return shot(x, 0.9, 0.06); };
+B.tine_slide = () => { // steel drawn along rough timber: a hollow rasp with a little chatter
+  const { r, x, n } = loopBuf(2.2, 760), g = wobble(n, r, 9, 34); layer(x, r, 620, 1.4, 0.07); layer(x, r, 1450, 1.6, 0.06); layer(x, r, 2600, 1.2, 0.025); mul(x, g, 0.25);
+  layer(x, r, 300, 2, 0.035, 4, 14, 0.2); grains(x, r, 14, [380, 900], [0.015, 0.04], 1.5, 0.35, 0.5); return bed(x); };
+variants('timber_creak', (v) => { const r = rng(765 + v), x = buf(0.75); let t = 0.02, gap = 0.03; while (t < 0.6) { const e = Math.sin((t / 0.62) * Math.PI), at = Math.round(t * SR); for (const [f, g] of [[310, 0.5], [585, 0.6], [940, 0.45], [1510, 0.2]]) ping(x, at, f * (1 + 0.25 * t), 0.028, g * e * range(r, 0.5, 1)); gap *= range(r, 0.86, 1.1); t += Math.max(0.007, gap); } return shot(x, 0.85, 0.05); });
+B.fork_take = () => modal(0.5, 770, [[205, 0.16, 0.5], [430, 0.16, 0.5], [815, 0.12, 0.45], [1390, 0.08, 0.25]], { thud: 0.3, click: 0.25 });
+variants('setdown_wood', (v) => { const r = rng(775 + v), x = buf(0.5); for (const [t, a] of [[0, 1], [0.055 + 0.02 * v, 0.55]]) { const at = Math.round(t * SR) + 6; for (const [f, d, g] of [[118, 0.13, 0.5], [262, 0.1, 0.5], [455, 0.08, 0.5], [790, 0.05, 0.35]]) ping(x, at, f * range(r, 0.95, 1.05), d, g * a); thwack(x, r, t, 560, 1, 0.001, 0.07, a * 0.8); } return shot(x, 0.9, 0.05); });
+B.rack_rattle = () => { const { r, x } = loopBuf(3.4, 780); // chain links and a loose carriage: small, irregular, mid-range clinks
+  for (let i = 0; i < 74; i++) { const at = Math.floor(r() * x.length), a = r() ** 1.8; for (const f of [logRange(r, 900, 1500), logRange(r, 1900, 2900)]) ping(x, at, f, range(r, 0.02, 0.055), a * 0.5, true); burst(x, at, 0.005, a * 0.5, 4200, r, true); }
+  for (let i = 0; i < 11; i++) { const at = Math.floor(r() * x.length), a = range(r, 0.3, 0.8); for (const f of [330, 610, 1040]) ping(x, at, f * range(r, 0.96, 1.04), 0.09, a * 0.4, true); } return bed(x); };
+variants('rack_clank', (v) => modal(0.4, 785 + v, [[336, 0.14, 0.55], [640, 0.16, 0.5], [1085, 0.13, 0.4], [1760, 0.08, 0.2]], { click: 0.35, thud: 0.1, spread: 0.05 }));
+/** Changing tools: two pins driven out, hose couplings spat and snapped home, pins back in. */
+B.ui_swap = () => {
+  const r = rng(790), x = buf(1.75), pin = (t: number, g: number, f: number) => { const at = Math.round(t * SR); for (const [k, d] of [[1, 0.13], [2.37, 0.1], [4.1, 0.06]]) ping(x, at, f * k, d, (g * 0.5) / Math.sqrt(k)); burst(x, at, 0.012, g * 0.6, 3200, r); ping(x, at, 150, 0.07, g * 0.5, false, 0.7); };
+  pin(0.01, 0.6, 430); pin(0.17, 0.8, 405);
+  const hiss = biquad(white(x.length, r), 'bp', 2300, 0.7); for (let i = 0; i < x.length; i++) { const t = i / SR - 0.42, u = t - 0.36; x[i] += hiss[i] * ((t > 0 && t < 0.3 ? Math.min(1, t * 90) * Math.exp(-t * 13) * 0.9 : 0) + (u > 0 && u < 0.2 ? Math.min(1, u * 90) * Math.exp(-u * 22) * 0.5 : 0)); }
+  for (const t of [0.7, 0.92]) { const at = Math.round(t * SR); burst(x, at, 0.008, 0.6, 4200, r); ping(x, at, 1250, 0.03, 0.35); ping(x, at, 2050, 0.02, 0.2); }
+  pin(1.18, 0.75, 372); pin(1.36, 1, 350); return shot(x, 0.85, 0.15); };
 // utilities
 B.water_burst = () => { const r = rng(340), x = buf(1.6), a = biquad(white(x.length, r), 'bp', 1100, 0.4), b = biquad(white(x.length, r), 'lp', 300); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] = (a[i] * 1.2 + b[i] * 1.5) * Math.min(1, t * 200) * (Math.exp(-t * 2.2) + 0.9 * Math.exp(-t * 18)); } ping(x, 10, 110, 0.2, 1, false, 0.5); return shot(x, 0.9, 0.3); };
 B.water = () => { const { r, x } = loopBuf(3, 341); layer(x, r, 1500, 0.4, 0.09, 3, 12, 0.6); layer(x, r, 380, 0.6, 0.05, 3, 14, 0.3); grains(x, r, 120, [420, 1900], [0.01, 0.03], 2.5, 0.25, 0.1, 1.5); return bed(x); };
@@ -114,11 +148,11 @@ B.zap = () => { const r = rng(342), x = buf(0.9); burst(x, 10, 0.12, 1.4, 6500, 
 B.buzz = () => { const { r, x, n } = loopBuf(2, 343); const g = wobble(n, r, 3, 12); for (let i = 0; i < n; i++) { const p = (i * 100) / SR % 1; x[i] = (p < 0.12 ? 1 : p > 0.5 && p < 0.58 ? -0.8 : 0) * (0.5 + 0.5 * g[i]) * 0.5; } biquad(x, 'bp', 900, 0.4, true); grains(x, r, 45, [2000, 7000], [0.002, 0.006], 2, 0.9, 1); return bed(x); };
 
 // ---------- ambience ----------
-B.wind = () => { const { r, x, n } = loopBuf(11, 401); for (const [f, g, a, b] of [[170, 0.1, 0.1, 0.5], [420, 0.06, 0.1, 0.8], [900, 0.03, 0.2, 1.2]]) { const w = biquad(white(n, r), 'bp', f, 0.7, true); mix(x, mul(scale(w, g / rmsOf(w)), wobble(n, r, a, b), 0.15)); } return bed(x); };
-B.leaves = () => { const { r, x, n } = loopBuf(7, 402); layer(x, r, 3100, 0.5, 0.06); mul(x, wobble(n, r, 0.15, 1.5), 0.05); return bed(x, 0.1); };
+B.wind = () => { const { r, x, n } = loopBuf(8, 401); for (const [f, g, a, b] of [[170, 0.1, 0.1, 0.5], [420, 0.06, 0.1, 0.8], [900, 0.03, 0.2, 1.2]]) { const w = biquad(white(n, r), 'bp', f, 0.7, true); mix(x, mul(scale(w, g / rmsOf(w)), wobble(n, r, a, b), 0.15)); } return bed(x); };
+B.leaves = () => { const { r, x, n } = loopBuf(5, 402); layer(x, r, 3100, 0.5, 0.06); mul(x, wobble(n, r, 0.15, 1.5), 0.05); return bed(x, 0.1); };
 B.crickets = () => { const { r, x } = loopBuf(4, 403); for (const [f, per, g, ph] of [[3900, 0.5, 0.5, 0], [4350, 0.4, 0.35, 0.13], [4700, 0.8, 0.25, 0.3]]) for (let t = ph; t < 4 - 0.01; t += per) for (let k = 0; k < 3; k++) { const at = Math.floor((t + k * 0.042) * SR), len = Math.round(0.03 * SR); for (let i = 0; i < len; i++) { const j = (at + i) % x.length; x[j] += g * Math.sin((2 * Math.PI * f * i) / SR) * Math.sin((Math.PI * i) / len) ** 2; } } layer(x, r, 4300, 3, 0.012); return bed(x, 0.06); };
-B.traffic = () => { const { r, x, n } = loopBuf(10, 404); layer(x, r, 140, 0.5, 0.1, 0.1, 0.6, 0.5); layer(x, r, 700, 0.5, 0.05, 0.1, 0.9, 0.35); return bed(biquad(x, 'lp', 1500, 0.6, true)); };
-B.surf = () => { const { r, x, n } = loopBuf(16, 405); const a = biquad(white(n, r), 'bp', 420, 0.4, true), b = biquad(white(n, r), 'bp', 2100, 0.4, true); for (let i = 0; i < n; i++) { const t = (i / n) * 2; let e = 0, h = 0; for (const [c, g] of [[0.35, 1], [1.28, 0.75]]) { let d = t - c; if (d < -1) d += 2; if (d > 1) d -= 2; const u = d < 0 ? Math.exp(-((d / 0.16) ** 2)) : Math.exp(-d * 3.2); e += u * g; h += (d < 0 ? Math.exp(-((d / 0.05) ** 2)) : Math.exp(-d * 2.3)) * g; } x[i] = a[i] * (0.15 + e) + b[i] * (0.04 + h * 0.6); } return bed(x); };
+B.traffic = () => { const { r, x, n } = loopBuf(7, 404); layer(x, r, 140, 0.5, 0.1, 0.1, 0.6, 0.5); layer(x, r, 700, 0.5, 0.05, 0.1, 0.9, 0.35); return bed(biquad(x, 'lp', 1500, 0.6, true)); };
+B.surf = () => { const { r, x, n } = loopBuf(13, 405); const a = biquad(white(n, r), 'bp', 420, 0.4, true), b = biquad(white(n, r), 'bp', 2100, 0.4, true); for (let i = 0; i < n; i++) { const t = (i / n) * 2; let e = 0, h = 0; for (const [c, g] of [[0.35, 1], [1.28, 0.75]]) { let d = t - c; if (d < -1) d += 2; if (d > 1) d -= 2; const u = d < 0 ? Math.exp(-((d / 0.16) ** 2)) : Math.exp(-d * 3.2); e += u * g; h += (d < 0 ? Math.exp(-((d / 0.05) ** 2)) : Math.exp(-d * 2.3)) * g; } x[i] = a[i] * (0.15 + e) + b[i] * (0.04 + h * 0.6); } return bed(x); };
 B.rain = () => { const { r, x } = loopBuf(4, 406); layer(x, r, 3800, 0.4, 0.06); layer(x, r, 900, 0.5, 0.025); grains(x, r, 260, [1400, 6500], [0.002, 0.007], 3, 0.35, 0.8); return bed(x, 0.1); };
 B.rain_roof = () => { const { r, x } = loopBuf(4, 407); layer(x, r, 700, 0.5, 0.03); grains(x, r, 170, [320, 1900], [0.008, 0.03], 2.5, 0.5, 0.35); return bed(x, 0.1); };
 B.quarry_hum = () => { const { r, x, n } = loopBuf(6, 408); layer(x, r, 110, 0.8, 0.08, 0.3, 2, 0.5); for (const f of [50, 100, 149, 201, 298]) for (let i = 0; i < n; i++) x[i] += 0.02 * Math.sin((2 * Math.PI * Math.round(f * 6) * i) / n); layer(x, r, 620, 0.7, 0.03, 4, 8, 0.1); return bed(x); };
@@ -194,3 +228,18 @@ B.m_reed = () => { const x = buf(1.8); let p = 0; for (let i = 0; i < x.length; 
 B.m_kick = () => { const x = buf(0.3); ping(x, 2, 130, 0.22, 1, false, 0.35); ping(x, 2, 260, 0.05, 0.3, false, 0.5); return shot(x); };
 B.m_brush = () => { const r = rng(606), x = biquad(white(Math.round(0.22 * SR), r), 'bp', 3000, 0.5); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.min(1, t * 120) * Math.exp(-t * 24); } return shot(x); };
 B.m_shaker = () => { const r = rng(607), x = biquad(white(Math.round(0.09 * SR), r), 'hp', 4200); for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.min(1, t * 60) * Math.exp(-t * 55); } return shot(x); };
+
+/**
+ * Bake by name, then drop dull sounds to half rate for half the memory. What is lost, and the images that
+ * playback interpolation adds, both stay about 38 dB or more below the sound itself.
+ */
+export function bakeSound(name: string): { rate: number; ch: Float32Array[] } {
+  const d = B[name](), ch = Array.isArray(d) ? d : [d], n = ch[0].length;
+  if (/IR$|^noise$|^engine$/.test(name) || n % 2) return { rate: SR, ch };
+  const over = (f: number) => rmsOf(biquad(biquad(ch[0].slice(), 'hp', f, 0.54), 'hp', f, 1.3)) / (rmsOf(ch[0]) || 1);
+  if (over(4000) > 0.06 || over(7000) > 0.012) return { rate: SR, ch };
+  const x = ch[0], y = new Float32Array(n / 2), taps = 31, h = new Float32Array(taps); let sum = 0;
+  for (let i = 0; i < taps; i++) { const k = i - 15, w = 0.5 + 0.5 * Math.cos((Math.PI * k) / 16); h[i] = (k ? Math.sin(Math.PI * k * 0.48) / (Math.PI * k) : 0.48) * w; sum += h[i]; }
+  for (let i = 0; i < y.length; i++) { let v = 0; for (let k = 0; k < taps; k++) { let j = 2 * i + k - 15; if (j < 0) j += n; else if (j >= n) j -= n; v += h[k] * x[j]; } y[i] = v / sum; }
+  return { rate: SR / 2, ch: [y] };
+}

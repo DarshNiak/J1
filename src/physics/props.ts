@@ -1,10 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PROPS, TRUCK_BED, type Bus, type PropKind, type PropState, type SiteDef } from '../contracts';
 import { SPEC } from '../spec';
+import { CHISEL } from './tools';
 import type { Extent } from './clear';
 import { shapeDist, TILE, TILES, type TerrainImpl } from './terrain';
 
 /** Contacts between machine links and props, refreshed after every world step and solved by the machine. */
+/** Collision groups, member bits << 16 | bits it meets: 1 ground, 2 stands on the ground, 4 props and machine. */
+const GROUND = 0x10002, FOOT = 0x20001, THING = 0x40004, BOTH = 0x60005;
 export const MAXC = 40, MAXB = 24;
 export class Contacts {
   n = 0;
@@ -13,13 +16,14 @@ export class Contacts {
   lq = new Float64Array(MAXC * 3);  // on the prop, prop frame (world frame when static)
   nr = new Float64Array(MAXC * 3);  // world, machine -> prop
   fresh = new Uint8Array(MAXC);
+  r = new Int32Array(MAXC); f = new Float64Array(MAXC); // solver row, and the push found there, N
   // movable bodies touched
   nb = 0;
   bp = new Float64Array(MAXB * 3); br = new Float64Array(MAXB * 9); com = new Float64Array(MAXB * 3);
   im = new Float64Array(MAXB); iI = new Float64Array(MAXB * 9);
   v = new Float64Array(MAXB * 6); v0 = new Float64Array(MAXB * 6);
 }
-interface P { s: PropState; rb: RAPIER.RigidBody; cols: RAPIER.Collider[]; r: number; mass: number; ii: [number, number, number]; cy: number; dyn: boolean; moving: boolean; vx: number; vy: number; vz: number; quiet: number; held: number }
+interface P { s: PropState; rb: RAPIER.RigidBody; cols: RAPIER.Collider[]; r: number; mass: number; ii: [number, number, number]; cy: number; dyn: boolean; moving: boolean; lift: number; up: boolean; upT: number; wedge: number; vx: number; vy: number; vz: number; quiet: number; held: number; nx: number[]; nz: number[] }
 
 export function qmat(x: number, y: number, z: number, w: number, o: Float64Array, a: number): void {
   const xx = x * x, yy = y * y, zz = z * z, xy = x * y, xz = x * z, yz = y * z, wx = w * x, wy = w * y, wz = w * z;
@@ -34,10 +38,12 @@ export class PropWorld {
   world: RAPIER.World; list: P[] = []; states: PropState[] = []; trucks: PropState[] = [];
   readonly c = new Contacts();
   private ground: RAPIER.RigidBody; private tiles: (RAPIER.Collider | null)[] = new Array(TILES * TILES).fill(null);
-  private tileAge = new Float64Array(TILES * TILES); private tmp = new Float32Array((TILE + 1) * (TILE + 1));
+  private tileWas: (Float32Array | null)[] = new Array(TILES * TILES).fill(null); private tileAge = new Float64Array(TILES * TILES); private tmp = new Float32Array((TILE + 1) * (TILE + 1));
   private linkBodies: (RAPIER.RigidBody | null)[] = []; private mcols: { col: RAPIER.Collider; link: number; id: number }[] = [];
   private time = 0; private used: P[] = []; private m = new Float64Array(9);
   private v3 = { x: 0, y: 0, z: 0 }; private q4 = { x: 0, y: 0, z: 0, w: 1 };
+  /** Bank volume of boulders and blocks broken into soil, m3. */
+  rubble = 0; private fx = 0; private fz = 1; private breaker = false; private forks = false;
   private boxes: Box[] = []; private near = false; private bucketW = 1; private parked = true;
 
   constructor(private t: TerrainImpl, private bus: Bus) { this.world = this.make(); this.ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); }
@@ -45,7 +51,7 @@ export class PropWorld {
 
   load(site: SiteDef, bucketW: number): void {
     this.world.free(); this.world = this.make(); this.ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-    this.tiles.fill(null); this.tileAge.fill(-1); this.list = []; this.states = []; this.trucks = []; this.time = 0; this.c.n = this.c.nb = 0;
+    this.tiles.fill(null); this.tileAge.fill(-1); this.list = []; this.states = []; this.trucks = []; this.time = 0; this.c.n = this.c.nb = 0; this.rubble = 0;
     for (const def of site.props) this.add(def);
     this.bucketW = bucketW; this.buildMachine();
   }
@@ -61,8 +67,23 @@ export class PropWorld {
     const quat = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
     const st: PropState = { def, pos: { x: def.x, y, z: def.z }, quat, loadVolume: 0, loadMass: 0 };
     const rb = this.world.createRigidBody((dyn ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed()).setTranslation(def.x, y, def.z).setRotation(quat).setLinearDamping(0.05).setAngularDamping(k.shape === 'box' ? 0.15 : k.shape === 'cyl' ? 12 : 1.6));
-    const cols: RAPIER.Collider[] = [];
-    const put = (d: RAPIER.ColliderDesc) => cols.push(this.world.createCollider(d.setFriction(0.65).setRestitution(0.02).setDensity(0), rb));
+    const cols = this.shapes(def, dyn, rb); if (dyn) this.feet(def, rb); if (def.kind === 'truck') this.trucks.push(st);
+    const m = k.mass, cy = def.kind === 'cone' ? 0.15 : def.kind === 'car' ? 0.5 : def.kind === 'sign' ? hy * 0.5 : hy;
+    const ii: [number, number, number] = k.shape === 'cyl' ? [m * hy * hy / 2, m * (hx * hx / 3 + hy * hy / 4), m * (hx * hx / 3 + hy * hy / 4)] : k.shape === 'ball' ? [0.4 * m * hx * hx, 0.4 * m * hx * hx, 0.4 * m * hx * hx] : [m * (hy * hy + hz * hz) / 3, m * (hx * hx + hz * hz) / 3, m * (hx * hx + hy * hy) / 3];
+    if (dyn) { rb.setAdditionalMassProperties(m, { x: 0, y: cy, z: 0 }, { x: ii[0], y: ii[1], z: ii[2] }, { x: 0, y: 0, z: 0, w: 1 }, true); }
+    this.states.push(st); this.list.push({ s: st, rb, cols, r: Math.hypot(hx, hy, hz) + 0.1, mass: m, ii, cy, dyn, moving: dyn, lift: 0, up: false, upT: 0, wedge: -9, vx: 0, vy: 0, vz: 0, quiet: 0, held: -9, nx: [0, 0], nz: [0, 0] });
+  }
+
+  /** Long cylinders against a fine ground mesh are slow, so they meet it through a row of balls: three times faster, same rolling. */
+  private feet(def: SiteDef['props'][number], rb: RAPIER.RigidBody): void {
+    const k = PROPS[def.kind], [hx, hy] = k.half, put = (d: RAPIER.ColliderDesc) => this.world.createCollider(d.setFriction(0.65).setRestitution(0.02).setDensity(0).setCollisionGroups(FOOT), rb);
+    if (k.shape === 'cyl') { const n = hx > 1 ? 5 : 3; for (let i = 0; i < n; i++) put(RAPIER.ColliderDesc.ball(hy).setTranslation((hx - hy) * (i / (n - 1) * 2 - 1), hy, 0)); }
+  }
+  /** Collision shapes of one prop. */
+  private shapes(def: SiteDef['props'][number], dyn: boolean, rb: RAPIER.RigidBody): RAPIER.Collider[] {
+    const k = PROPS[def.kind], [hx, hy, hz] = k.half, cols: RAPIER.Collider[] = [];
+    const pockets = this.forks && dyn && (def.kind === 'pallet' || def.kind === 'bricks');
+    const put = (d: RAPIER.ColliderDesc) => cols.push(this.world.createCollider(d.setFriction(0.65).setRestitution(0.02).setDensity(0).setCollisionGroups(dyn && (k.shape === 'cyl' || pockets) ? THING : BOTH), rb));
     const box = (x: number, yy: number, z: number, bx: number, by: number, bz: number) => put(RAPIER.ColliderDesc.cuboid(bx, by, bz).setTranslation(x, yy, z));
     const rootHalf = Math.SQRT1_2;
     if (def.kind === 'truck') {
@@ -70,7 +91,7 @@ export class PropWorld {
       box(0, B.floor - 0.1, zc, hx, 0.1, zh + 0.1); box(0, 0.75, 0, 0.5, 0.3, hz);
       for (const e of [-1, 1]) { box(e * (B.x[1] + 0.05), wy, zc, 0.05, wh, zh + 0.1); for (const z of [-2.9, -1.6, 2.7]) put(RAPIER.ColliderDesc.cylinder(0.15, 0.5).setRotation({ x: 0, y: 0, z: rootHalf, w: rootHalf }).setTranslation(e * 1.05, 0.5, z)); }
       box(0, wy, B.z[0] - 0.05, B.x[1], wh, 0.05); box(0, wy, B.z[1] + 0.05, B.x[1], wh, 0.05);
-      box(0, hy + 0.25, (B.z[1] + 0.2 + hz) / 2, hx, hy - 0.25, (hz - B.z[1] - 0.2) / 2); this.trucks.push(st);
+      box(0, hy + 0.25, (B.z[1] + 0.2 + hz) / 2, hx, hy - 0.25, (hz - B.z[1] - 0.2) / 2);
     } else if (def.kind === 'trench_box') { // open box: two walls and spreaders
       for (const e of [-1, 1]) { box(0, hy, e * (hz - 0.05), hx, hy, 0.05); box(e * (hx - 0.1), hy * 1.6, 0, 0.06, 0.06, hz - 0.1); box(e * (hx - 0.1), hy * 0.4, 0, 0.06, 0.06, hz - 0.1); }
     } else if (def.kind === 'buried_cable') { /* no body: cut it and it is gone */ }
@@ -78,17 +99,19 @@ export class PropWorld {
     else if (k.shape === 'ball') put(RAPIER.ColliderDesc.roundCuboid(hx * 0.5, hy * 0.5, hz * 0.5, hx * 0.42).setTranslation(0, hy * 0.92, 0));
     else if (def.kind === 'car') { box(0, 0.5, 0, hx, 0.32, hz); box(0, 1.1, -0.2, hx * 0.8, 0.32, hz * 0.5); }
     else if (def.kind === 'cone') { box(0, 0.03, 0, hx, 0.03, hz); put(RAPIER.ColliderDesc.cone(hy - 0.03, hx * 0.7).setTranslation(0, hy, 0)); }
+    else if (pockets) { // load on feet: fork pockets from all four sides
+      const P = 0.115, f = 0.06; put(RAPIER.ColliderDesc.roundCuboid(hx - 0.02, hy - P / 2 - 0.02, hz - 0.02, 0.02).setTranslation(0, hy + P / 2, 0));
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) put(RAPIER.ColliderDesc.roundCuboid(f - 0.02, P / 2 - 0.02, f - 0.02, 0.02).setTranslation(a * (hx - f), P / 2, b * (hz - f)));
+      put(RAPIER.ColliderDesc.roundCuboid(hx - 0.05, hy - 0.05, hz - 0.05, 0.05).setTranslation(0, hy, 0)); cols[cols.length - 1].setCollisionGroups(FOOT); // one plain block for the ground
+    }
     else if (k.mass >= 500 && dyn) put(RAPIER.ColliderDesc.roundCuboid(hx - 0.05, hy - 0.05, hz - 0.05, 0.05).setTranslation(0, hy, 0)); // chamfered, so a cutting edge can wedge underneath
     else box(0, hy, 0, hx, hy, hz);
-    const m = k.mass, cy = def.kind === 'cone' ? 0.15 : def.kind === 'car' ? 0.5 : def.kind === 'sign' ? hy * 0.5 : hy;
-    const ii: [number, number, number] = k.shape === 'cyl' ? [m * hy * hy / 2, m * (hx * hx / 3 + hy * hy / 4), m * (hx * hx / 3 + hy * hy / 4)] : k.shape === 'ball' ? [0.4 * m * hx * hx, 0.4 * m * hx * hx, 0.4 * m * hx * hx] : [m * (hy * hy + hz * hz) / 3, m * (hx * hx + hz * hz) / 3, m * (hx * hx + hy * hy) / 3];
-    if (dyn) { rb.setAdditionalMassProperties(m, { x: 0, y: cy, z: 0 }, { x: ii[0], y: ii[1], z: ii[2] }, { x: 0, y: 0, z: 0, w: 1 }, true); }
-    this.states.push(st); this.list.push({ s: st, rb, cols, r: Math.hypot(hx, hy, hz) + 0.1, mass: m, ii, cy, dyn, moving: dyn, vx: 0, vy: 0, vz: 0, quiet: 0, held: -9 });
+    return cols;
   }
 
   /** Ghosts: full contact manifolds, no forces from Rapier (solver group 0). The machine solver applies both sides. */
   private buildMachine(): void {
-    const C = SPEC.chassis, K = SPEC.cab, L = SPEC.loader, B = SPEC.backhoe, w = B.width / 2 * this.bucketW, F = SPEC.front, R = SPEC.rear, T = SPEC.halfTrack;
+    const C = SPEC.chassis, K = SPEC.cab, L = SPEC.loader, B = SPEC.backhoe, w = B.width / 2 * this.bucketW, F = SPEC.front, R = SPEC.rear, T = SPEC.halfTrack, K2 = SPEC.forks, H2 = SPEC.breaker;
     const mid = (a: number, b: number) => (a + b) / 2, hf = (a: number, b: number) => (b - a) / 2;
     const boxes: Box[] = [
       [0, C.halfWidth, hf(C.bottom, C.top), hf(C.zMin, C.zMax), 0, mid(C.bottom, C.top), mid(C.zMin, C.zMax)],
@@ -96,20 +119,29 @@ export class PropWorld {
       [0, R.width / 2, 0, R.radius, T, R.radius, R.z, 0, true], [0, R.width / 2, 0, R.radius, -T, R.radius, R.z, 0, true],
       [1, F.width / 2, 0, F.radius, T, 0, 0, 0, true], [1, F.width / 2, 0, F.radius, -T, 0, 0, 0, true],
       [2, 0.07, 0.11, L.armLength / 2 - 0.15, 0.62, 0, L.armLength / 2], [2, 0.07, 0.11, L.armLength / 2 - 0.15, -0.62, 0, L.armLength / 2],
-      [3, L.width / 2, 0.025, L.depth / 2, 0, 0, 0], [3, L.width / 2, L.height / 2, 0.03, 0, L.height / 2, 0],
-      [3, 0.025, L.height * 0.36, L.depth * 0.38, L.width / 2, L.height * 0.36, L.depth * 0.38], [3, 0.025, L.height * 0.36, L.depth * 0.38, -L.width / 2, L.height * 0.36, L.depth * 0.38],
+      ...(this.forks ? [
+        [3, K2.width / 2, K2.thickness / 2, K2.length / 2, K2.spacing / 2, -K2.thickness / 2, K2.length / 2], [3, K2.width / 2, K2.thickness / 2, K2.length / 2, -K2.spacing / 2, -K2.thickness / 2, K2.length / 2],
+        [3, K2.rackWidth / 2, K2.rackHeight / 2, 0.03, 0, K2.rackHeight / 2 - K2.thickness, -0.03],
+      ] as Box[] : [
+        [3, L.width / 2, 0.025, L.depth / 2, 0, 0, 0], [3, L.width / 2, L.height / 2, 0.03, 0, L.height / 2, 0],
+        [3, 0.025, L.height * 0.36, L.depth * 0.38, L.width / 2, L.height * 0.36, L.depth * 0.38], [3, 0.025, L.height * 0.36, L.depth * 0.38, -L.width / 2, L.height * 0.36, L.depth * 0.38],
+      ] as Box[]),
       [5, 0.11, 0.14, B.boomLength / 2, 0, 0, -B.boomLength / 2], [6, 0.1, 0.12, B.dipperLength / 2, 0, 0, -B.dipperLength / 2],
-      // rear bucket in its link frame: mouth faces -Y, shell on +Y, teeth at -Z
-      [7, w, 0.02, 0.28, 0, 0.19, -0.74, -0.7], [7, w, 0.02, 0.27, 0, 0.33, -0.3, 0.35],
-      [7, 0.015, 0.14, 0.3, w, 0.15, -0.5], [7, 0.015, 0.14, 0.3, -w, 0.15, -0.5],
+      ...(this.breaker ? [[7, H2.pointRadius * 0.9, H2.pointRadius * 0.9, 0.19, 0, 0, 0.19 - H2.length], [7, H2.bodyRadius, H2.bodyRadius, H2.length * 0.29, 0, 0, -H2.length * 0.33]] as Box[] : [
+        // rear bucket in its link frame: mouth faces -Y, shell on +Y, teeth at -Z
+        [7, w, 0.02, 0.28, 0, 0.19, -0.74, -0.7], [7, w, 0.02, 0.27, 0, 0.33, -0.3, 0.35],
+        [7, 0.015, 0.14, 0.3, w, 0.15, -0.5], [7, 0.015, 0.14, 0.3, -w, 0.15, -0.5],
+      ] as Box[]),
       [8, 0.22, 0.05, 0.22, 0, 0.05, 0], [9, 0.22, 0.05, 0.22, 0, 0.05, 0],
     ];
     this.boxes = boxes; this.mcols = []; this.linkBodies = [];
     for (let i = 0; i < 10; i++) this.linkBodies.push(i === 4 ? null : this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 500, 0)));
     const lw = L.width / 2, wedge = new Float32Array([lw, 0, 0, -lw, 0, 0, lw, -0.05, 0, -lw, -0.05, 0, lw, -0.05, L.depth - 0.25, -lw, -0.05, L.depth - 0.25, lw, 0, L.depth, -lw, 0, L.depth, lw, -0.006, L.depth, -lw, -0.006, L.depth]);
-    boxes.forEach((b, id) => {
-      const d = id === 8 ? RAPIER.ColliderDesc.convexHull(wedge)! : b[8] ? RAPIER.ColliderDesc.cylinder(b[1], b[3]).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }) : RAPIER.ColliderDesc.cuboid(b[1], b[2], b[3]).setRotation({ x: Math.sin((b[7] ?? 0) / 2), y: 0, z: 0, w: Math.cos((b[7] ?? 0) / 2) });
-      d.setTranslation(b[4], b[5], b[6]).setSolverGroups(0).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL).setDensity(0);
+    const fw = K2.width / 2, tine = new Float32Array([fw, 0, 0, -fw, 0, 0, fw, -K2.thickness, 0, -fw, -K2.thickness, 0, fw, 0, K2.length - 0.35, -fw, 0, K2.length - 0.35, fw, -K2.thickness, K2.length, -fw, -K2.thickness, K2.length, fw * 0.8, 0.008 - K2.thickness, K2.length, -fw * 0.8, 0.008 - K2.thickness, K2.length]);
+    const firstRear = boxes.findIndex((b) => b[0] === 7);
+    boxes.forEach((b, i) => {
+      const id = this.breaker && i === firstRear ? CHISEL : i, tip = this.forks && (i === 8 || i === 9), d = tip ? RAPIER.ColliderDesc.convexHull(tine)! : i === 8 ? RAPIER.ColliderDesc.convexHull(wedge)! : b[8] ? RAPIER.ColliderDesc.cylinder(b[1], b[3]).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }) : RAPIER.ColliderDesc.cuboid(b[1], b[2], b[3]).setRotation({ x: Math.sin((b[7] ?? 0) / 2), y: 0, z: 0, w: Math.cos((b[7] ?? 0) / 2) });
+      d.setCollisionGroups(THING); (tip ? d.setTranslation(b[4], 0, 0) : d.setTranslation(b[4], b[5], b[6])).setSolverGroups(0).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL).setDensity(0);
       this.mcols.push({ col: this.world.createCollider(d, this.linkBodies[b[0]]!), link: b[0], id });
     });
     this.parked = true;
@@ -124,9 +156,13 @@ export class PropWorld {
     }
     return e;
   }
-  setBucketWidth(w: number): void {
-    if (w === this.bucketW || !this.mcols.length) { this.bucketW = w; return; }
-    this.bucketW = w; for (const b of this.linkBodies) if (b) this.world.removeRigidBody(b); this.buildMachine();
+  /** Refit the ghost machine, and give or take the fork pockets under palletised loads. */
+  setTools(w: number, breaker: boolean, forks: boolean): void {
+    if (w === this.bucketW && breaker === this.breaker && forks === this.forks) return;
+    const pockets = forks !== this.forks; this.bucketW = w; this.breaker = breaker; this.forks = forks; if (!this.mcols.length) return;
+    this.c.n = this.c.nb = 0; this.cache.clear();
+    if (pockets) for (const p of this.list) if (p.dyn && (p.s.def.kind === 'pallet' || p.s.def.kind === 'bricks')) { for (const o of p.cols) this.world.removeCollider(o, true); p.cols = this.shapes(p.s.def, true, p.rb); p.rb.wakeUp(); }
+    for (const b of this.linkBodies) if (b) this.world.removeRigidBody(b); this.buildMachine();
   }
 
   private syncTiles(): void {
@@ -137,13 +173,20 @@ export class PropWorld {
       const a0 = Math.max(0, Math.floor((q.x - r + H) / T)), a1 = Math.min(TILES - 1, Math.floor((q.x + r + H) / T)), b0 = Math.max(0, Math.floor((q.z - r + H) / T)), b1 = Math.min(TILES - 1, Math.floor((q.z + r + H) / T));
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
         const i = b * TILES + a;
-        if (!this.t.tileDirty[i] && this.tiles[i]) continue;
-        if (this.tiles[i] && this.time - this.tileAge[i] < 0.08) continue;
-        const old = this.tiles[i]; if (old) this.world.removeCollider(old, true);
+        const old = this.tiles[i]; if (old && (!this.t.tileDirty[i] || this.time - this.tileAge[i] < 0.08)) continue;
         this.t.tileHeights(a, b, this.tmp);
-        this.tiles[i] = this.world.createCollider(RAPIER.ColliderDesc.heightfield(TILE, TILE, this.tmp, { x: T, y: 1, z: T }, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(-H + (a + 0.5) * T, 0, -H + (b + 0.5) * T).setFriction(0.8), this.ground);
+        if (old) { // rebuild only for ground that really moved under something loose; tyre marks and digging elsewhere must not wake a stack
+          this.tileAge[i] = this.time; const was = this.tileWas[i]!, h = this.tmp, n = TILE + 1; let x0 = n, x1 = -1, z0 = n, z1 = -1;
+          for (let u = 0, o = 0; u < n; u++) for (let w = 0; w < n; w++, o++) if (Math.abs(h[o] - was[o]) > 0.0015) { if (u < x0) x0 = u; if (u > x1) x1 = u; if (w < z0) z0 = w; if (w > z1) z1 = w; }
+          if (x1 < 0) { this.t.tileDirty[i] = 0; continue; }
+          const ox = -H + a * T, oz = -H + b * T, c = this.t.cell; let hit = false;
+          for (const o of this.list) if (o.dyn) { const e = o.r + 0.15, px = o.s.pos.x - ox, pz = o.s.pos.z - oz; if (px + e > x0 * c && px - e < x1 * c && pz + e > z0 * c && pz - e < z1 * c) { hit = true; o.rb.wakeUp(); } }
+          if (!hit) continue;
+          was.set(h); this.t.tileDirty[i] = 0; old.setShape(new RAPIER.Heightfield(TILE, TILE, h, { x: T, y: 1, z: T }, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES)); continue;
+        }
+        this.tileWas[i] = this.tmp.slice();
+        this.tiles[i] = this.world.createCollider(RAPIER.ColliderDesc.heightfield(TILE, TILE, this.tmp, { x: T, y: 1, z: T }, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES).setTranslation(-H + (a + 0.5) * T, 0, -H + (b + 0.5) * T).setFriction(0.8).setCollisionGroups(GROUND), this.ground);
         this.t.tileDirty[i] = 0; this.tileAge[i] = this.time;
-        for (const o of this.list) if (o.dyn && Math.abs(o.s.pos.x - (-H + (a + 0.5) * T)) < T && Math.abs(o.s.pos.z - (-H + (b + 0.5) * T)) < T) o.rb.wakeUp();
       }
     }
   }
@@ -167,7 +210,11 @@ export class PropWorld {
   end(dt: number): void {
     const c = this.c, v = this.v3;
     for (let b = 0; b < c.nb; b++) {
-      const k = b * 6; let ch = 0; for (let i = 0; i < 6; i++) ch += Math.abs(c.v[k + i] - c.v0[k + i]);
+      const k = b * 6, p = this.used[b];
+      // a pipe or log lying on the ground beds in a little, so tines pushed under it slide in instead of rolling it along
+      if (this.forks && this.time - p.wedge < 0.12 && PROPS[p.s.def.kind].shape === 'cyl' && c.v[k] * this.fx + c.v[k + 2] * this.fz > 0 && c.com[b * 3 + 1] - p.cy - this.t.heightAt(c.com[b * 3], c.com[b * 3 + 2]) < 0.09) {
+        const s = Math.hypot(c.v[k], c.v[k + 2]), cut = s > 0 ? Math.max(0, 1 - 1.6 * 9.81 * dt / s) : 0; c.v[k] *= cut; c.v[k + 2] *= cut; for (let i = 3; i < 6; i++) c.v[k + i] *= cut;
+      } let ch = 0; for (let i = 0; i < 6; i++) ch += Math.abs(c.v[k + i] - c.v0[k + i]);
       if (ch < 1e-6) continue;
       let s = Math.hypot(c.v[k], c.v[k + 1], c.v[k + 2]); s = s > 15 ? 15 / s : 1;
       let w = Math.hypot(c.v[k + 3], c.v[k + 4], c.v[k + 5]); w = w > 12 ? 12 / w : 1;
@@ -179,9 +226,10 @@ export class PropWorld {
   /** Advance the props one step and refresh the contact list. R/P are the machine's link frames. */
   step(dt: number, R: Float64Array, P: Float64Array, Q: (i: number, o: { x: number; y: number; z: number; w: number }) => void): void {
     this.time += dt;
-    const mx = P[0], mz = P[2]; let any = false; this.near = false;
+    this.fx = R[2]; this.fz = R[8]; const mx = P[0], mz = P[2]; let any = false; this.near = false;
     for (const p of this.list) {
       if (p.dyn && this.time - p.held < 1 && p.rb.isSleeping()) p.rb.wakeUp(); // whatever the machine holds must not doze off in mid-air
+      if (p.dyn && p.cols.length && p.rb.isSleeping()) for (let l = 3; l < 8; l += 4) { const x = P[l * 3] - p.s.pos.x, z = P[l * 3 + 2] - p.s.pos.z, n = p.r + 1.3; if (x * x + z * z < n * n && (x - p.nx[l >> 2]) ** 2 + (z - p.nz[l >> 2]) ** 2 > 1e-4) { p.nx[l >> 2] = x; p.nz[l >> 2] = z; p.rb.wakeUp(); } } // settled again by the time a moving tool gets there
       if (p.dyn && !p.rb.isSleeping()) any = true;
       const dx = p.s.pos.x - mx, dz = p.s.pos.z - mz, r = p.r + 7.2; if (p.cols.length && dx * dx + dz * dz < r * r) this.near = true;
     }
@@ -255,6 +303,18 @@ export class PropWorld {
 
   /** Kind and id of whatever contact j touches, for impact events. */
   propOf(j: number): { id: string; kind: PropKind } | null { const b = this.c.body[j]; return b >= 0 ? { id: this.used[b].s.def.id, kind: this.used[b].s.def.kind } : null; }
+  /** Take a prop out of the world for good. Its entry stays in the list, far below ground, so indices keep their meaning. Returns where it was. */
+  remove(id: string): { x: number; y: number; z: number; mass: number } | null {
+    const p = this.list.find((q) => q.s.def.id === id && q.cols.length); if (!p) return null; const g = { ...p.s.pos, mass: p.mass };
+    this.world.removeRigidBody(p.rb); p.cols = []; p.dyn = p.moving = p.up = false; p.s.pos.x = p.s.pos.z = 500; p.s.pos.y = -50; this.c.n = this.c.nb = 0; this.cache.clear(); return g;
+  }
+  /** What the forks are carrying: props whose weight is mostly on them. Call after the machine has solved this step's contacts. */
+  carried(dt: number, o: { ids: string[]; mass: number }): void {
+    const c = this.c; let was = '', now = ''; for (const p of this.list) p.lift = 0;
+    for (let j = 0; j < c.n; j++) if (c.link[j] === 3 && c.body[j] >= 0 && c.nr[j * 3 + 1] > 0.3) this.used[c.body[j]].lift += c.f[j] * c.nr[j * 3 + 1];
+    for (const p of this.list) { if (!p.dyn) continue; const g = p.mass * 9.81, on = p.lift > (p.up ? 0.3 : 0.7) * g; if (p.lift > 50) p.wedge = this.time; if (p.up) was += p.s.def.id; if (on === p.up) p.upT = 0; else if ((p.upT += dt) > 0.15) { p.up = on; p.upT = 0; } if (p.up) now += p.s.def.id; }
+    if (was === now && (o.ids.length > 0) === (now !== '')) return; o.ids.length = 0; o.mass = 0; for (const p of this.list) if (p.up) { o.ids.push(p.s.def.id); o.mass += p.mass; }
+  }
   /** Nudge props out of a spot where the machine is about to appear. */
   clearSpot(x: number, z: number): void {
     for (const p of this.list) if (p.dyn && shapeDist({ type: 'circle', x, z, r: 3.2 }, p.s.pos.x, p.s.pos.z) < 0) {

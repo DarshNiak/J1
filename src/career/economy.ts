@@ -1,7 +1,7 @@
 import type { Tuning } from '../contracts';
 import { JOBS } from './jobs';
 import { CHAPTERS } from './story';
-import type { JobDef } from './types';
+import { needs, type JobDef, type Kit, type Tool } from './types';
 import type { Save } from './save';
 
 // ---------- scoring ----------
@@ -25,12 +25,13 @@ export function stars(job: JobDef, o: Outcome): StarLine[] {
 export const DIESEL = 2.2, RECOVERY_FEE = 60, STRIKE_FINE = 250, REPLAY = 0.45, REPAIR_PER_POINT = 9, START_CASH = 300;
 export interface Invoice { lines: { label: string; amount: number }[]; total: number }
 /** Pay for finished work never falls under 30% of the fee, so a bad day still moves the career on. */
-export function invoice(job: JobDef, o: Outcome, starCount: number, replay: boolean, rep: number): Invoice {
+export function invoice(job: JobDef, o: Outcome, starCount: number, replay: boolean, rep: number, hired: Tool[] = []): Invoice {
   const r = (v: number) => Math.round(v), fee = replay ? r(job.fee * REPLAY) : job.fee, lines = [{ label: replay ? 'Repeat job' : 'Agreed fee', amount: fee }];
   if (starCount > 1) lines.push({ label: `Quality, ${starCount - 1} extra ${starCount === 2 ? 'star' : 'stars'}`, amount: r(fee * 0.08 * (starCount - 1)) });
   const bonus = tier(rep).bonus;
   if (bonus) lines.push({ label: `Good name, ${tier(rep).name.toLowerCase()}`, amount: r(fee * bonus) });
   lines.push({ label: `Diesel, ${o.litres.toFixed(1)} L`, amount: -r(o.litres * DIESEL) });
+  for (const t of hired) lines.push({ label: `${TOOLS[t].name} hire`, amount: -TOOLS[t].hire });
   if (o.claims) lines.push({ label: 'Damage to property', amount: -r(o.claims) });
   if (o.strikes) lines.push({ label: 'Buried service strikes', amount: -o.strikes * STRIKE_FINE });
   if (o.recoveries) lines.push({ label: 'Recovery truck', amount: -o.recoveries * RECOVERY_FEE });
@@ -70,10 +71,28 @@ export const PAINTS: { id: string; name: string; hex: string; price: number }[] 
   { id: 'hedge', name: 'Hedge', hex: '#4b7a3a', price: 120 }, { id: 'slate', name: 'Slate', hex: '#4a555c', price: 180 },
   { id: 'chalk', name: 'Chalk', hex: '#e6e2d4', price: 180 }, { id: 'plum', name: 'Plum', hex: '#6d3a5d', price: 180 },
 ];
+export const TOOLS: Record<Tool, { name: string; what: string; price: number; hire: number; end: keyof Kit }> = {
+  breaker: { name: 'Breaker', what: 'Cracks rock, concrete and tarmac', price: 1600, hire: 120, end: 'rear' },
+  forks: { name: 'Pallet forks', what: 'Lift pallets, bricks, pipes and logs', price: 1100, hire: 80, end: 'front' },
+};
+/** Where a tool for this job comes from. Nobody is turned away for not owning one. */
+export const toolFrom = (s: Save, job: JobDef | null, t: Tool): 'own' | 'lent' | 'hire' | null =>
+  s.tools.includes(t) ? 'own' : job?.lend?.includes(t) ? 'lent' : job?.tools?.includes(t) ? 'hire' : null;
+export const hiredFor = (s: Save, job: JobDef): Tool[] => (job.tools ?? []).filter((t) => toolFrom(s, job, t) === 'hire');
+/** What is on her when the job starts: the player's own choice, except that a tool brought in for the job arrives fitted when it is the first thing that end is needed for. */
+export function startKit(s: Save, job: JobDef | null): Kit {
+  const kit: Kit = { ...s.kit };
+  for (const t of job?.tools ?? []) {
+    const end = TOOLS[t].end, first = [...job!.objectives].sort((a, b) => a.stage - b.stage).map((o) => needs(o, job!)[end]).find(Boolean);
+    if (first === t && toolFrom(s, job, t) !== 'own') fit(kit, t);
+  }
+  return kit;
+}
+export const fit = (kit: Kit, t: Tool | 'rear' | 'front'): Kit => { if (t === 'breaker') kit.rear = t; else if (t === 'forks') kit.front = t; else kit[t] = 'bucket'; return kit; };
 /** Tuning sent to the sim. A neglected machine loses power, but never below 82%. */
-export function tuningOf(s: Save): Tuning {
+export function tuningOf(s: Save, kit: Kit = s.kit): Tuning {
   const lvl = (u: UpgradeId) => (s.upgrades[u] ? UPGRADES[u].steps[s.upgrades[u] - 1].value : 1), worn = s.condition >= 60 ? 1 : 0.82 + 0.18 * (s.condition / 60);
-  return { enginePower: lvl('engine') * worn, hydFlow: lvl('flow') * worn, hydPressure: lvl('pressure') * worn, rearBucket: s.bucket, tyres: s.tyres };
+  return { enginePower: lvl('engine') * worn, hydFlow: lvl('flow') * worn, hydPressure: lvl('pressure') * worn, rearBucket: s.bucket, tyres: s.tyres, rearTool: kit.rear, frontTool: kit.front };
 }
 export const repairCost = (s: Save) => Math.round((100 - s.condition) * REPAIR_PER_POINT);
 /** Dev's free patch-up, for when there is no money. */
@@ -83,10 +102,11 @@ export const PATCH_TO = 60;
 export const jobsIn = (chapter: number) => JOBS.filter((j) => j.chapter === chapter);
 const doneIn = (s: Save, chapter: number) => jobsIn(chapter).filter((j) => s.jobs[j.id]).length;
 export type ChapterState = 'open' | 'licence' | 'locked';
-/** A chapter opens once all but one job of the one before is done, so no single job can stop a career. */
+/** A chapter opens once this many jobs of the one before are done, so no single job can stop a career, and adding a job never shuts a chapter somebody is already in. */
+export const TO_OPEN = 2;
 export function chapterState(s: Save, n: number): ChapterState {
   const c = CHAPTERS[n - 1];
-  if (n > 1 && (chapterState(s, n - 1) !== 'open' || doneIn(s, n - 1) < jobsIn(n - 1).length - 1)) return 'locked';
+  if (n > 1 && (chapterState(s, n - 1) !== 'open' || doneIn(s, n - 1) < TO_OPEN)) return 'locked';
   return c.licence && !s.licences.includes(c.licence.id) ? 'licence' : 'open';
 }
 export function jobOpen(s: Save, job: JobDef): boolean {
@@ -96,11 +116,17 @@ export function jobOpen(s: Save, job: JobDef): boolean {
 export const nextJob = (s: Save): JobDef | undefined => JOBS.find((j) => jobOpen(s, j) && !s.jobs[j.id]);
 export const totalStars = (s: Save) => Object.values(s.jobs).reduce((a, j) => a + j.stars, 0);
 
+/** Contracts pay less reputation than the career, but there is no end to them. */
+export const CONTRACT_REP = 2;
+/** The contract board opens when Wet Ground is done. */
+export const boardOpen = (s: Save) => chapterState(s, 3) !== 'locked';
+
 export function applyResult(s: Save, job: JobDef, o: Outcome): { lines: StarLine[]; count: number; pay: Invoice; repGain: number; promoted: string | null; first: boolean } {
-  const lines = stars(job, o), count = lines.filter((l) => l.got).length, prev = s.jobs[job.id], before = tier(s.rep);
-  const pay = invoice(job, o, count, !!prev, s.rep), repGain = Math.max(0, count - (prev?.stars ?? 0)) * REP_PER_STAR;
+  const lines = stars(job, o), count = lines.filter((l) => l.got).length, prev = job.contract ? undefined : s.jobs[job.id], before = tier(s.rep);
+  const pay = invoice(job, o, count, !!prev, s.rep, hiredFor(s, job)), repGain = job.contract ? count * CONTRACT_REP : Math.max(0, count - (prev?.stars ?? 0)) * REP_PER_STAR;
   s.cash += pay.total; s.rep += repGain; s.condition = Math.max(0, s.condition - o.damage);
-  s.jobs[job.id] = { stars: Math.max(count, prev?.stars ?? 0), best: Math.min(o.seconds, prev?.best ?? Infinity), plays: (prev?.plays ?? 0) + 1 };
+  if (job.contract) { if (s.board.day === job.contract.day) s.board.done[job.contract.index] = count; s.board.signed++; }
+  else s.jobs[job.id] = { stars: Math.max(count, prev?.stars ?? 0), best: Math.min(o.seconds, prev?.best ?? Infinity), plays: (prev?.plays ?? 0) + 1 };
   s.seconds += o.seconds;
   const now = tier(s.rep);
   return { lines, count, pay, repGain, promoted: now !== before ? now.name : null, first: !prev };

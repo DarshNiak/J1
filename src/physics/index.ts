@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PROPS, SOILS, type Bus, type Controls, type MachineState, type PropState, type Seat, type Sim, type SiteDef, type Tuning } from '../contracts';
 import { SPEC } from '../spec';
 import { CYL, Machine, ST_TRAVEL } from './machine';
+import { Breaker } from './breaker';
 import { clearPose } from './clear';
 import { PropWorld } from './props';
 import { Spoil } from './spoil';
@@ -12,12 +13,12 @@ type Rates = MachineState['hyd']['rates'];
 const EMPTY: SiteDef = { id: '', name: '', seed: 1, biome: 'farm', hour: 12, weather: 'clear', wetness: 0, layers: [{ soil: 'topsoil', thickness: 9 }], ground: [], props: [], spawn: { x: 0, z: 0, yaw: 0 }, markers: [] };
 
 export class SimImpl implements Sim {
-  readonly terrain = new TerrainImpl(); readonly machine: Machine; readonly world: PropWorld; readonly spoil: Spoil;
+  readonly terrain = new TerrainImpl(); readonly machine: Machine; readonly world: PropWorld; readonly spoil: Spoil; readonly hammer: Breaker; private forks = { ids: [] as string[], mass: 0 }; private blows = { rate: 0, bite: 0 };
   readonly state: MachineState; private site: SiteDef = EMPTY; private acc = 0; private time = 0;
   private safe = { p: new Float64Array(3), yaw: 0, t: 0 }; private down = 0; private rolled = false; private struck = new Map<string, number>(); private sub = 0;
   private utils: PropState[] = [];
   constructor(private bus: Bus) {
-    this.machine = new Machine(this.terrain, bus); this.world = new PropWorld(this.terrain, bus); this.spoil = new Spoil(this.terrain, bus, this.machine); this.machine.propInfo = (j) => this.world.propOf(j);
+    this.machine = new Machine(this.terrain, bus); this.world = new PropWorld(this.terrain, bus); this.spoil = new Spoil(this.terrain, bus, this.machine); this.hammer = new Breaker(this.terrain, bus, this.machine, this.world, this.spoil); this.machine.propInfo = (j) => this.world.propOf(j);
     const v = () => ({ x: 0, y: 0, z: 0 });
     this.state = {
       pos: v(), quat: { x: 0, y: 0, z: 0, w: 1 }, vel: v(), speed: 0,
@@ -33,13 +34,15 @@ export class SimImpl implements Sim {
   get clods() { return this.spoil.clods; }
 
   loadSite(site: SiteDef): void {
-    this.site = site; this.terrain.load(site); this.world.load(site, this.machine.widthFactor()); this.spoil.reset(); this.struck.clear(); this.acc = 0;
+    this.site = site; this.terrain.load(site); this.world.load(site, this.machine.widthFactor()); this.spoil.reset(); this.hammer.reset(); this.forks.ids.length = 0; this.forks.mass = 0; this.struck.clear(); this.acc = 0;
     this.utils = this.world.states.filter((p) => p.def.kind === 'buried_pipe' || p.def.kind === 'buried_cable');
     this.stand(site.spawn); this.safe.yaw = site.spawn.yaw;
   }
   get tuning(): Readonly<Tuning> { return this.machine.tuning; }
   setTuning(t: Partial<Tuning>): void {
-    this.machine.setTuning(t); this.spoil.rear.cap = SPEC.backhoe.capacity * this.machine.widthFactor(); this.spoil.rear.sum(); this.spoil.sync(); this.world.setBucketWidth(this.machine.widthFactor()); this.spoil.rebase();
+    const was = this.machine.tuning, rear = (t.rearTool ?? was.rearTool ?? 'bucket') !== (was.rearTool ?? 'bucket'), front = (t.frontTool ?? was.frontTool ?? 'bucket') !== (was.frontTool ?? 'bucket');
+    if (rear || front) { this.spoil.emptyBuckets((front ? 1 : 0) | (rear ? 2 : 0)); this.hammer.stop(); } // the old tool is unpinned with its load tipped where it stands
+    this.machine.setTuning(t); this.spoil.rear.cap = SPEC.backhoe.capacity * this.machine.widthFactor(); this.spoil.rear.sum(); this.spoil.sync(); this.world.setTools(this.machine.widthFactor(), this.machine.breaker, this.machine.forks); this.spoil.rebase(); this.fitted();
   }
   /** Stands the machine up at the nearest clear spot to `at`, turning it as little as possible; the spawn is the last resort. */
   recover(at?: { x: number; z: number; yaw: number }): void {
@@ -49,6 +52,8 @@ export class SimImpl implements Sim {
   private stand(s: { x: number; z: number; yaw: number }, push = true): void {
     this.spoil.emptyBuckets(); if (push) this.world.clearSpot(s.x, s.z); this.machine.place(s.x, s.z, s.yaw); this.spoil.rebase(); this.rolled = false; this.down = 0; this.machine.tipRisk = 0; this.publish();
   }
+  /** Tool readings exist only while that tool is fitted. */
+  private fitted(): void { const s = this.state, m = this.machine; this.forks.ids.length = 0; this.forks.mass = 0; s.hammer = m.breaker ? this.blows : undefined; s.forks = m.forks ? this.forks : undefined; }
   private linkQuat = (i: number, o: { x: number; y: number; z: number; w: number }): void => this.machine.linkQuat(i, o);
 
   step(dt: number, c: Controls): void {
@@ -60,6 +65,7 @@ export class SimImpl implements Sim {
       this.acc -= H; n++; this.time += H;
       m.step(H, c, this.world);
       if (!m.finite()) { m.nu.fill(0); m.jq.fill(0); m.spin.fill(0); m.place(this.safe.p[0], this.safe.p[2], this.safe.yaw); this.spoil.rebase(); continue; }
+      if (m.breaker) this.hammer.step(H); if (m.forks) this.world.carried(H, this.forks);
       this.spoil.step(H, this.world.trucks); this.terrain.slump(500);
       this.world.step(H, m.R, m.O, this.linkQuat);
       if ((this.sub = (this.sub + 1) % 4) === 0) this.utilities();
@@ -94,9 +100,9 @@ export class SimImpl implements Sim {
     s.loaderArm = j[2]; s.loaderBucket = j[3]; s.swing = j[4]; s.boom = j[5]; s.dipper = j[6]; s.bucket = j[7]; s.stabL = Math.max(0, Math.min(1, j[8] / ST_TRAVEL)); s.stabR = Math.max(0, Math.min(1, j[9] / ST_TRAVEL));
     s.rpm = m.we * 30 / Math.PI; s.engineLoad = m.engineLoad; s.engineOn = m.engineOn; const g = m.dir * m.gear; if (g !== s.gear) { s.gear = g; this.bus.emit('gear', { gear: g }); }
     s.hyd.pressure = m.hydP; s.hyd.flow = m.hydQ; s.hyd.relief = m.relief; for (let i = 0; i < CYL.length; i++) s.hyd.rates[CYL[i].name as keyof Rates] = m.rates[i];
-    s.digForce = m.digForce; s.tilt.pitch = Math.asin(Math.max(-1, Math.min(1, R[5]))); s.tilt.roll = Math.asin(Math.max(-1, Math.min(1, R[3]))); s.tipRisk = m.tipRisk;
+    this.blows.rate = this.hammer.rate; this.blows.bite = this.hammer.bite; s.digForce = m.digForce; s.tilt.pitch = Math.asin(Math.max(-1, Math.min(1, R[5]))); s.tilt.roll = Math.asin(Math.max(-1, Math.min(1, R[3]))); s.tipRisk = m.tipRisk;
   }
-  /** Bank-equivalent soil volume everywhere: ground, buckets, air and trucks. Constant unless trucks are emptied. */
-  soilTotal(): number { let v = this.spoil.front.volume + this.spoil.rear.volume + this.spoil.airVolume(); for (const t of this.world.trucks) v += t.loadVolume; return this.terrain.bankVolume() + v / 1.25; }
+  /** Bank-equivalent soil volume everywhere: ground, buckets, air and trucks. Constant unless trucks are emptied; soil from broken boulders is left out. */
+  soilTotal(): number { let v = this.spoil.front.volume + this.spoil.rear.volume + this.spoil.airVolume(); for (const t of this.world.trucks) v += t.loadVolume; return this.terrain.bankVolume() + v / 1.25 - this.world.rubble; }
 }
 export async function createSim(bus: Bus): Promise<Sim> { await RAPIER.init(); return new SimImpl(bus); }

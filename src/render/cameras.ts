@@ -49,7 +49,7 @@ export class Cameras {
     const r = this.snap ? 1 : rigid ? 1 : 1 - Math.exp(-dt * stiff); this.pos.lerp(pos, r); this.tgt.lerp(tgt, r); this.fov += (fov - this.fov) * (this.snap ? 1 : 1 - Math.exp(-dt * 6)); const c = this.cam; c.position.copy(this.pos); T.copy(this.tgt); let f = this.fov;
     if (this.bl > 0) { this.bl = Math.max(0, this.bl - dt / 0.75); const e = this.bl * this.bl * (3 - 2 * this.bl); c.position.lerp(this.bp, e); T.lerp(this.bt, e); f = lerp(f, this.bf, e); }
     if (!rigid || this.bl > 0) { const gy = ground.heightAt(c.position.x, c.position.z) + 0.4; if (c.position.y < gy) c.position.y = gy; }
-    if (this.shake > 0.001) { this.shake *= Math.exp(-dt * 7); const q = this.shake * 0.05; c.position.x += (Math.random() - 0.5) * q; c.position.y += (Math.random() - 0.5) * q; }
+    if (this.shake > 0.001) { this.shake *= Math.exp(-dt * 7); const q = this.shake * 0.05 * CALM; c.position.x += (Math.random() - 0.5) * q; c.position.y += (Math.random() - 0.5) * q; }
     this.upv.set(0, 1, 0); if (rigid) this.upv.applyQuaternion(qa.identity().slerp(Q, 0.8)); M.lookAt(c.position, T, this.upv); c.quaternion.setFromRotationMatrix(M); if (Math.abs(c.fov - f) > 0.01) { c.fov = f; c.updateProjectionMatrix(); } c.updateMatrixWorld(); this.snap = false;
   }
   private sideK = 1; private deep = 0; private sideS = 1;
@@ -58,4 +58,6 @@ export class Cameras {
     let f = 1; for (const q of props) { const k = q.def.kind; if (!BLOCK.has(k)) continue; const h = PROPS[k].half, rx = t.x - q.pos.x, rz = t.z - q.pos.z; if (rx * rx + rz * rz > 900) continue; qa.set(-q.quat.x, -q.quat.y, -q.quat.z, q.quat.w); oA.set(rx, t.y - q.pos.y - h[1], rz).applyQuaternion(qa); oB.set(p.x - t.x, p.y - t.y, p.z - t.z).applyQuaternion(qa); let a = 0, b = 1, ok = true; for (let i = 0; i < 3; i++) { const o = oA.getComponent(i), d = oB.getComponent(i), e = h[i] + 0.3; if (Math.abs(d) < 1e-6) { if (Math.abs(o) > e) ok = false; continue; } let u = (-e - o) / d, v = (e - o) / d; if (u > v) { const w = u; u = v; v = w; } a = Math.max(a, u); b = Math.min(b, v); if (a > b) ok = false; } if (ok && a > 0.02) f = Math.min(f, Math.max(0.28, a - 0.02)); } return f;
   }
 }
+/** People who ask their device for less motion get no shake. */
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
 const oA = new THREE.Vector3(), oB = new THREE.Vector3();

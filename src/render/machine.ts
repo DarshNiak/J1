@@ -1,10 +1,10 @@
 /** The backhoe loader. Every dimension that matters comes from SPEC; each moving part is one mesh. */
 import * as THREE from 'three';
 import { SPEC } from '../spec';
-import type { Controls, MachineState, Payload, Sim } from '../contracts';
+import type { Controls, MachineState, Payload, Sim, Tuning } from '../contracts';
 import { Geo, clamp, lerp, noise2, rng, type Surf } from './geo';
-import { DECAL, SOIL_HEX, surfMaterial, type SurfMat } from './materials';
-import { ANCH, RAMS, add, bucketLinkage, rot, tiltLinkage, type P2, type Ram } from './linkage';
+import { DECAL, SOIL_HEX, castInstanced, castPlain, surfMaterial, type SurfMat } from './materials';
+import { ANCH, FORK_EAR, RAMS, add, bucketLinkage, rot, tiltLinkage, type P2, type Ram } from './linkage';
 
 const PAINT: Surf = { c: 0xffffff, r: 0.42, p: 1 }, PAINT2: Surf = { c: 0xd8d8d8, r: 0.5, p: 1 }, DARK: Surf = { c: 0x2b2d30, r: 0.62 }, BLACK: Surf = { c: 0x17181a, r: 0.8 }, RUB: Surf = { c: 0x222326, r: 0.93, d: 1.25 },
   STEEL: Surf = { c: 0x77797a, r: 0.42, m: 0.75, d: 0.7 }, WORN: Surf = { c: 0xa9aaa6, r: 0.33, m: 0.85, d: 0.3 }, CHROME: Surf = { c: 0xdfe3e6, r: 0.14, m: 1, d: 0 }, PIN: Surf = { c: 0x8b8d8c, r: 0.4, m: 0.8, d: 0.6 },
@@ -236,6 +236,49 @@ function rearBucketGeo(W: number): THREE.BufferGeometry {
   return g.build();
 }
 
+// ------------------------------------------------------------------ attachments
+const BK = S.breaker, FK = S.forks;
+const RED: Surf = { c: 0x9c3326, r: 0.5, d: 0.8 }, TOOL: Surf = { c: 0x5f605e, r: 0.34, m: 0.85, d: 0.4 };
+/** Hydraulic breaker on the rear bucket's pins: hanger, side plates and power cell. The chisel is its own mesh so it can strike. */
+function breakerGeo(): THREE.BufferGeometry {
+  const g = new Geo(), ex = ANCH.bktEar[0] * Math.cos(ANCH.bktEar[1]), ey = ANCH.bktEar[0] * Math.sin(ANCH.bktEar[1]), r = BK.bodyRadius, a1 = BK.length - 0.34;
+  both((s) => {
+    g.prism([[-0.05, -0.035], [0.02, -0.055], [0.14, -r * 0.8], [0.24, -r * 0.8], [0.24, r * 0.95], [0.13, ey + 0.02], [ex + 0.03, ey + 0.05], [ex - 0.045, ey + 0.02], [-0.045, 0.1]], s * 0.108, 0.03, BUCKET, 0.007, -1); // hanger ears
+    const sp: P2[] = [[0.17, -r * 0.86], [a1 - 0.12, -r * 0.86], [a1 - 0.02, -r * 0.5], [a1 - 0.02, r * 0.5], [a1 - 0.12, r * 0.86], [0.17, r * 0.86]];
+    g.prism(sp, s * (r - 0.014), 0.028, RED, 0.008, -1);
+    for (const a of [0.25, a1 - 0.15]) for (const b of [-0.1, 0, 0.1]) g.rod([s * (r - 0.004), b, -a], [s * (r + 0.014), b, -a], 0.019, STEEL, 6);
+    for (const b of [-0.118, 0.118]) g.rod([s * 0.098, b, -0.19], [s * 0.098, b, -(a1 - 0.04)], 0.017, STEEL, 7); // tie rods
+    g.rod([s * 0.1, -0.04, -0.215], [s * 0.19, -0.04, -0.215], 0.022, STEEL, 8); // hose unions
+    g.decal([s * (r + 0.0005), 0.0, -0.4], [0, 0, -s * 0.085], [0, 0.03, 0], DECAL.hazard, { c: 0xffffff, r: 0.5, d: 0.7 });
+  });
+  g.box(0, 0, -0.2, 0.19, r * 1.66, 0.07, BUCKET, 0.01);
+  g.rod([0, 0, -0.21], [0, 0, -(a1 - 0.1)], 0.118, DARK, 16); g.rod([0, 0, -0.3], [0, 0, -0.33], 0.126, STEEL, 16); g.rod([0, 0, -(a1 - 0.1)], [0, 0, -a1], 0.105, BLACK, 16, 0.088); g.rod([0, 0, -a1], [0, 0, -(a1 + 0.035)], 0.082, STEEL, 16, 0.072);
+  g.rod([-0.13, ey, -ex], [0.13, ey, -ex], 0.026, PIN, 10); g.rod([-0.135, 0, 0], [0.135, 0, 0], 0.034, PIN, 12);
+  return g.build();
+}
+function chiselGeo(): THREE.BufferGeometry {
+  const g = new Geo(), a1 = BK.length - 0.34, R0 = BK.pointRadius; // moil point; tip exactly on the spec length
+  g.rod([0, 0, -(a1 - 0.06)], [0, 0, -(BK.length - 0.13)], R0, TOOL, 14); g.rod([0, 0, -(BK.length - 0.13)], [0, 0, -BK.length], R0, WORN, 14, 0.009); g.rod([0, 0, -(a1 + 0.05)], [0, 0, -(a1 + 0.062)], R0 * 1.06, WORN, 14); return g.build();
+}
+/** Pallet forks on the loader bucket's pins. Same shape as the colliders: blade top at the pin, load face at the pin, rack behind it. */
+function forksGeo(): THREE.BufferGeometry {
+  const g = new Geo(), t = FK.thickness, L = FK.length, h = FK.rackHeight - t, w = FK.rackWidth / 2, ex = FORK_EAR[0] * Math.cos(FORK_EAR[1]), ey = FORK_EAR[0] * Math.sin(FORK_EAR[1]), B = -0.035;
+  both((s) => {
+    const x = s * FK.spacing / 2; // tine: shank hooked over the carriage bars, then the blade, thinning to the tip
+    g.prism([[-t, 0.5], [-t, -0.02], [-t + 0.014, -t], [L - 0.02, -t], [L, -t + 0.003], [L - 0.008, -t + 0.011], [L - 0.35, 0], [0.03, 0], [0, 0.025], [0, 0.5]], x, FK.width, WORN, 0.005);
+    g.prism([[-t - 0.025, 0.44], [0.004, 0.44], [0.004, 0.52], [-t - 0.025, 0.52]], x, FK.width * 1.25, DARK, 0.005);
+    g.box(s * (w - 0.03), h / 2, B, 0.06, h, 0.05, PAINT, 0.008); g.box(s * 0.2, h * 0.76, B, 0.035, h * 0.46, 0.035, PAINT, 0.005); // frame uprights
+    for (const q of [-1, 1]) g.prism([[-0.07, 0.03], [-0.04, -0.045], [0.04, -0.045], [0.05, 0.03], [0.01, 0.2], [-0.07, 0.2]], s * ARMX + q * 0.07, 0.022, BUCKET, 0.005); // arm lugs
+    g.box(s * 0.7, 0.14, B, 0.13, 0.11, 0.05, PAINT, 0.01);
+    for (const q of [-1, 1]) g.prism([[ex - 0.04, ey - 0.03], [B, 0.08], [B + 0.02, 0.08], [B + 0.02, ey + 0.1], [B, ey + 0.1], [ex - 0.03, ey + 0.035]], s * TILTX + q * 0.045, 0.02, BUCKET, 0.005);
+    g.rod([s * TILTX - 0.065, ey, ex], [s * TILTX + 0.065, ey, ex], 0.026, PIN, 10); g.rod([s * ARMX - 0.1, 0, 0], [s * ARMX + 0.1, 0, 0], 0.034, PIN, 12);
+  });
+  g.box(0, 0.12, B, w * 2, 0.09, 0.055, PAINT, 0.012); g.box(0, 0.42, B, w * 2, 0.08, 0.05, PAINT, 0.01); g.box(0, h - 0.025, B, w * 2, 0.05, 0.05, PAINT, 0.01); // carriage bars and top rail
+  for (let i = 0; i < 3; i++) g.box(0, 0.54 + i * 0.09, B, w * 2 - 0.08, 0.014, 0.014, DARK, 0.002); // load guard
+  g.decal([0, 0.42, B + 0.0255], [0.2, 0, 0], [0, 0.03, 0], DECAL.hazard, { c: 0xffffff, r: 0.5, d: 0.7 });
+  return g.build();
+}
+
 // ------------------------------------------------------------------ soil in a bucket
 /** Heaped surface inside a bucket profile: finds the level that gives the right filled area, then mounds it. */
 class Heap {
@@ -280,7 +323,7 @@ class Rams {
   constructor(mat: THREE.Material) {
     const b = new Geo().rod([0, 0, 0], [0, 0.95, 0], 1, DARK, 14).rod([0, 0.93, 0], [0, 1, 0], 1.12, STEEL, 14).build(), r = new Geo().rod([0, 0, 0], [0, 1, 0], 1, CHROME, 12).build(), e = new Geo().rod([-1, 0, 0], [1, 0, 0], 1, DARK, 12).build();
     this.barrel = new THREE.InstancedMesh(b, mat, MAXR); this.rodm = new THREE.InstancedMesh(r, mat, MAXR); this.eye = new THREE.InstancedMesh(e, mat, MAXR * 2);
-    for (const m of [this.barrel, this.rodm, this.eye]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; }
+    for (const m of [this.barrel, this.rodm, this.eye]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.customDepthMaterial = castInstanced; m.receiveShadow = true; }
   }
   begin() { this.n = 0; }
   /** Barrel pinned at a, rod pinned at b (root space). tx = axis of the pins. */
@@ -304,7 +347,7 @@ class Hoses {
     for (let i = 0; i < N; i++) { srf.set([0.7, 0, 0, 0.3], i * 4); uv.set([0.004, 0.996], i * 2); }
     for (let h = 0; h < n; h++) for (let s = 0; s < this.seg; s++) for (let j = 0; j < this.sd; j++) { const a = h * per + s * this.sd + j, b = h * per + s * this.sd + (j + 1) % this.sd; ix.push(a, b, a + this.sd, b, b + this.sd, a + this.sd); }
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSrf', new THREE.BufferAttribute(srf, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix);
-    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.customDepthMaterial = castPlain;
   }
   begin() { this.k = 0; }
   put(p0: THREE.Vector3, t0: THREE.Vector3, p1: THREE.Vector3, t1: THREE.Vector3, r: number) {
@@ -316,18 +359,18 @@ class Hoses {
       for (let j = 0; j < this.sd; j++) { const q = j / this.sd * 6.2832, cs = Math.cos(q), sn = Math.sin(q), nx = tS.x * cs + tA2.x * sn, ny = tS.y * cs + tA2.y * sn, nz = tS.z * cs + tA2.z * sn, o = this.k * 3; this.pos[o] = X + nx * r; this.pos[o + 1] = Yy + ny * r; this.pos[o + 2] = Zz + nz * r; this.nor[o] = nx; this.nor[o + 1] = ny; this.nor[o + 2] = nz; this.k++; }
     }
   }
-  end() { this.mesh.geometry.attributes.position.needsUpdate = true; this.mesh.geometry.attributes.normal.needsUpdate = true; }
+  end() { const g = this.mesh.geometry; g.setDrawRange(0, this.k / ((this.seg + 1) * this.sd) * this.seg * this.sd * 6); this.mesh.geometry.attributes.position.needsUpdate = true; this.mesh.geometry.attributes.normal.needsUpdate = true; }
 }
 
 export class Machine {
   root = new THREE.Group(); surf: SurfMat; glass: THREE.Mesh; operator: THREE.Mesh; eye = new THREE.Object3D(); exhaust = new THREE.Vector3(-0.3, 2.42, 0.62);
   swing = new THREE.Group(); boom = new THREE.Group(); dipper = new THREE.Group(); bucket = new THREE.Group(); arm = new THREE.Group(); lbucket = new THREE.Group();
   private seat = new THREE.Group(); private axle: THREE.Mesh; private wheels: THREE.Mesh[] = []; private steer: THREE.Mesh; private levers: THREE.Mesh[] = []; private legs: { outer: THREE.Mesh; inner: THREE.Mesh; pad: THREE.Mesh }[] = [];
-  private rocker: THREE.Mesh; private link: THREE.Mesh; private tilt: { rocker: THREE.Mesh; link: THREE.Mesh }[] = []; private rams: Rams; private hoses: Hoses; private heapF: Heap; private heapR: Heap; private rearMesh: THREE.Mesh; private rearKind = '';
+  private rocker: THREE.Mesh; private link: THREE.Mesh; private tilt: { rocker: THREE.Mesh; link: THREE.Mesh }[] = []; private rams: Rams; private hoses: Hoses; private heapF: Heap; private heapR: Heap; private rearMesh: THREE.Mesh; private frontMesh: THREE.Mesh; private chisel: THREE.Mesh; private rearKind = ''; private frontKind = 'bucket'; private geos = new Map<string, THREE.BufferGeometry>(); private blow = 0;
   private seatA = 0; private beaconT = 0; private tint = { f: new THREE.Color(SOIL_HEX.topsoil), r: new THREE.Color(SOIL_HEX.topsoil) }; soilF: THREE.MeshStandardMaterial; soilR: THREE.MeshStandardMaterial;
   constructor(decals: THREE.Texture, soilMat: () => THREE.MeshStandardMaterial) {
-    this.surf = surfMaterial({ decals }); const M = this.surf.mat;
-    const mesh = (g: THREE.BufferGeometry | Geo, parent: THREE.Object3D, shadow = true) => { const m = new THREE.Mesh(g instanceof Geo ? g.build() : g, M); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; };
+    this.surf = surfMaterial({ decals }); const M = this.surf.mat, MI = surfMaterial({ decals, u: this.surf.u, tag: 'i' }).mat; // instanced twin: one material used both ways makes three.js look its program up again every frame
+    const mesh = (g: THREE.BufferGeometry | Geo, parent: THREE.Object3D, shadow = true) => { const m = new THREE.Mesh(g instanceof Geo ? g.build() : g, M); m.castShadow = shadow; m.customDepthMaterial = castPlain; m.receiveShadow = true; parent.add(m); return m; };
     const R = this.root; mesh(buildBody(), R);
     this.glass = new THREE.Mesh(glassGeo(), new THREE.MeshStandardMaterial({ color: 0x1a2a2a, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0, envMapIntensity: 2.2, side: THREE.DoubleSide, depthWrite: false })); this.glass.renderOrder = 4; R.add(this.glass);
     this.seat.position.set(0, 1.1, -0.66); R.add(this.seat); mesh(seatGeo(), this.seat, false); this.operator = mesh(operatorGeo(), this.seat, false);
@@ -339,27 +382,31 @@ export class Machine {
     const wf = wheelGeo(S.front.radius, S.front.width, 15, 0.27, 28), wr = wheelGeo(S.rear.radius, S.rear.width, 18, 0.36, 32);
     for (let i = 0; i < 4; i++) { const p = new THREE.Group(); R.add(p); const m = mesh(i < 2 ? wf : wr, p); this.wheels.push(m); }
     // loader
-    this.arm.position.set(0, LB.pivot.y, LB.pivot.z); R.add(this.arm); mesh(loaderArmGeo(), this.arm); this.lbucket.position.z = LARM; this.arm.add(this.lbucket); mesh(loaderBucketGeo(), this.lbucket);
+    this.arm.position.set(0, LB.pivot.y, LB.pivot.z); R.add(this.arm); mesh(loaderArmGeo(), this.arm); this.lbucket.position.z = LARM; this.arm.add(this.lbucket); this.frontMesh = mesh(loaderBucketGeo(), this.lbucket); this.geos.set('f-bucket', this.frontMesh.geometry);
     const lk = (L: number, w: number, t: number, off: number, s: Surf) => { const g = new Geo(); both((k) => g.prism([[-0.055, -0.02], [0, -w], [L, -w], [L + 0.055, -0.02], [L + 0.055, 0.02], [L, w], [0, w], [-0.055, 0.02]], k * off, t, s, 0.005)); g.rod([-off - 0.02, 0, L], [off + 0.02, 0, L], 0.026, PIN, 10); return g; };
     const rk = lk(ANCH.tiltRocker, 0.05, 0.022, 0.058, PAINT2).build(), ll = lk(ANCH.tiltLink, 0.04, 0.02, 0.022 + 0.0, DARK).build();
     both((s) => { const r = mesh(rk, this.arm), l = mesh(ll, this.arm); r.position.x = l.position.x = s * TILTX; this.tilt.push({ rocker: r, link: l }); });
     // backhoe
     this.swing.position.z = KP.z; R.add(this.swing); mesh(kingpostGeo(), this.swing); this.boom.position.set(0, KP.y, -BH.boomOffset); this.swing.add(this.boom); mesh(boomGeo(), this.boom);
-    this.dipper.position.z = -BH.boomLength; this.boom.add(this.dipper); mesh(dipperGeo(), this.dipper); this.bucket.position.z = -BH.dipperLength; this.dipper.add(this.bucket); this.rearMesh = mesh(rearBucketGeo(BH.width), this.bucket); this.rearKind = 'standard';
+    this.dipper.position.z = -BH.boomLength; this.boom.add(this.dipper); mesh(dipperGeo(), this.dipper); this.bucket.position.z = -BH.dipperLength; this.dipper.add(this.bucket); this.rearMesh = mesh(rearBucketGeo(BH.width), this.bucket); this.rearKind = 'standard'; this.geos.set('r-standard', this.rearMesh.geometry); this.chisel = mesh(chiselGeo(), this.bucket); this.chisel.visible = false;
     this.rocker = mesh(lk(ANCH.bktRocker, 0.036, 0.018, 0.092, PAINT2), this.dipper); this.link = mesh(lk(ANCH.bktLink, 0.036, 0.018, 0.066, DARK), this.dipper);
     // stabilisers
     both((s) => {
       const o = new Geo().box(0, 0, 0.26, 0.1, 0.12, 0.62, PAINT, 0.012), i = new Geo().box(0, 0, 0.35, 0.075, 0.092, 0.7, STEEL, 0.008), p = new Geo().box(0, 0.02, 0, TS.padHalf * 2, 0.04, TS.padHalf * 1.9, STEEL, 0.012); both((q) => p.prism([[-0.07, 0.03], [0.07, 0.03], [0.045, 0.13], [-0.045, 0.13]], q * 0.06, 0.02, PAINT2, 0.005)); for (const z of [-0.12, 0, 0.12]) p.box(0, -0.008, z, TS.padHalf * 1.8, 0.02, 0.025, STEEL, 0.004);
       this.legs.push({ outer: mesh(o, R), inner: mesh(i, R), pad: mesh(p, R) });
     });
-    this.rams = new Rams(M); R.add(this.rams.barrel, this.rams.rodm, this.rams.eye); this.hoses = new Hoses(6, M); R.add(this.hoses.mesh);
+    this.rams = new Rams(MI); R.add(this.rams.barrel, this.rams.rodm, this.rams.eye); this.hoses = new Hoses(8, M); R.add(this.hoses.mesh);
     this.soilF = soilMat(); this.soilR = soilMat();
     this.heapF = new Heap(LB_IN.slice(0, 7).concat([[0.84, 0.01]]), LB.width - 0.06, 1, Math.atan2(0.53, 0.82), this.soilF, 0.24); this.lbucket.add(this.heapF.mesh);
     this.heapR = new Heap(RB_IN.slice(), BH.width - 0.05, -1, -Math.PI / 2, this.soilR, 0.13); this.bucket.add(this.heapR.mesh);
   }
-  setRearBucket(k: 'narrow' | 'standard' | 'wide') {
-    if (k === this.rearKind) return; this.rearKind = k; const w = BH.width * (k === 'narrow' ? 0.5 : k === 'wide' ? 1.5 : 1); this.rearMesh.geometry.dispose(); this.rearMesh.geometry = rearBucketGeo(w); this.heapR.setWidth(w - 0.05);
+  /** Fit what the tuning says. Models are built on first use and kept, so swapping back is instant. */
+  setTools(t: Readonly<Tuning>) {
+    const rear = t.rearTool === 'breaker' ? 'breaker' : t.rearBucket, front = t.frontTool ?? 'bucket';
+    if (rear !== this.rearKind) { this.rearKind = rear; const w = BH.width * (rear === 'narrow' ? 0.5 : rear === 'wide' ? 1.5 : 1); this.rearMesh.geometry = this.geo('r-' + rear, () => rear === 'breaker' ? breakerGeo() : rearBucketGeo(w)); this.chisel.visible = rear === 'breaker'; this.heapR.setWidth(w - 0.05); }
+    if (front !== this.frontKind) { this.frontKind = front; this.frontMesh.geometry = this.geo('f-' + front, () => front === 'forks' ? forksGeo() : loaderBucketGeo()); }
   }
+  private geo(k: string, f: () => THREE.BufferGeometry) { let g = this.geos.get(k); if (!g) this.geos.set(k, (g = f())); return g; }
   setPaint(hex: string) { this.surf.u.uPaint.value.set(hex); }
   /** Blue-black exhaust tip etc. are static; everything that moves is set here. */
   update(dt: number, sim: Sim, c: Controls, inCab: boolean) {
@@ -379,12 +426,15 @@ export class Machine {
       L.outer.position.set(sg * HINGE.x, HINGE.y, HINGE.z); tD.set(sg * dx / ln, dy / ln, 0); tQ.setFromUnitVectors(Z1, tD); L.outer.quaternion.copy(tQ); L.inner.quaternion.copy(tQ); L.inner.position.set(sg * (TS.x - dx / ln * 0.7), py - dy / ln * 0.7, HINGE.z); L.pad.position.set(sg * TS.x, py - 0.09, TS.z);
     }
     // linkages
-    const tl = tiltLinkage(s.loaderBucket); for (const t of this.tilt) { setBar(t.rocker, ANCH.tiltPivot, tl.K, 1); setBar(t.link, tl.K, tl.H, 1); }
+    const tl = tiltLinkage(s.loaderBucket, this.frontKind === 'forks' ? FORK_EAR : ANCH.tiltEar); for (const t of this.tilt) { setBar(t.rocker, ANCH.tiltPivot, tl.K, 1); setBar(t.link, tl.K, tl.H, 1); }
     const bl = bucketLinkage(s.bucket); setBar(this.rocker, ANCH.bktPivot, bl.K, -1); setBar(this.link, bl.K, bl.H, -1);
     this.updateRams(s, tl.K, bl.K); this.updateHoses(s);
+    // breaker: quick down-stroke, slower return; the whole tool jumps a little against the ground
+    if (this.rearKind === 'breaker') { const h = s.hammer, bite = h?.bite ?? 0; if (h && h.rate > 0) { this.blow = (this.blow + Math.min(dt * h.rate, 0.45)) % 1; const f = this.blow, up = f < 0.25 ? 1 - f * 4 : (f - 0.25) / 0.75; this.chisel.position.z = 0.055 * up; this.rearMesh.position.set((Math.random() - 0.5) * 0.004, 0, (0.004 + 0.01 * bite) * (1 - up)); } else { this.chisel.position.z += (0 - this.chisel.position.z) * Math.min(1, dt * 12); this.rearMesh.position.set(0, 0, 0); } }
+    else if (this.rearMesh.position.z) this.rearMesh.position.set(0, 0, 0);
     // soil
-    const up = tA.set(0, 1, 0).applyQuaternion(tQ.copy(R.quaternion).invert()), ca = s.loaderArm + s.loaderBucket, upF = Math.atan2(up.y, up.z) - ca; this.heapF.update(s.front.fill, upF);
-    const so = -up.z * Math.cos(s.swing) + up.x * Math.sin(s.swing); this.heapR.update(s.rear.fill, Math.atan2(up.y, so) - (s.boom + s.dipper + s.bucket));
+    const up = tA.set(0, 1, 0).applyQuaternion(tQ.copy(R.quaternion).invert()), ca = s.loaderArm + s.loaderBucket, upF = Math.atan2(up.y, up.z) - ca; this.heapF.update(this.frontKind === 'bucket' ? s.front.fill : 0, upF);
+    const so = -up.z * Math.cos(s.swing) + up.x * Math.sin(s.swing); this.heapR.update(this.rearKind === 'breaker' ? 0 : s.rear.fill, Math.atan2(up.y, so) - (s.boom + s.dipper + s.bucket));
     this.soilTint(s.front, this.soilF, this.tint.f, dt); this.soilTint(s.rear, this.soilR, this.tint.r, dt);
     // lamps
     const e = this.surf.u.uEm.value, on = c.lights, run = s.engineOn; e[1].setRGB(1, 0.95, 0.82).multiplyScalar(on ? 6 : 0.0); e[2].copy(e[1]); this.beaconT += dt; const fl = c.beacon ? Math.pow(Math.max(0, Math.sin(this.beaconT * 7)), 4) : 0; e[3].setRGB(1, 0.35, 0.02).multiplyScalar(c.beacon ? 0.7 + fl * 9 : 0);
@@ -411,10 +461,11 @@ export class Machine {
       for (const q of [0, 0.03]) { pA.set(k * 0.135, 0.09 + q, -2.15).applyMatrix4(m1); qA.set(k * 0.05, 0.05 + q, -0.32).transformDirection(m1).multiplyScalar(0.3); pB.set(k * 0.1, 0.06 + q * 0.6, -0.08).applyMatrix4(m2); qB.set(k * 0.35, 0.9, 0.25).transformDirection(m2).multiplyScalar(0.3); h.put(pA, qA, pB, qB, 0.0125); }
       pA.set(k * 0.14, 0.9, -1.8); qA.set(k * 0.12, 0.28, -0.12); pB.set(k * 0.11, 0.02, -0.1).applyMatrix4(m1); qB.set(k * 0.2, 0.3, 0.9).transformDirection(m1).multiplyScalar(0.28); h.put(pA, qA, pB, qB, 0.015);
     }
+    if (this.rearKind === 'breaker') { this.bucket.updateMatrix(); m3.multiplyMatrices(m2, this.bucket.matrix); for (const k of [1, -1]) { pA.set(k * 0.09, 0.05, -BH.dipperLength + 0.62).applyMatrix4(m2); qA.set(k * 0.35, 0.35, -0.5).transformDirection(m2).multiplyScalar(0.3); pB.set(k * 0.19, -0.04, -0.215).applyMatrix4(m3); qB.set(k * 0.9, 0.25, 0.3).transformDirection(m3).multiplyScalar(0.26); h.put(pA, qA, pB, qB, 0.0135); } }
     h.end();
   }
 }
-const tC = new THREE.Color(), pA = new THREE.Vector3(), pB = new THREE.Vector3(), qA = new THREE.Vector3(), qB = new THREE.Vector3(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
+const tC = new THREE.Color(), pA = new THREE.Vector3(), pB = new THREE.Vector3(), qA = new THREE.Vector3(), qB = new THREE.Vector3(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), m3 = new THREE.Matrix4();
 const LEG: Ram = (() => { let min = 9, max = 0; for (let i = 0; i <= 10; i++) { const py = lerp(TS.upY, TS.downY, i / 10) + 0.09, dx = TS.x - HINGE.x, dy = py - HINGE.y, l = Math.hypot(dx, dy), D = Math.hypot(HINGE.x + dx / l * 0.5 + 0.06 - 0.34, HINGE.y + dy / l * 0.5 + 0.05 - 1.07); min = Math.min(min, D); max = Math.max(max, D); } return { min: min - 0.03, max }; })();
 /** Lays a bar mesh (built along +a) between two planar joints. */
 function setBar(m: THREE.Mesh, p: P2, q: P2, dir: number) { m.position.y = p[1]; m.position.z = p[0] * dir; const a = Math.atan2(q[1] - p[1], q[0] - p[0]); m.rotation.x = -a; if (dir < 0) { m.rotation.set(a + Math.PI, 0, 0); } }

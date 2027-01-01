@@ -21,7 +21,7 @@ export function makeNoise(size = 256) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const big = a[0](x, y) * 0.5 + a[1](x, y) * 0.27 + a[2](x, y) * 0.15 + a[3](x, y) * 0.08, fine = f[0](x, y) * 0.4 + f[1](x, y) * 0.35 + f[2](x, y) * 0.25;
     const cx = x / size * cells, cy = y / size * cells, ci = Math.floor(cx), ck = Math.floor(cy); let m = 9;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const p = pts[wrapIdx(ck + j, cells) * cells + wrapIdx(ci + i, cells)]; m = Math.min(m, Math.hypot(ci + i + p[0] - cx, ck + j + p[1] - cy) / p[2]); }
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const p = pts[wrapIdx(ck + j, cells) * cells + wrapIdx(ci + i, cells)]; const ax = ci + i + p[0] - cx, ay = ck + j + p[1] - cy; m = Math.min(m, (ax * ax + ay * ay) / (p[2] * p[2])); } m = Math.sqrt(m);
     const clod = Math.max(0, 1 - m * 1.15), streak = sx(x, y * 0.13 + (x * 0.0)) * 0.6 + f[2](x, y * 0.25) * 0.4, o = (y * size + x) * 4;
     d[o] = fine * 255; d[o + 1] = Math.sqrt(clod) * 255; d[o + 2] = Math.min(255, Math.max(0, (big - 0.2) / 0.6 * 255)); d[o + 3] = streak * 255; h[y * size + x] = fine * 0.9 + Math.sqrt(clod) * 1.1;
   }
@@ -61,10 +61,12 @@ vec3 lampLight(vec3 wp, vec3 wn){ float s = 0.; if(uNight<.01) return vec3(0.);
   for(int i=0;i<${MAX_LAMPS};i++){ vec3 d = uLamp[i].xyz - wp; float q = dot(d,d); s += uLamp[i].w * max(.12, dot(wn, d)/sqrt(q+.01)) / (1.+q*.035) * step(.01,uLamp[i].w); }
   return vec3(1.,.82,.58) * s * uNight; }
 `;
+/** Shadow casters. Solid, no texture read, and one each for single and instanced meshes so neither keeps switching programs. */
+export const castPlain = new THREE.MeshDepthMaterial(), castInstanced = new THREE.MeshDepthMaterial();
 export interface SurfMat { mat: THREE.MeshStandardMaterial; u: { uPaint: { value: THREE.Color }; uDirt: { value: number }; uDirtCol: { value: THREE.Color }; uBaseY: { value: number }; uEm: { value: THREE.Color[] } } }
 /** Vertex-colour material with per-vertex roughness/metal, paint tint, procedural dirt, rust and lamp glow. */
-export function surfMaterial(opts: { decals?: THREE.Texture; side?: THREE.Side; paintFromInstance?: boolean; envScale?: number } = {}): SurfMat {
-  const u = { uPaint: { value: new THREE.Color(0xd9a441) }, uDirt: { value: 0.25 }, uDirtCol: { value: new THREE.Color(0x6a4d30) }, uBaseY: { value: 0 }, uEm: { value: Array.from({ length: 8 }, () => new THREE.Color(0, 0, 0)) } };
+export function surfMaterial(opts: { decals?: THREE.Texture; side?: THREE.Side; paintFromInstance?: boolean; envScale?: number; u?: SurfMat['u']; tag?: string } = {}): SurfMat {
+  const u = opts.u ?? { uPaint: { value: new THREE.Color(0xd9a441) }, uDirt: { value: 0.25 }, uDirtCol: { value: new THREE.Color(0x6a4d30) }, uBaseY: { value: 0 }, uEm: { value: Array.from({ length: 8 }, () => new THREE.Color(0, 0, 0)) } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: opts.decals ?? null, alphaTest: opts.decals ? 0.5 : 0, side: opts.side ?? THREE.FrontSide, envMapIntensity: opts.envScale ?? 1 });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, shared);

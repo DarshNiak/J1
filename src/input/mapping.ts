@@ -12,6 +12,7 @@ export function sticks(o: Pick<InputOptions, 'pattern' | 'invertBoom'>): { left:
     : { left: { x: ['swing', 1], y: ['boom', b], text: { up: boom[0], down: boom[1], left: 'Swing', right: 'Swing' } }, right: { x: ['bucket', -1], y: ['dipper', 1], text: { up: 'Reach out', down: 'Pull in', left: 'Curl', right: 'Dump' } } }; // SAE
 }
 /** Loader lever: pull back (down) raises, push forward lowers, left crowds, right dumps. */
+export const FORK_TEXT = { up: 'Lower', down: 'Raise', left: 'Tilt up', right: 'Tilt down' };
 export const LOADER_TEXT = { up: 'Lower', down: 'Raise', left: 'Crowd', right: 'Dump' };
 /** Round stick to a clean two-axis command: dead centre, a fine middle, full travel at the rim, and no bleed into the other axis. */
 export function shape(x: number, y: number, dead = 0.1, o = { x: 0, y: 0 }): { x: number; y: number } {
@@ -26,6 +27,13 @@ export const KEY_CARD: Record<Seat | 'any', [keys: string, does: string][]> = {
   dig: [['W S', 'Dipper out / in'], ['A D', 'Swing left / right'], ['\u2191 \u2193', 'Boom up / down'], ['\u2190 \u2192', 'Curl / dump bucket'], ['Z X', 'Stabilisers down / up'], ['1 2', 'Left leg down / up'], ['3 4', 'Right leg down / up'], ['- =', 'Engine speed']],
   any: [['Q', 'Swap seat'], ['C', 'Camera'], ['B', 'Parking brake'], ['E', 'Engine'], ['H', 'Horn'], ['L K', 'Lights / beacon'], ['P', 'Pause'], ['M', 'Hide this card']],
 };
+/** What is pinned on, as far as the controls care. */
+export interface Fitted { breaker: boolean; forks: boolean }
+/** The key card for a seat and the tools fitted. */
+export function keyCard(s: Seat, f: Fitted): [string, string][] {
+  const k = KEY_CARD[s].map(([a, b]): [string, string] => [a, b === 'Crowd / dump bucket' && f.forks ? 'Tilt forks up / down' : b === 'Raise / lower loader' && f.forks ? 'Raise / lower forks' : b === 'Curl / dump bucket' && f.breaker ? 'Breaker in / out' : b]);
+  return s === 'dig' && f.breaker ? [['Space', 'Hold to hammer'], ...k] : k;
+}
 /** Tilt steering from a deviceorientation event, for the way the phone is being held. + = left. */
 export function tiltSteer(beta: number, gamma: number, angle: number): number {
   const a = ((angle % 360) + 360) % 360, d = a === 90 ? beta : a === 270 ? -beta : a === 180 ? -gamma : gamma, m = Math.max(0, Math.abs(d) - 2.5) / 24;
