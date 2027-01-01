@@ -42,6 +42,7 @@ Each job adds one skill: drive, loader, stabilisers and trench, moving along a t
 ## How the career works
 
 - **Five stars a job**, one each: finished, accuracy, time, care, fuel. The results page says what each one needed.
+- **Levelling jobs** do not end the moment they pass. A "Sign it off" button appears, so you can take the pay or keep tidying for the accuracy star.
 - **Pay** is the fee, plus 8% per extra star, plus a bonus for your reputation, minus diesel and damage. Finished work never pays less than 30% of the fee. Repeat jobs pay 45%.
 - **Reputation** comes from new stars. Five levels, Unknown to First call, worth up to 20% more pay.
 - **Tickets** open chapters 3 to 6 and cost $250 to $900.
