@@ -8,6 +8,7 @@ export interface Reading {
   text: string;          // "2.4 / 6.0 t"
   accuracy: number | null; // 0..1, null when there is nothing to be accurate about
   short?: Short[];       // digs that are nearly done: the places still too shallow
+  why?: string;          // something is in place but does not count yet: what to do about it
 }
 /** A place on a dig floor and how many metres it still has to go. */
 export interface Short { x: number; z: number; left: number }
@@ -33,12 +34,14 @@ export const heading = (sim: Sim): number => {
   return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 };
 /** Where a prop really is. Its `pos` is the centre of its base and turns with it, so a pipe that has rolled over
- *  reports a `pos` on its top. Take the centre of the body, and its lowest point from there. */
-export function bodyOf(p: PropState): { x: number; z: number; base: number } {
+ *  reports a `pos` on its top. Take the centre of the body, and its lowest and highest points from there. `high` is where a
+ *  cylinder's upper end is. */
+export function bodyOf(p: PropState): { x: number; z: number; base: number; top: number; high: { x: number; z: number } } {
   const k = PROPS[p.def.kind], [hx, hy, hz] = k.half, q = p.quat, up = { x: 2 * (q.x * q.y - q.w * q.z), y: 1 - 2 * (q.x * q.x + q.z * q.z), z: 2 * (q.y * q.z + q.w * q.x) };
-  const ax = Math.abs(2 * (q.x * q.y + q.w * q.z)), az = Math.abs(2 * (q.y * q.z - q.w * q.x));
+  const along = { x: 1 - 2 * (q.y * q.y + q.z * q.z), y: 2 * (q.x * q.y + q.w * q.z), z: 2 * (q.x * q.z - q.w * q.y) }, ax = Math.abs(along.y), az = Math.abs(2 * (q.y * q.z - q.w * q.x));
   const down = k.shape === 'box' ? hx * ax + hy * Math.abs(up.y) + hz * az : hy; // round things: the middle of a pipe, so a little tilt does not matter
-  return { x: p.pos.x + up.x * hy, z: p.pos.z + up.z * hy, base: p.pos.y + up.y * hy - down };
+  const x = p.pos.x + up.x * hy, y = p.pos.y + up.y * hy, z = p.pos.z + up.z * hy, e = k.shape === 'cyl' ? Math.sign(along.y) * hx : 0;
+  return { x, z, base: y - down, top: y + (k.shape === 'cyl' ? hx * ax + hy * Math.sqrt(Math.max(0, 1 - ax * ax)) : down), high: { x: x + along.x * e, z: z + along.z * e } };
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -147,9 +150,17 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
       return { done: tt >= o.tonnes, progress: clamp(tt / o.tonnes), text: `${tt.toFixed(1)} / ${o.tonnes.toFixed(1)} t`, accuracy: clamp(1 - Math.max(0, tt / o.tonnes - 1.15) * 1.5) };
     };
     case 'place': return (sim) => {
-      let c = 0;
-      for (const q of sim.props) if (o.props.includes(q.def.id)) { const b = bodyOf(q); if (inShape(shape!, b.x, b.z) && (o.below === undefined || originalAt(t, b.x, b.z) - b.base >= o.below)) c++; }
-      return { done: c >= o.count, progress: clamp(c / o.count), text: `${c} / ${o.count}`, accuracy: null };
+      let c = 0, text = '', why: string | undefined;
+      for (const q of sim.props) if (o.props.includes(q.def.id)) {
+        const b = bodyOf(q); if (!inShape(shape!, b.x, b.z)) continue;
+        if (o.below === undefined) { c++; continue; }
+        // buried means all of it: deep enough in the middle, and no end left up on the bank
+        const mid = originalAt(t, b.x, b.z) - b.base, proud = b.top - originalAt(t, b.high.x, b.high.z);
+        if (mid >= o.below && proud <= 0) c++;
+        else if (mid >= 0.1) { text = proud > 0 ? 'Sticking up' : 'Not down yet'; why = 'Part of it is above the ground. Push the high end along the trench, or dig that end out, until it lies flat in the bottom.'; }
+      }
+      const done = c >= o.count;
+      return { done, progress: clamp(c / o.count), text: done || !text ? `${c} / ${o.count}` : text, accuracy: null, why: done ? undefined : why };
     };
     case 'clear': return (sim) => {
       let c = 0;

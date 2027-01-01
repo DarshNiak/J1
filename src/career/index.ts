@@ -41,10 +41,11 @@ export function createGame(d: Deps): Game {
     const now = stageEl.querySelector('[data-keep]'); if (now && now.getAttribute('data-keep') === key) now.scrollTop = top;
     inset();
   };
-  /** An upright phone's garage sheet covers the lower part of the screen: lift the machine clear of it. Every other screen resets this. */
+  /** The garage sheet covers the bottom (upright phone) or the right of the screen: frame the machine clear of it. Every other screen resets this. */
   function inset() {
     const r = stageEl.querySelector('[data-testid=screen-garage] .sheet')?.getBoundingClientRect();
-    view.setMenuInset?.(r && r.width > innerWidth * 0.9 ? (innerHeight - r.top) / innerHeight : 0);
+    const wide = !!r && r.width > innerWidth * 0.9;
+    view.setMenuInset?.(r && wide ? (innerHeight - r.top) / innerHeight : 0, r && !wide ? r.width / innerWidth : 0);
   }
   addEventListener('resize', inset);
   const applySettings = () => { input.setOptions(save.settings.input); audio.setVolumes(save.settings.volumes); };

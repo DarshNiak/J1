@@ -32,7 +32,7 @@ export function sitePlan(job: JobDef): string {
   for (const m of s.markers) o += `${poly(m.shape)} class="pl-mark"/>`;
   const a = s.spawn, tri = [[0, 2.2], [1.3, -2], [-1.3, -2]].map(([u, v]) => { const q = toWorld({ type: 'rect', x: a.x, z: a.z, hx: 1, hz: 1, yaw: a.yaw }, u, v); return `${f(-q.x)},${f(-q.z)}`; });
   o += `<polygon points="${tri.join(' ')}" class="pl-you"/>`;
-  return `<svg class="plan" viewBox="${f(-x1)} ${f(-z1)} ${f(x1 - x0)} ${f(z1 - z0)}" role="img" aria-label="Site plan">${o}<g transform="translate(${f(-x1 + 2)} ${f(-z0 - 2)})"><path d="M0 0h10M0 -.8v1.6M10 -.8v1.6" class="pl-scale"/><text x="11" y=".9" class="pl-text">10 m</text></g></svg>`;
+  return `<svg class="plan" style="--h:${f(z1 - z0)}" viewBox="${f(-x1)} ${f(-z1)} ${f(x1 - x0)} ${f(z1 - z0)}" role="img" aria-label="Site plan">${o}<g transform="translate(${f(-x1 + 2)} ${f(-z0 - 2)})"><path d="M0 0h10M0 -.8v1.6M10 -.8v1.6" class="pl-scale"/><text x="11" y="0" dominant-baseline="central" class="pl-text">10 m</text></g></svg>`;
 }
 
 // ---------- career long section ----------

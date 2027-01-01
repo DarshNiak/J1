@@ -34,7 +34,7 @@ export class Hud {
   private tip = h('div', { class: 'hud-tipover', role: 'alert' }, 'Tipping');
   private acc = 1; private stage = -1; private tipQueue: string[] = []; private tipCtx: { id: string; t: number; m: Record<string, number>; okFor: number } | null = null; private tipGap = 0;
   private radio: { line: Line; left: number }[] = []; private nag: { id: string; left: number } | null = null; private nagHold = new Map<string, number>(); private nagCool = new Map<string, number>();
-  private shown = ''; private spotSaid = -1; private spotLeft = 0;
+  private shown = ''; private spotSaid = -1; private spotLeft = 0; private whyFor = 0;
 
   constructor(private d: Deps, private save: Save, private run: JobRun | null, place: string, onPause: () => void) {
     this.el = h('div', { class: 'hud', testid: 'hud' }, h('div', { class: 'hud-top' }, this.plate, h('button', { class: 'hud-pause', 'aria-label': 'Pause', testid: 'btn-pause', html: PAUSE, onclick: onPause })), this.gauges, this.staff, this.msg, this.tip);
@@ -130,7 +130,10 @@ export class Hud {
     if (this.run?.spot && this.spotSaid !== this.stage) { this.spotSaid = this.stage; this.spotLeft = 6; }
     if (!this.run?.spot) this.spotLeft = 0;
     if (this.spotLeft > 0) { this.spotLeft -= el; this.show('spot', 'tip', 'Nearly at depth', 'The purple ring marks a shallow spot. Take a little more there.'); return; }
-    // 4. tutorial
+    // 4. placed, but it does not count: say why, for as long as that is so
+    const why = this.rows.find((r) => r.row.read.why)?.row.read.why; this.whyFor = why ? this.whyFor + el : 0;
+    if (why && this.whyFor > 1.5) { this.show('why', 'hint', 'Not in yet', why); return; }
+    // 5. tutorial
     this.tipGap = Math.max(0, this.tipGap - el);
     if (!this.tipCtx && !this.tipGap && this.save.settings.tips) {
       const id = this.tipQueue.shift();

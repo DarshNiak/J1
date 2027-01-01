@@ -79,7 +79,7 @@ function satisfy(sim: ReturnType<typeof fakeSim>, j: JobDef, o: Objective) {
     case 'level': { const m = markerOf(j.site, o.marker).shape; for (let k = 0; k < t.n; k++) for (let i = 0; i < t.n; i++) if (inShape(m, i * t.cell - t.half, k * t.cell - t.half, 0.3)) t.height[k * t.n + i] = o.level === 'original' ? t.original[k * t.n + i] : o.level; break; }
     case 'heap': sim.dig(o.marker, -0.3, 0); break;
     case 'load': sim.props.find((q) => q.def.id === o.prop)!.loadMass = o.tonnes * 1000; break;
-    case 'place': { const m = markerOf(j.site, o.marker).shape; for (const id of o.props) { const q = sim.props.find((r) => r.def.id === id)!; q.pos.x = m.x; q.pos.z = m.z; q.pos.y = o.below ? -o.below - 0.1 : 0; } break; }
+    case 'place': { const m = markerOf(j.site, o.marker).shape; for (const id of o.props) { const q = sim.props.find((r) => r.def.id === id)!; q.pos.x = m.x; q.pos.z = m.z; q.pos.y = o.below ? -o.below - 0.35 : 0; } break; }
     case 'clear': for (const id of o.props) sim.props.find((r) => r.def.id === id)!.pos.x = 39; break;
   }
 }
@@ -158,7 +158,7 @@ describe('tester findings', () => {
     const { sim, j } = setup('culvert'), s = markerOf(j.site, 'tr').shape as { hz: number; x: number; z: number }, len = PROPS.pipe.half[0] * 2;
     expect(s.hz * 2 - len).toBeGreaterThanOrEqual(0.9);
     const o = j.objectives.find((q) => q.id === 'p')!, g = gauge(o, j.site, sim), pipes = sim.props.filter((q) => q.def.kind === 'pipe'); expect(pipes.length).toBe(3);
-    for (const q of pipes) { const was = { ...q.pos }; expect(g(sim).done).toBe(false); Object.assign(q.pos, { x: s.x, z: s.z, y: -0.4 }); expect(g(sim).done, q.def.id).toBe(true); Object.assign(q.pos, was); }
+    for (const q of pipes) { const was = { ...q.pos }; expect(g(sim).done).toBe(false); Object.assign(q.pos, { x: s.x, z: s.z, y: -0.6 }); expect(g(sim).done, q.def.id).toBe(true); Object.assign(q.pos, was); }
   });
   it('a pipe counts however far it has rolled, and not while it is still on top', () => {
     const { sim, j } = setup('culvert'), s = markerOf(j.site, 'tr').shape, g = gauge(j.objectives.find((q) => q.id === 'p')!, j.site, sim), pipe = sim.props.find((q) => q.def.id === 'pipe')!, r = PROPS.pipe.half[1];
@@ -167,6 +167,19 @@ describe('tester findings', () => {
       const b = bodyOf(pipe); expect(b.base).toBeCloseTo(centre - r, 5); expect(Math.hypot(b.x - s.x, b.z - s.z)).toBeLessThan(1e-6);
     };
     for (let a = 0; a < 6.28; a += 0.4) { lay(a, -0.4); expect(g(sim).done).toBe(true); lay(a, r); expect(g(sim).done).toBe(false); }
+  });
+  it('a pipe with one end up on the bank does not count, and the reading says why', () => {
+    const { sim, j } = setup('culvert'), s = markerOf(j.site, 'tr').shape, g = gauge(j.objectives.find((q) => q.id === 'p')!, j.site, sim), pipe = sim.props.find((q) => q.def.id === 'pipe')!, r = PROPS.pipe.half[1];
+    const lay = (tilt: number, centre: number, roll = 0) => { // along world z, tilted up at one end, then rolled about its own axis
+      const mul = (a: number[], b: number[]) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+      const H = Math.SQRT1_2, [x, y, z, w] = mul(mul([0, H, 0, H], [0, 0, Math.sin(tilt / 2), Math.cos(tilt / 2)]), [Math.sin(roll / 2), 0, 0, Math.cos(roll / 2)]);
+      pipe.quat = { x, y, z, w }; pipe.pos = { x: s.x - 2 * (x * y - w * z) * r, y: centre - (1 - 2 * (x * x + z * z)) * r, z: s.z - 2 * (y * z + w * x) * r };
+      expect(bodyOf(pipe).top).toBeCloseTo(centre + 1.5 * Math.abs(Math.sin(tilt)) + r * Math.cos(tilt), 4);
+    };
+    for (const roll of [0, 1.3, 3.1]) {
+      lay(0, -0.4, roll); expect(g(sim)).toMatchObject({ done: true, why: undefined }); lay(0.08, -0.4, roll); expect(g(sim).done).toBe(true); // flat enough, all below ground
+      for (const tilt of [0.35, -0.35]) { lay(tilt, -0.1, roll); const q = g(sim); expect(q.done).toBe(false); expect(q.text).toBe('Sticking up'); expect(q.why).toBeTruthy(); }
+    }
   });
   it('steps that have not started are never crossed out', () => {
     const { sim, run, tick } = setup('drain'); tick(); expect(run.finished).toEqual([]); expect(run.rows.some((r) => r.read.done)).toBe(false);

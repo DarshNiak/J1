@@ -1,12 +1,12 @@
 /** Job zones drawn on the ground, a floating pin for each, and a small aiming ring under the rear bucket. */
 import * as THREE from 'three';
 import type { Marker, SiteDef } from '../contracts';
-import { clamp } from './geo';
+import { clamp, lerp } from './geo';
 import { shared } from './materials';
 import { HEIGHT_GLSL, type Ground } from './terrain';
 
 const COL: Record<Marker['kind'], number> = { dig: 0xffa51f, dump: 0x4fc3f7, park: 0x7be07b, place: 0xd59bff, grade: 0xffd84a };
-interface Item { m: Marker; mesh: THREE.Mesh; pin: THREE.Sprite; u: Record<string, { value: unknown }>; r: number }
+interface Item { m: Marker; mesh: THREE.Mesh; pin: THREE.Sprite; u: Record<string, { value: unknown }>; r: number; lw: number }
 export class Markers {
   group = new THREE.Group(); private items: Item[] = []; private ring: THREE.Mesh; private ringU = { uP: { value: new THREE.Vector3() }, uA: { value: 0 } };
   constructor(private ground: Ground) {
@@ -40,11 +40,16 @@ export class Markers {
           float al = uE.z > .5 ? atan(vL.y, vL.x)*uE.x : (uE.x - abs(vL.x) < uE.y - abs(vL.y) ? vL.y : vL.x); edge *= .55 + .45*step(.35, fract(al*1.1)); a = max(edge*.95, fill * flatK * (.5+.5*uNear) * (1.-step(.001, vR))); if(edge > .4) c = uCol; else if(vR > .001) discard; }
         gl_FragColor = vec4(c * mix(1., .62, uNight), a * smoothstep(140., 90., vD)); \n#include <colorspace_fragment>\n }` });
     const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 3;
-    const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map: pinTex(m), transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false, fog: false })); pin.center.set(0.5, 0); pin.renderOrder = 70; return { m, mesh, pin, u, r: Math.max(hx, hz) };
+    const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map: pinTex(m), transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false, fog: false })); pin.center.set(0.5, 0); pin.renderOrder = 70; return { m, mesh, pin, u, r: Math.max(hx, hz), lw: pin.material.map!.userData.half as number };
   }
   setActive(ids: string[]) { for (const i of this.items) i.mesh.visible = i.pin.visible = ids.includes(i.m.id); }
-  update(cam: THREE.Camera, machine: THREE.Vector3, hide: boolean, aspect: number) {
-    for (const i of this.items) { if (!i.mesh.visible) continue; const s = i.m.shape, y = this.ground.heightAt(s.x, s.z), d = Math.hypot(machine.x - s.x, machine.z - s.z), cd = cam.position.distanceTo(tv.set(s.x, y, s.z)); i.u.uNear.value = clamp((cd - 4) / 8, 0.35, 1); const f = clamp((d - i.r - 3.5) / 5); i.pin.visible = !hide && f > 0.02; i.pin.material.opacity = f * 0.95; i.pin.position.set(s.x, y + 1.7 + Math.sin(shared.uTime.value * 2) * 0.1, s.z); const k = aspect < 0.8 ? 0.068 : 0.06; i.pin.scale.set(k * 4, k * 2, 1); }
+  update(cam: THREE.Camera, machine: THREE.Vector3, hide: boolean, w: number, h: number) {
+    for (const i of this.items) { if (!i.mesh.visible) continue; const s = i.m.shape, y = this.ground.heightAt(s.x, s.z), d = Math.hypot(machine.x - s.x, machine.z - s.z), cd = cam.position.distanceTo(tv.set(s.x, y, s.z)); i.u.uNear.value = clamp((cd - 4) / 8, 0.35, 1); const f = clamp((d - i.r - 3.5) / 5); i.pin.visible = !hide && f > 0.02; i.pin.material.opacity = f * 0.95; i.pin.position.set(s.x, y + 1.7 + Math.sin(shared.uTime.value * 2) * 0.1, s.z); const k = w / h < 0.8 ? 0.068 : 0.06; i.pin.scale.set(k * 4, k * 2, 1); if (i.pin.visible) this.duck(cam, i, k, w, h); }
+  }
+  /** Slide a pin so its label stays clear of the HUD: gauges across the top, the job plate and tip card at the left, and the depth staff down the right of a phone held sideways. */
+  private duck(cam: THREE.Camera, i: Item, k: number, w: number, h: number) {
+    tv.copy(i.pin.position).project(cam); const c = i.pin.center; c.set(0.5, 0); if (tv.z > 1) return; const x = (tv.x + 1) / 2 * w, y = (1 - tv.y) / 2 * h, size = k * cam.projectionMatrix.elements[5] * h, half = i.lw * size;
+    const left = h <= 480 && w > h ? Math.max(0, Math.min(x, w) + half - (w - 110)) : 0, clear = w < h ? 254 : w >= 1000 ? 140 : lerp(172, 62, clamp((x - left - half - 312) / 24)); c.set(0.5 + left / (size * 2), Math.max(0, clear - Math.max(y, 0) + size * 0.77) / size);
   }
   aim(on: boolean, x: number, y: number, z: number) { const h = this.ground.heightAt(x, z), g = y - h; this.ring.visible = on && g > 0.12 && g < 5; if (this.ring.visible) { this.ringU.uP.value.set(x, h, z); this.ringU.uA.value = clamp(g * 2, 0, 0.75); } }
 }
@@ -52,5 +57,5 @@ const tv = new THREE.Vector3();
 function pinTex(m: Marker) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d')!, col = '#' + COL[m.kind].toString(16).padStart(6, '0'), t = m.label ?? ''; g.font = '700 60px "Roboto Condensed","Arial Narrow",Arial,sans-serif'; const w = Math.min(490, g.measureText(t).width + 56);
   if (t) { g.fillStyle = 'rgba(20,18,14,.82)'; g.beginPath(); g.roundRect(256 - w / 2, 60, w, 92, 16); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, 109, 462); }
-  g.fillStyle = col; g.strokeStyle = 'rgba(20,18,14,.85)'; g.lineWidth = 8; g.beginPath(); g.moveTo(256, 246); g.lineTo(218, 172); g.lineTo(294, 172); g.closePath(); g.stroke(); g.fill(); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; return x;
+  g.fillStyle = col; g.strokeStyle = 'rgba(20,18,14,.85)'; g.lineWidth = 8; g.beginPath(); g.moveTo(256, 246); g.lineTo(218, 172); g.lineTo(294, 172); g.closePath(); g.stroke(); g.fill(); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.userData.half = (t ? w : 84) / 512; return x; // half label width over sprite height
 }

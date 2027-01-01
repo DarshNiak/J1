@@ -26,7 +26,7 @@ function soilMaterial(normal: THREE.Texture, noise: THREE.Texture) {
   m.customProgramCacheKey = () => 'soil'; return m;
 }
 
-export function createView(canvas: HTMLCanvasElement, bus: Bus): View & { setMenuInset(f: number): void } {
+export function createView(canvas: HTMLCanvasElement, bus: Bus): View & { setMenuInset(bottom: number, right?: number): void } {
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(innerWidth, innerHeight) < 900);
   const R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = true;
   const scene = new THREE.Scene(), noise = makeNoise(), decals = makeDecals(); shared.uNoise.value = noise.noise; const soilMat = () => soilMaterial(noise.normal, noise.noise);
@@ -60,7 +60,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View & { setMen
   return {
     listener,
     get camera() { return cams.mode; },
-    setMenuInset(f: number) { cams.setMenuInset(f); },
+    setMenuInset(bottom: number, right: number = 0) { cams.setMenuInset(bottom, right); },
     setCamera(m: CameraMode) { cams.set(m); },
     setPaint(hex) { mach.setPaint(hex); },
     setMarkers(ids) { active = ids; marks.setActive(ids); },
@@ -78,7 +78,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View & { setMen
       mach.update(dt, sim, c, inCab && hideT > 0.9); mach.root.updateMatrixWorld(); props.update(sim.props, dt, sim.terrain); cams.update(dt, sim, ground, sim.props, look); const cam = cams.cam, me = cam.matrixWorld.elements; listener.pos.x = me[12]; listener.pos.y = me[13]; listener.pos.z = me[14]; listener.right.x = me[0]; listener.right.y = me[1]; listener.right.z = me[2];
       const on = c.lights; if (on !== lastLights) { lastLights = on; lf.visible = lr.visible = on; } if (on) { const k = 0.35 + 0.65 * world.night; lf.intensity = 24 * k; lr.intensity = 11 * k; }
       cam.getWorldDirection(fwd); const g = Math.hypot(fwd.x, fwd.z) || 1; focus.set(cam.position.x + fwd.x / g * 6.5, 0, cam.position.z + fwd.z / g * 6.5); grass.centre(cam.position.x + fwd.x / g * TIERS[tier].grassR * 0.34, cam.position.z + fwd.z / g * TIERS[tier].grassR * 0.34);
-      mq.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); const f = backhoeFK(s).tip; tip.set(f.x, f.y, f.z).applyQuaternion(mq); tip.x += s.pos.x; tip.y += s.pos.y; tip.z += s.pos.z; marks.aim(s.seat === 'dig' && cams.mode !== 'menu', tip.x, tip.y, tip.z); marks.update(cam, mach.root.position, cams.mode === 'menu', cam.aspect);
+      mq.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); const f = backhoeFK(s).tip; tip.set(f.x, f.y, f.z).applyQuaternion(mq); tip.x += s.pos.x; tip.y += s.pos.y; tip.z += s.pos.z; marks.aim(s.seat === 'dig' && cams.mode !== 'menu', tip.x, tip.y, tip.z); marks.update(cam, mach.root.position, cams.mode === 'menu', cams.w, cams.h);
       // finest ground cells go where the work is: around the machine, pulled towards the working end
       { const W = ground.u.uWheel.value as THREE.Vector4[]; for (let i = 0; i < 4; i++) { const w = s.wheels[i]; fwd.set(w.pos.x, w.pos.y, w.pos.z).applyQuaternion(mq); W[i].set(s.pos.x + fwd.x, s.pos.z + fwd.z, 0.16, w.contact ? 0.75 : 0); } } const wz = s.seat === 'dig' ? -2.6 : 1.2; fwd.set(0, 0, wz).applyQuaternion(mq); ground.focus(s.pos.x + fwd.x, s.pos.z + fwd.z); focus.set(s.pos.x + fwd.x, s.pos.y + 0.6, s.pos.z + fwd.z); world.update(cam.position, focus, TIERS[tier].range, TIERS[tier].shadow);
       fx.parts.light.copy(world.hemi.color).multiplyScalar(0.55).addScalar(0.02); fx.parts.light.r += world.sun.color.r * world.sun.intensity * 0.16; fx.parts.light.g += world.sun.color.g * world.sun.intensity * 0.16; fx.parts.light.b += world.sun.color.b * world.sun.intensity * 0.16; if (on) fx.parts.light.addScalar(0.15 * world.night);
