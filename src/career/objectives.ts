@@ -126,11 +126,18 @@ export function gauge(o: Objective, site: SiteDef, sim: Sim): Gauge {
       };
     }
     case 'break': {
-      // the top of whatever is still in one piece, under the rubble. Once cracked it stays cracked, even if the machine drives over it and packs it down
-      const all = cells(0), hard = all.filter((i) => HARD.has(t.soilIndexAt(i))), idx = hard.length ? hard : all, best = new Float32Array(idx.length);
+      // Whole until nothing hard is left above the depth asked for: a thin crust or a sliver would still catch the bucket. Once cracked it stays cracked, even if the machine packs the rubble down
+      const all = cells(0), hard = all.filter((i) => HARD.has(t.soilIndexAt(i))), idx = hard.length ? hard : all, cracked = new Uint8Array(idx.length);
+      const X = (i: number) => (i % t.n) * t.cell - t.half, Z = (i: number) => Math.floor(i / t.n) * t.cell - t.half, hardAt = (i: number, y: number) => HARD.has(t.soilAt(X(i), Z(i), y));
+      const plate = Array.from(idx, (i) => hard.length > 0 && !hardAt(i, t.original[i] - o.depth - 0.06));
       return () => {
         let ok = 0, sum = 0; const short: Short[] = [];
-        for (let n = 0; n < idx.length; n++) { const i = idx[n], d = (best[n] = Math.max(best[n], t.original[i] - (t.height[i] - t.loose[i]))), left = o.depth - BREAK_TOL - d; if (left <= 0) ok++; else short.push({ x: (i % t.n) * t.cell - t.half, z: Math.floor(i / t.n) * t.cell - t.half, left }); sum += clamp(d / (o.depth - BREAK_TOL)); }
+        for (let n = 0; n < idx.length; n++) {
+          const i = idx[n], top = t.height[i] - t.loose[i], d = t.original[i] - top;
+          if (!cracked[n] && (plate[n] && d > 0.02 ? !hardAt(i, top - 0.01) : d >= o.depth - BREAK_TOL)) cracked[n] = 1;
+          if (cracked[n]) { ok++; sum++; continue; }
+          short.push({ x: X(i), z: Z(i), left: Math.max(0.01, o.depth - d) }); sum += clamp(d / o.depth);
+        }
         const n = idx.length || 1, frac = ok / n, done = frac >= o.frac;
         return { done, progress: done ? 1 : Math.min(0.99, (sum / n) * 0.5 + (frac / o.frac) * 0.5), text: `${done ? 100 : Math.min(99, Math.floor((frac / o.frac) * 100))}% broken`, accuracy: null, short: !done && frac / o.frac >= NEARLY ? short : undefined };
       };

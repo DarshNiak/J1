@@ -20,9 +20,11 @@ export class ToolCrew extends (Crew as any) {
   at(x: number, y: number, z: number) { const p = this.pose; return { x: p.x + x * Math.cos(p.yaw) + z * Math.sin(p.yaw), y, z: p.z - x * Math.sin(p.yaw) + z * Math.cos(p.yaw) }; }
   breakUp(r: any) {
     const b = this.bot, t = this.sim.terrain, s = markerOf(this.job.site, r.o.marker).shape as any; if (b.c.seat !== 'dig') { b.stabilise(); b.c.rpm = 1; }
-    const whole = () => { const out: any[] = []; for (let u = -s.hx + 0.05; u <= s.hx; u += 0.15) for (let v = -s.hz + 0.05; v <= s.hz; v += 0.15) { const w = shapeWorld(s, u, v), i = t.idx(w.x, w.z); if (!['rock','concrete','asphalt'].includes(t.soilIndexAt(i)) && !(this.bd?.has(`${u.toFixed(2)},${v.toFixed(2)}`))) continue; const d = t.original[i] - (t.height[i] - t.loose[i]); const key = `${u.toFixed(2)},${v.toFixed(2)}`, bd = (this.bd ??= new Map()), m = Math.max(d, bd.get(key) ?? 0); bd.set(key, m); if (m < r.o.depth - 0.03) out.push(w); } return out; };
+    const y0 = (p: any) => t.original[t.idx(p.x, p.z)];
+    const whole = () => { const marks = r.read.short ?? []; if (marks.length) return marks; const out: any[] = []; // the game's own marks once it shows them, and before that every patch still hard
+      for (let u = -s.hx + 0.05; u <= s.hx; u += 0.15) for (let v = -s.hz + 0.05; v <= s.hz; v += 0.15) { const w = shapeWorld(s, u, v), i = t.idx(w.x, w.z), top = t.height[i] - t.loose[i]; if (['rock', 'concrete', 'asphalt'].includes(t.soilAt(w.x, w.z, top - 0.01)) && y0(w) - top < r.o.depth - 0.03) out.push(w); } return out; };
     for (let n = 0; n < 200 && r.active && !r.read.done; n++) {
-      const w = whole(); if (!w.length) { b.wait(0.5); continue; } const tip = b.tipWorld(); w.sort((a, c) => Math.hypot(a.x - tip.x, a.z - tip.z) - Math.hypot(c.x - tip.x, c.z - tip.z)); const q = w.find((a) => Math.hypot(a.x - tip.x, a.z - tip.z) > 0.15 || n % 3 === 0) ?? w[0];
+      const w = whole(); if (!w.length) { b.wait(0.5); continue; } const tip = b.tipWorld(); w.sort((a: any, c: any) => Math.hypot(a.x - tip.x, a.z - tip.z) - Math.hypot(c.x - tip.x, c.z - tip.z)); const q = w.find((a: any) => Math.hypot(a.x - tip.x, a.z - tip.z) > 0.15 || n % 3 === 0) ?? w[0];
       b.c.aux = 0; const g = t.heightAt(q.x, q.z), k = b.reach({ x: q.x, y: g + 0.2, z: q.z }, -90 * D); 
       if (!k.ok && n % 10 === 9) { const l = toLocal(this.sim.state, { x: q.x, y: g, z: q.z }); this.note(`reach ${k.why}`); if (l.z < -6 || l.z > -4) { b.stow(); b.driveTo({ x: this.pose.x, z: s.z + 5.1, yaw: 0, reverse: this.pose.z > s.z + 5.1, speed: 0.8, tol: 0.1, timeout: 15 }); b.stabilise(); b.c.rpm = 1; } }
       const i = t.idx(q.x, q.z), d0 = t.height[i] - t.loose[i], e = b.time + 6; b.c.aux = 1;

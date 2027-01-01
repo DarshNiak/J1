@@ -142,6 +142,12 @@ describe('fixes from the milestone 2 test report', () => {
       const y = b.tipWorld().y; for (let i = 0; i < 300; i++) { b.c.boom = 1; b.step(); } out.push(b.tipWorld().y - y);
     } console.log(`curled against rock, boom raised it ${out.map((v) => v.toFixed(2)).join(' ')} m`); expect(Math.min(...out)).toBeGreaterThan(0.8);
   });
+  it('tamped rubble stays rubble, and loose soil still packs', () => {
+    start(hard('rock', 9)); const t = sim.terrain, v = t.idx(0, -6); t.shatter(v, 0.3); const top = t.height[v] - t.loose[v], v0 = sim.soilTotal(); expect(t.loose[v]).toBeGreaterThan(0.2);
+    for (let i = 0; i < 40; i++) t.press(v, t.loose[v] * 0.3);
+    expect(t.height[v] - t.loose[v]).toBeLessThan(top + 0.001); expect(t.loose[v]).toBeGreaterThan(0.2); expect(Math.abs(sim.soilTotal() - v0)).toBeLessThan(1e-5);
+    start({ ground: [{ type: 'pile', shape: { type: 'circle', x: 0, z: -6, r: 2 }, height: 0.5, soil: 'topsoil' }] }); const w = t.idx(0, -6), l = t.loose[w]; expect(l).toBeGreaterThan(0.2); t.press(w, l * 0.5); expect(t.loose[w]).toBeCloseTo(l * 0.5, 4);
+  });
   it('a thin plate of rock over clay cracks right through, volume kept', () => {
     start({ layers: [{ soil: 'rock', thickness: 0.28 }, { soil: 'clay', thickness: 9 }] }); const t = sim.terrain, v = t.idx(0, -5), v0 = sim.soilTotal(); t.shatter(v, 0.18); expect(SOILS[t.kindAt(v, t.height[v] - t.loose[v] - 0.005)]).toBe('clay'); expect(Math.abs(sim.soilTotal() - v0)).toBeLessThan(1e-6);
   });

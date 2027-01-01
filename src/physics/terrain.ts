@@ -178,7 +178,10 @@ export class TerrainImpl implements Terrain {
   /** Compact loose soil: `dl` metres of loose turn back into bank, lowering the surface. Returns the height lost. */
   press(v: number, dl: number): number {
     dl = Math.min(dl, this.loose[v]); if (!(dl > 0)) return 0;
-    this.loose[v] -= dl; const dh = dl * BANK; this.height[v] -= dh; this.wake5(v); this.touchV(v); return dh;
+    const dh = dl * BANK, l0 = this.loose[v], h0 = this.height[v]; this.loose[v] = l0 - dl; this.height[v] = h0 - dh;
+    // pressing lifts the top of the solid by dl - dh; inside a broken hard layer that would turn rubble back into rock
+    if (SP[this.kindAt(v, h0 - dh - (l0 - dl) - 0.005)].hard) { this.loose[v] = l0; this.height[v] = h0; return 0; }
+    this.wake5(v); this.touchV(v); return dh;
   }
   /** Force the ground in an oriented patch down towards y; what cannot compact is squeezed out to the rim. */
   squash(x: number, z: number, ux: number, uz: number, hu: number, hw: number, y: number, maxDh: number): void {

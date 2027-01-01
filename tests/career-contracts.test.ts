@@ -109,6 +109,17 @@ describe('breaker and forks', () => {
   it('a kit that is not owned is not believed', () => { const s = parseSave('{"v":3,"kit":{"rear":"breaker","front":"forks"},"tools":["forks","laser"],"board":{"day":"soon","done":{"x":3,"1":9}}}'); expect(s.tools).toEqual(['forks']); expect(s.kit).toEqual({ rear: 'bucket', front: 'forks' }); expect(s.board).toEqual({ day: '', level: 1, done: { 1: 5 }, signed: 0 }); });
 });
 
+describe('broken rock', () => {
+  it('a thin crust or a single whole piece still counts as unbroken, and is pointed at', () => {
+    const sim = fakeSim(), j = job('rib'), o = j.objectives[0], t = sim.terrain; t.soilIndexAt = () => 'rock'; t.soilAt = (_x, _z, y = 0) => (y > -0.2399 ? 'rock' : 'clay'); sim.loadSite(j.site); const g = gauge(o, j.site, sim);
+    sim.dig('rib', 0.22); expect(g(sim).done).toBe(false); // 2 cm of crust
+    sim.dig('rib', 0.24); const m = markerOf(j.site, 'rib').shape, i = Math.round((m.z + t.half) / t.cell) * t.n + Math.round((m.x + t.half) / t.cell); t.height[i] = t.original[i];
+    const r = g(sim); expect(r.done).toBe(false); expect(r.short).toHaveLength(1); expect(Math.hypot(r.short![0].x - m.x, r.short![0].z - m.z)).toBeLessThan(0.2);
+    sim.dig('rib', 0.24); expect(g(sim).done).toBe(true);
+  });
+  it('the broken patch is clearly wider than the trench through it', () => { const j = job('rib'), w = (id: string) => (markerOf(j.site, id).shape as { hx: number }).hx; expect(w('rib')).toBeGreaterThan(w('tr') * 1.5); });
+});
+
 describe('caught bucket', () => {
   const nag = (id: string) => NAGS.find((n) => n.id === id)!, s = fakeSim().state, still = s.hyd.rates, c = (x: Partial<Controls>) => ({ loaderArm: 0, loaderBucket: 0, boom: 0, dipper: 0, bucket: 0, swing: 0, ...x }) as Controls;
   const at = (id: string, x: Partial<Controls>, seat: 'dig' | 'drive', more = {}) => nag(id).when({ s: { ...s, seat, loaderArm: -0.6, loaderBucket: 0.5, boom: 0.1, dipper: -1.5, bucket: -1, ...more }, c: c(x), run: null, kit: { rear: 'bucket', front: 'bucket' }, input: freshSave().settings.input, t: 0, m: {} }, 0);

@@ -45,7 +45,7 @@ The breaker ($1,600) takes the place of the digging bucket, the pallet forks ($1
 |---|---|---|---|---|
 | `feed` Feed Day | 2 | forks | lent by Dev | tines flat, all the way in, tip back, carry low |
 | `patio` The Old Patio | 3 | breaker | lent by Dev | point upright, press, then hammer, move along; then scoop the rubble |
-| `rib` The Hard Rib | 4 | breaker, then digging bucket | hire $120 or own | changing tools on site |
+| `rib` The Hard Rib | 4 | breaker, then digging bucket | hire $120 or own | breaking wider than the bucket, changing tools on site |
 | `pipes` Night Delivery | 5 | forks | hire $80 or own | three-metre loads between barriers |
 | `slipway` Low Tide | 6 | both | hire or own | both tools on one job |
 

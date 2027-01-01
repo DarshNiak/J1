@@ -288,18 +288,18 @@ export const JOBS: JobDef[] = [
     ],
     tips: [{ stage: 1, tip: 'breakStand' }, { stage: 1, tip: 'breakPress' }, { stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'stabsUp' }],
     objectives: [
-      { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.14, frac: 0.92, text: 'Break up the patio' },
+      { id: 'b', stage: 1, kind: 'break', marker: 'slab', depth: 0.14, frac: 0.9, text: 'Break up the patio' },
       { id: 'h', stage: 2, kind: 'heap', marker: 'tip', m3: 0.3, text: 'Scoop the rubble into the patch' },
     ],
     site: {
       id: 'patio', name: 'Larch Close, number 9', seed: 34, biome: 'suburb', hour: 10.5, weather: 'clear', wetness: 0.15, layers: EARTH,
-      ground: [road(0, 24, 39, 3.2), road(0, -5, 1.05, 0.85, 'concrete', 0.14)],
+      ground: [road(0, 24, 39, 3.2), road(0, -5, 0.9, 0.7, 'concrete', 0.14)],
       props: [
         p('house', 'house', -15, -14, 0.1), p('house2', 'house', 22, -12), p('shed', 'shed', 13, -17), ...fence('fb', -14, -22, 11, 'x'), ...trees('t', [-26, 8], [27, 8], [3, -28], [-20, 14]),
         p('car', 'car', -12, 19.5, Q), p('lamp', 'lamp', 4, 19.5), p('loo', 'portaloo', -11, 9), p('brk', 'bricks', -12, 5), p('pal', 'pallet', -13, 2.5),
       ],
       spawn: { x: 0, z: 0, yaw: 0 },
-      markers: [rect('slab', 'dig', 0, -5, 1.1, 0.9, 'Patio', { depth: 0.14 }), rect('tip', 'dump', 10, -6, 2.6, 3.4, 'Tip here')],
+      markers: [rect('slab', 'dig', 0, -5, 1, 0.8, 'Patio', { depth: 0.14 }), rect('tip', 'dump', 10, -6, 2.6, 3.4, 'Tip here')],
     },
   },
   // ===== 4 Stone =====
@@ -368,14 +368,14 @@ export const JOBS: JobDef[] = [
     },
   },
   {
-    id: 'rib', chapter: 4, title: 'The Hard Rib', client: 'Gannet Quarry', teaches: 'Changing tools on site', fee: 1120, par: 480, tools: ['breaker'],
+    id: 'rib', chapter: 4, title: 'The Hard Rib', client: 'Gannet Quarry', teaches: 'Changing tools on site', fee: 1100, par: 400, tools: ['breaker'],
     brief: [
-      { who: 'nora', text: 'They want a pipe trench across the bench, and there is a rib of rock lying right along the line.' },
+      { who: 'nora', text: 'They want a pipe trench across the bench, and there is a rib of rock lying right across the line.' },
       { who: 'nora', text: 'Break it first. Then stop, pause, and put the digging bucket back on. A breaker is a poor spoon.' },
       { who: 'wilk', text: 'The last crew used language on it. The rock did not mind.' },
     ],
     radio: [
-      { stage: 1, line: { who: 'nora', text: 'Start at the near end and work away from you, a boot length at a time.' } },
+      { stage: 1, line: { who: 'nora', text: 'Break it wider than your bucket, corners too. The ring shows you any piece that is still whole.' } },
       { stage: 2, line: { who: 'nora', text: 'She is rubble. Pause, swap the breaker for the bucket, and dig it out.' } },
     ],
     done: [
@@ -384,18 +384,18 @@ export const JOBS: JobDef[] = [
     ],
     tips: [{ stage: 1, tip: 'breakStand' }, { stage: 1, tip: 'breakPress' }, { stage: 1, tip: 'breakMove' }, { stage: 2, tip: 'swapTool' }],
     objectives: [
-      { id: 'b', stage: 1, kind: 'break', marker: 'rib', depth: 0.28, frac: 0.94, text: 'Break the rock, 0.28\u00a0m' },
+      { id: 'b', stage: 1, kind: 'break', marker: 'rib', depth: 0.24, frac: 1, text: 'Break the rock, 0.24\u00a0m' },
       { id: 't', stage: 2, kind: 'trench', marker: 'tr', depth: 0.6, text: 'Dig the trench, 0.6\u00a0m' },
     ],
     site: {
       id: 'rib', name: 'Gannet Quarry, middle bench', seed: 44, biome: 'quarry', hour: 16.5, weather: 'cloudy', wetness: 0.15, layers: [{ soil: 'clay', thickness: 2.4 }, { soil: 'rock', thickness: 99 }],
-      ground: [rough(0.03, 9), road(0, -5.2, 0.5, 0.75, 'rock', 0.28)],
+      ground: [rough(0.03, 9), road(0, -5.2, 0.6, 0.6, 'rock', 0.24)],
       props: [
         p('pp1', 'pipe', 9, 3, 0.3), p('pp2', 'pipe', 9.4, 4.2, 0.35), p('box', 'container', -20, -12, Q), p('loo', 'portaloo', -17, -6), p('b1', 'boulder', 13, -13), p('b2', 'boulder', 15, -12), p('b3', 'boulder', 14, -10.5), p('lamp', 'lamp', -9, 8),
         ...cones('c', [-3.5, -11], [3.5, -11]), p('w1', 'barrier', -4, 16), p('w2', 'barrier', 0, 16), p('w3', 'barrier', 4, 16), p('truck', 'truck', 18, 12, 0.5),
       ],
       spawn: { x: 0, z: 0, yaw: 0 },
-      markers: [rect('rib', 'dig', 0, -5.2, 0.6, 0.85, 'Rock', { depth: 0.28 }), rect('tr', 'dig', 0, -5.3, 0.35, 1.5, 'Trench', { depth: 0.6 })],
+      markers: [rect('rib', 'dig', 0, -5.2, 0.7, 0.7, 'Rock', { depth: 0.24 }), rect('tr', 'dig', 0, -5.3, 0.35, 1.5, 'Trench', { depth: 0.6 })],
     },
   },
   // ===== 5 Night Shift =====
