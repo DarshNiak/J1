@@ -311,10 +311,10 @@ export const JOBS: JobDef[] = [
   },
   // ===== 5 Night Shift =====
   {
-    id: 'main', chapter: 5, title: 'Burst Main', client: 'County Water', teaches: 'Digging against the clock', fee: 1400, par: 600, timeLimit: 900, strikeFails: true, services: 'Water main, top 0.7 m down, between the two digs',
+    id: 'main', chapter: 5, title: 'Burst Main', client: 'County Water', teaches: 'Digging against the clock', fee: 1400, par: 600, timeLimit: 1080, strikeFails: true, services: 'Water main, top 0.7 m down, between the two digs',
     brief: [
       { who: 'imani', text: 'Burst main under Route 9. Pell struck it, then went home. Two hundred houses with dry taps.' },
-      { who: 'imani', text: 'I need a slot down each side of the pipe so the crew can clamp it. Fifteen minutes before the pressure drops at the hospital.' },
+      { who: 'imani', text: 'I need a slot down each side of the pipe so the crew can clamp it. Eighteen minutes before the pressure drops at the hospital.' },
       { who: 'nora', text: 'Kid. Quick is smooth. Do not touch the pipe.' },
     ],
     radio: [{ stage: 1, line: { who: 'imani', text: 'Through the tarmac first, teeth down, short pulls. The pipe runs between your two slots.' } }],

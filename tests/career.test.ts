@@ -196,7 +196,7 @@ describe('failing and scoring', () => {
     const b = start('ditch'); b.bus.emit('utilityStrike', { propId: 'x', kind: 'buried_cable', pos: { x: 0, y: 0, z: 0 } });
     expect(b.run.state).toBe('running'); expect(b.run.outcome().strikes).toBe(1);
   });
-  it('timed jobs fail at the limit', () => { const a = start('main'); a.tick(899); expect(a.run.state).toBe('running'); a.tick(2); expect(a.run.state).toBe('failed'); });
+  it('timed jobs fail at the limit', () => { const a = start('main'), limit = JOBS.find((j) => j.id === 'main')!.timeLimit!; a.tick(limit - 1); expect(a.run.state).toBe('running'); a.tick(2); expect(a.run.state).toBe('failed'); });
   it('a rollover stops the clock until recovered', () => {
     const a = start('haul'); a.bus.emit('rollover', {}); expect(a.run.state).toBe('overturned');
     a.tick(5); expect(a.run.seconds).toBe(0); a.run.recover(); expect(a.run.state).toBe('running'); expect(a.sim.recovered).toBe(1);
