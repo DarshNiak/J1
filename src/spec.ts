@@ -30,6 +30,10 @@ export const SPEC = {
     bucket: { min: -160 * d, max: 50 * d },  // RELATIVE to dipper; more negative = curled in
     width: 0.6, capacity: 0.18, boomMass: 420, dipperMass: 280, bucketMass: 170,
   },
+  /** Breaker hangs from the dipper end pin (same joint as the rear bucket): pin to chisel tip. */
+  breaker: { length: 0.95, pointRadius: 0.05, bodyRadius: 0.17, mass: 340 },
+  /** Forks hang from the loader bucket pin. Tines lie along the bucket floor direction. Rack stands up behind them. */
+  forks: { length: 1.1, spacing: 0.56, width: 0.1, thickness: 0.05, rackWidth: 1.3, rackHeight: 0.9, mass: 290 },
   stabilizer: { z: -1.95, x: 1.0, padHalf: 0.22, upY: 0.55, downY: -0.35 }, // pad height in machine frame, state 0=up..1=down
 } as const;
 

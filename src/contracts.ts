@@ -17,6 +17,8 @@ export interface Controls {
   swing: number; boom: number; dipper: number; bucket: number;
   stabL: number; stabR: number;
   rpm: number;                     // hand throttle 0..1 used in dig seat
+  /** Auxiliary hydraulics, 0..1: runs the breaker when it is fitted. */
+  aux?: number;
   engineOn: boolean; horn: boolean; lights: boolean; beacon: boolean;
 }
 
@@ -37,6 +39,10 @@ export interface MachineState {
   /** Hydraulics for sound/HUD: pressure and flow 0..1; relief = valve is squealing. rates = actual joint velocity rad/s */
   hyd: { pressure: number; flow: number; relief: boolean; rates: Record<'loaderArm' | 'loaderBucket' | 'swing' | 'boom' | 'dipper' | 'bucket' | 'stabL' | 'stabR', number> };
   front: Payload; rear: Payload;
+  /** Breaker: blows per second now, and how hard the point bites (0 = blank firing in air, 1 = solid). */
+  hammer?: { rate: number; bite: number };
+  /** Props resting on the forks: ids and total kg. */
+  forks?: { ids: string[]; mass: number };
   digForce: number; // N at whichever cutting edge is working
   tilt: { pitch: number; roll: number }; tipRisk: number; // 0..1
   seat: Seat;
@@ -123,6 +129,8 @@ export interface GameEvents {
   spill: { pos: V3; soil: Soil; volume: number; tool: 'front' | 'rear' };
   land: { pos: V3; soil: Soil; volume: number; on: 'ground' | 'truck' };
   impact: { pos: V3; energy: number; a: 'machine' | 'bucket' | 'prop'; b: 'ground' | 'prop' | 'static'; propId?: string; kind?: PropKind };
+  /** One breaker blow. energy 0..1; broke = volume of hard ground turned to loose rubble, m3. */
+  hammer: { pos: V3; soil: Soil; energy: number; broke: number };
   scrape: { pos: V3; soil: Soil; speed: number };      // metal on hard surface
   stabTouch: { side: 'L' | 'R' };
   cylinderStop: { joint: string; speed: number };      // hit end of stroke
@@ -140,7 +148,9 @@ export interface Bus {
 
 // ---------- modules ----------
 /** Upgrades bought in the career; 1 = stock. */
-export interface Tuning { enginePower: number; hydFlow: number; hydPressure: number; rearBucket: 'narrow' | 'standard' | 'wide'; tyres: 'road' | 'industrial' | 'mud' }
+export interface Tuning { enginePower: number; hydFlow: number; hydPressure: number; rearBucket: 'narrow' | 'standard' | 'wide'; tyres: 'road' | 'industrial' | 'mud';
+  /** What is pinned on each end. Default 'bucket'. Changing it mid-site empties that bucket onto the ground first. */
+  rearTool?: 'bucket' | 'breaker'; frontTool?: 'bucket' | 'forks' }
 export interface Sim {
   readonly state: MachineState; readonly terrain: Terrain; readonly props: PropState[];
   /** Airborne clods: xyz triplets + per-clod radius and Soil index (SOILS order). Render as instances. */
@@ -190,4 +200,7 @@ export interface Game {
   readonly paused: boolean;
   update(dt: number): void;
 }
-export interface Deps { bus: Bus; sim: Sim; input: Input; view: View; audio: AudioSys; root: HTMLElement }
+/** Milliseconds unless named otherwise; medians and 95th percentiles over about the last 600 frames. */
+export interface PerfReport { frames: number; fps: number; frameP95: number; simMs: number; simP95: number; viewMs: number; viewP95: number; restMs: number }
+export interface Perf { reset(): void; report(): PerfReport }
+export interface Deps { bus: Bus; sim: Sim; input: Input; view: View; audio: AudioSys; root: HTMLElement; perf?: Perf }
