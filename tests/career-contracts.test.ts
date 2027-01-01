@@ -7,8 +7,9 @@ import { JOBS } from '../src/career/jobs';
 import { ADVICE, device, drive, Frames, RUN, testSite, verdict, WARM } from '../src/career/phonetest';
 import { freshSave, parseSave } from '../src/career/save';
 import { TALES } from '../src/career/tales';
-import { TIPS } from '../src/career/tips';
+import { NAGS, TIPS } from '../src/career/tips';
 import { markerOf, wrongKit, type JobDef } from '../src/career/types';
+import { SPEC } from '../src/spec';
 import { lettering } from '../src/ui/lettering';
 import { fakeSim } from './career-fakes';
 
@@ -106,6 +107,18 @@ describe('breaker and forks', () => {
     done(s, 'footings'); expect(jobOpen(s, job('footings'))).toBe(true); expect(parseSave(JSON.stringify(s))).toEqual(s);
   });
   it('a kit that is not owned is not believed', () => { const s = parseSave('{"v":3,"kit":{"rear":"breaker","front":"forks"},"tools":["forks","laser"],"board":{"day":"soon","done":{"x":3,"1":9}}}'); expect(s.tools).toEqual(['forks']); expect(s.kit).toEqual({ rear: 'bucket', front: 'forks' }); expect(s.board).toEqual({ day: '', level: 1, done: { 1: 5 }, signed: 0 }); });
+});
+
+describe('caught bucket', () => {
+  const nag = (id: string) => NAGS.find((n) => n.id === id)!, s = fakeSim().state, still = s.hyd.rates, c = (x: Partial<Controls>) => ({ loaderArm: 0, loaderBucket: 0, boom: 0, dipper: 0, bucket: 0, swing: 0, ...x }) as Controls;
+  const at = (id: string, x: Partial<Controls>, seat: 'dig' | 'drive', more = {}) => nag(id).when({ s: { ...s, seat, loaderArm: -0.6, loaderBucket: 0.5, boom: 0.1, dipper: -1.5, bucket: -1, ...more }, c: c(x), run: null, kit: { rear: 'bucket', front: 'bucket' }, input: freshSave().settings.input, t: 0, m: {} }, 0);
+  it('speaks up when lifting or curling moves nothing, and not otherwise', () => {
+    for (const x of [{ boom: 1 }, { bucket: 1 }]) expect(at('caught', x, 'dig')).toBe(true);
+    for (const x of [{ loaderArm: 1 }, { loaderBucket: 1 }]) expect(at('caughtFront', x, 'drive')).toBe(true);
+    expect(at('caught', {}, 'dig')).toBe(false); expect(at('caught', { boom: -1 }, 'dig')).toBe(false); expect(at('caught', { boom: 1 }, 'dig', { hyd: { ...s.hyd, rates: { ...still, boom: 0.2 } } })).toBe(false);
+    expect(at('caught', { boom: 1 }, 'dig', { boom: SPEC.backhoe.boom.max })).toBe(false); expect(at('caughtFront', { loaderArm: 1 }, 'drive', { loaderArm: SPEC.loader.arm.max })).toBe(false); expect(at('caught', { boom: 1 }, 'dig', { engineOn: false })).toBe(false);
+    for (const id of ['caught', 'caughtFront']) { expect(nag(id).text).toMatch(/recovery truck/); expect(nag(id).text.length).toBeLessThan(150); }
+  });
 });
 
 describe('phone test', () => {

@@ -42,6 +42,7 @@ const tool = (t: Tool): ToolState => ({ ...t, c: new Float64Array(3), tw: new Fl
 interface Cyl { dof: number; name: string; fp: number; fm: number; rate: number; min: number; max: number }
 const P_RELIEF = 2.3e7, Q_MAX = 2.75e-3; // 230 bar, 165 l/min
 const Q_HAMMER = 1.5e-3, P_HAMMER = 1.5e7; // 90 l/min at 150 bar
+const LEAN0 = 0.05, LEAN1 = 0.35; // rise of the back end, m, over which the breaker's relief fades out
 const ST_TRAVEL = ST.upY - ST.downY;
 const CYL: Cyl[] = [
   { dof: J.arm, name: 'loaderArm', fp: 150e3, fm: 95e3, rate: 0.62, min: LD.arm.min, max: LD.arm.max },
@@ -308,6 +309,7 @@ export class Machine {
     }
     this.hammerFlow = hGot / Q_HAMMER;
     this.hydQ = Qp > 1e-6 ? used / (Q_MAX * u.hydFlow) : 0;
+    const lean = this.breaker ? this.lean() : 1;
     this.D.fill(0); this.D[J.osc] = 900; this.tt[J.osc] = 0; this.tlo[J.osc] = -2500; this.thi[J.osc] = 2500;
     const o = this.jq[1], ol = FR.oscillation;
     if (Math.abs(o) > ol) { this.D[J.osc] = 2e6; this.tt[J.osc] = (Math.sign(o) * ol - o) * 12; if (o > 0) this.tlo[J.osc] = -1e7; else this.thi[J.osc] = 1e7; }
@@ -327,6 +329,7 @@ export class Machine {
         }
       } else this.anchor[i] = NaN;
       if (up <= 1e-4) { if (tq >= 0) tq = Math.min(0, up * 15); lo = -1e7; } else if (dn <= 1e-4) { if (tq <= 0) tq = Math.max(0, -dn * 15); hi = 1e7; }
+      if (lean < 1 && Math.abs(s) > 0.02) { if (i === 3) lo = Math.max(lo, -y.fm * press * lean); else if (i === 4 || i === 5) { const k = 0.3 + 0.7 * lean; lo = Math.max(lo, -y.fm * press * k); hi = Math.min(hi, y.fp * press * k); } }
       const atEnd = (up < 0.012 && s > 0.1) || (dn < 0.012 && s < -0.1) ? 1 : 0;
       if (atEnd && !this.stopFlag[i]) this.bus.emit('cylinderStop', { joint: y.name, speed: Math.abs(qd) });
       this.stopFlag[i] = atEnd || (this.stopFlag[i] && (up < 0.05 || dn < 0.05) ? 1 : 0);
@@ -334,6 +337,14 @@ export class Machine {
     }
   }
   private cmd = new Float64Array(NC);
+  /** Breaker circuit: the relief opens as the back of the machine rises off the ground, so leaning on the point lifts it a little and stops there. 1 = full pressure. */
+  private lean(): number {
+    const P = this.tp; let gap = 9; for (let w = 0; w < 4; w++) { // both rear tyres and both pads have to be off the ground to count
+      if (w < 2) this.world(0, w ? -HT : HT, RE.radius, RE.z, P, 0); else this.world(6 + w, 0, 0, 0, P, 0);
+      gap = Math.min(gap, P[1] - (w < 2 ? RE.radius : 0) - this.t.heightAt(P[0], P[2]));
+    }
+    return Math.max(0, Math.min(1, 1 - (gap - LEAN0) / (LEAN1 - LEAN0)));
+  }
 
   // ---------- tyres ----------
   private tyres(dt: number, c: Controls): void {
@@ -500,23 +511,26 @@ export class Machine {
     for (const k of [this.front, this.rear]) {
       const c = k.c, tw = k.tw, nw = k.nw, sw = k.sw, v = k.v; k.depth = 0; k.force = 0;
       let mx = v[0], mz = v[2], l = Math.hypot(mx, mz); if (l < 0.04) { mx = tw[0]; mz = tw[2]; l = Math.hypot(mx, mz) || 1; } mx /= l; mz /= l;
-      const ns = k.front ? 7 : 3, skim = this.breaker && !k.front ? 0.05 : 0.004; let Fa = 0, Fs = 0, dsum = 0, off = 0, dmax = 0; const rake = Math.abs(Math.asin(Math.max(-1, Math.min(1, tw[1]))));
+      const ns = k.front ? 7 : 3, skim = this.breaker && !k.front ? 0.05 : 0.004; let Fa = 0, Fs = 0, Fo = 0, dsum = 0, off = 0, dmax = 0; const rake = Math.abs(Math.asin(Math.max(-1, Math.min(1, tw[1]))));
       for (let i = 0; i < ns; i++) {
         const o = ((i + 0.5) / ns - 0.5) * k.w, x = c[0] + sw[0] * o, y = c[1] + sw[1] * o, z = c[2] + sw[2] * o, xs = x + mx * 0.17, zs = z + mz * 0.17;
         const d = Math.min(t.heightAt(xs, zs), t.heightAt(x + mx * 0.3, z + mz * 0.3) + 0.3) - y; if (d <= skim) continue;
         const vi = t.idx(xs, zs), h = t.height[vi];
-        let cd = 0, phi = 0; for (let j = 0; j < 4; j++) { const yy = y + d * (j + 0.3) / 4, si = t.kindAt(vi, Math.min(yy, h - 0.002)), s = SP[si]; cd += (t.isLoose(vi, yy) ? s.cl : s.c) * d / 4; if (j === 0) { phi = si; k.soil = si; } }
+        let cd = 0, phi = 0, stone = false; for (let j = 0; j < 4; j++) { const yy = y + d * (j + 0.3) / 4, si = t.kindAt(vi, Math.min(yy, h - 0.002)), s = SP[si]; const lo = t.isLoose(vi, yy); if (s.hard && !lo) stone = true; cd += (lo ? s.cl : s.c) * d / 4; if (j === 0) { phi = si; k.soil = si; } }
         const s = SP[phi], sd = k.w / ns; feeFactors(s, rake);
-        const f = sd * (s.rho / (t.isLoose(vi, y) ? 1.25 : 1) * G * d * d * NF.g + cd * NF.c); Fa += f; off += f * o; dsum += d / ns; if (d > dmax) dmax = d;
+        const f = sd * (s.rho / (t.isLoose(vi, y) ? 1.25 : 1) * G * d * d * NF.g + cd * NF.c); Fa += f; off += f * o;
+        // unbroken rock ahead stops the edge, but only what lies on top of it holds it when the boom lifts
+        if (stone) { const u = Math.max(0, Math.min(d, t.heightAt(x, z) - y)), vo = t.idx(x, z); let co = 0; for (let j = 0; j < 4 && u > 0; j++) { const yy = y + u * (j + 0.3) / 4, si = t.kindAt(vo, Math.min(yy, t.height[vo] - 0.002)); co += (t.isLoose(vo, yy) ? SP[si].cl : SP[si].c) * u / 4; } Fo += Math.max(0, f - sd * (s.rho * G * u * u * NF.g + co * NF.c)); }
+        dsum += d / ns; if (d > dmax) dmax = d;
         if (i === 0 || i === ns - 1) Fs += (s.rho * G * d * d * 1.6 + 2.2 * cd) * k.side;
       }
       if (Fa <= 0) { this.warm[S.tool + (k.front ? 0 : 3)] = this.warm[S.tool + (k.front ? 1 : 4)] = this.warm[S.tool + (k.front ? 2 : 5)] = 0; continue; }
-      off /= Fa; Fa *= 1 + 0.35 * Math.min(1.2, k.fill); k.depth = dsum;
+      off /= Fa; const over = 1 - Fo / Fa * (k.front ? 0 : Math.max(0, Math.min(1, this.spool[3] * 2))); Fa *= 1 + 0.35 * Math.min(1.2, k.fill); k.depth = dsum;
       const sp = Math.hypot(v[0], v[1], v[2]) + 0.03, vt = v[0] * tw[0] + v[1] * tw[1] + v[2] * tw[2], vn = v[0] * nw[0] + v[1] * nw[1] + v[2] * nw[2];
       const ct = Math.max(0.45, Math.min(1, Math.abs(vt) / sp + 0.15)), cn = Math.max(0.4, Math.min(1, Math.abs(vn) / sp + 0.1)), x = c[0] + sw[0] * off, y = c[1] + sw[1] * off, z = c[2] + sw[2] * off, b = S.tool + (k.front ? 0 : 3);
-      const ax = skim > 0.01 ? 0 : 1, r0 = this.row(b, 0, 1e-7, -Fa * ct * dt * ax, Fa * 0.3 * dt * ax); /* the breaker point has its own ground contact along its axis */ this.jac(r0, k.link, x, y, z, tw[0], tw[1], tw[2]);
-      const r1 = this.row(b + 1, 0, 1e-7, -Fa * 0.8 * cn * dt, 0); this.jac(r1, k.link, x, y, z, nw[0], nw[1], nw[2]);
-      const r2 = this.row(b + 2, 0, 1e-7, -Fs * dt, Fs * dt); this.jac(r2, k.link, x, y, z, sw[0], sw[1], sw[2]); k.force = r0 + 1;
+      const ax = skim > 0.01 ? 0 : 1, r0 = this.row(b, 0, 1e-7, -Fa * ct * dt * ax, Fa * 0.3 * dt * ax * over); /* the breaker point has its own ground contact along its axis */ this.jac(r0, k.link, x, y, z, tw[0], tw[1], tw[2]);
+      const r1 = this.row(b + 1, 0, 1e-7, -Fa * 0.8 * cn * dt * over, 0); this.jac(r1, k.link, x, y, z, nw[0], nw[1], nw[2]);
+      const r2 = this.row(b + 2, 0, 1e-7, -Fs * dt * over, Fs * dt * over); this.jac(r2, k.link, x, y, z, sw[0], sw[1], sw[2]); k.force = r0 + 1;
     }
   }
 

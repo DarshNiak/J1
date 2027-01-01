@@ -52,7 +52,7 @@ export class Frames {
 }
 export type Verdict = 'Smooth' | 'Playable' | 'Struggling';
 export const verdict = (average: number, worst: number): Verdict => (average >= 50 && worst >= 36 ? 'Smooth' : average >= 27 && worst >= 18 ? 'Playable' : 'Struggling');
-export const ADVICE: Record<Verdict, string> = { Smooth: 'This device runs the game well.', Playable: 'It runs, with room to improve. Lower the detail in Settings if it bothers you.', Struggling: 'Too slow to play comfortably. Close other apps, set the detail to Low if it is not already, and try again.' };
+export const ADVICE: Record<Verdict, string> = { Smooth: 'This device runs the game well.', Playable: 'It runs, with room to improve. Lower the detail in Settings if it bothers you.', Struggling: 'Too slow to play comfortably. Close other apps, or try Low detail.' };
 
 /** Browser and system, as far as the user agent admits. */
 export function device(ua: string): { browser: string; system: string } {

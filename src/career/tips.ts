@@ -1,4 +1,5 @@
 import type { Controls, InputOptions, MachineState } from '../contracts';
+import { SPEC } from '../spec';
 import type { JobRun } from './run';
 import { wrongKit, type Kit } from './types';
 
@@ -55,6 +56,13 @@ export function tipText(t: Tip, touch: boolean, o: InputOptions): string {
 /** Coaching that appears only when the player is doing the thing wrong. First match wins; each has its own cooldown. */
 export interface Nag { id: string; hold: number; text: string; when: (c: Ctx, speed: number) => boolean; level: 'warn' | 'hint' }
 const joints = (c: Controls) => Math.abs(c.boom) + Math.abs(c.dipper) + Math.abs(c.bucket) + Math.abs(c.swing);
+type Joint = 'boom' | 'dipper' | 'bucket' | 'loaderArm' | 'loaderBucket';
+/** Lifting or curling hard with room left to move, and none of these joints turning. */
+function stuck(c: Ctx, all: Joint[], lift: 'boom' | 'loaderArm', curl: 'bucket' | 'loaderBucket'): boolean {
+  const front = lift === 'loaderArm', B = SPEC.backhoe, L = SPEC.loader, top = front ? L.arm.max : B.boom.max, slack = 0.05;
+  const lifting = c.c[lift] > 0.5 && c.s[lift] < top - slack, curling = c.c[curl] > 0.5 && (front ? c.s.loaderBucket < L.bucket.max - slack : c.s.bucket > B.bucket.min + slack);
+  return c.s.engineOn && (lifting || curling) && all.every((k) => Math.abs(c.s.hyd.rates[k]) < 0.02);
+}
 /** What the steps still open need that is not on her. */
 const missing = (c: Ctx): Partial<Kit> => (c.kit && c.run ? wrongKit(c.kit, c.run.rows.filter((r) => r.active && !r.read.done).map((r) => r.o), c.run.job) : {});
 export const NAGS: Nag[] = [
@@ -69,6 +77,9 @@ export const NAGS: Nag[] = [
   { id: 'park', hold: 1.2, level: 'hint', text: 'The parking brake is on.', when: (c) => c.s.seat === 'drive' && c.c.parkBrake && c.c.throttle > 0.4 },
   { id: 'legs', hold: 0.8, level: 'hint', text: 'Stabilisers are still down. Lift them before you drive.', when: (c) => c.s.seat === 'drive' && c.c.throttle > 0.4 && Math.max(c.s.stabL, c.s.stabR) > 0.5 },
   { id: 'nolegs', hold: 2.5, level: 'hint', text: 'Put the stabilisers down first, or she will hop about.', when: (c) => c.s.seat === 'dig' && joints(c.c) > 0.5 && c.s.digForce > 4000 && Math.min(c.s.stabL, c.s.stabR) < 0.4 },
+  // hooked under an edge: pulling on it with everything and nothing gives
+  { id: 'caught', hold: 3, level: 'warn', text: 'The bucket is caught under the edge. Open it, or lift the legs. If nothing helps, pause and call the recovery truck.', when: (c, v) => c.s.seat === 'dig' && c.kit?.rear !== 'breaker' && v < 0.1 && stuck(c, ['boom', 'bucket', 'dipper'], 'boom', 'bucket') },
+  { id: 'caughtFront', hold: 3, level: 'warn', text: 'The bucket is caught under something. Tip it open and back out. If nothing helps, pause and call the recovery truck.', when: (c, v) => c.s.seat === 'drive' && v < 0.1 && stuck(c, ['loaderArm', 'loaderBucket'], 'loaderArm', 'loaderBucket') },
   { id: 'relief', hold: 1.6, level: 'hint', text: 'She is stalling. Curl out a little and take a thinner bite.', when: (c) => c.s.hyd.relief && joints(c.c) + Math.abs(c.c.loaderArm) + Math.abs(c.c.loaderBucket) > 0.5 && c.s.digForce > 8000 },
   { id: 'high', hold: 1.5, level: 'hint', text: 'Carry the bucket low. High loads tip machines.', when: (c, v) => c.s.seat === 'drive' && v > 2.2 && c.s.loaderArm > 0.15 && c.s.front.mass > 400 },
   { id: 'spin', hold: 2, level: 'hint', text: 'Wheels are spinning. Ease off, or switch on four wheel drive.', when: (c, v) => v < 0.5 && c.c.throttle > 0.6 && c.s.wheels.filter((w) => w.slip > 0.6).length >= 2 },

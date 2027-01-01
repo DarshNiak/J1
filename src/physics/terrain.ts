@@ -205,6 +205,8 @@ export class TerrainImpl implements Terrain {
   shatter(v: number, th: number): number {
     if (!interior(v)) return 0;
     const top = this.height[v] - this.loose[v], kind = this.kindAt(v, top - 0.005); let d = 0.02; while (d < th && this.kindAt(v, top - d) === kind) d += 0.01;
+    // a thin plate left over softer ground cracks right through: slivers too thin to see would stop a bucket dead
+    let e = d; while (e < d + 0.12 && this.kindAt(v, top - e) === kind) e += 0.01; if (e < d + 0.12) d = e;
     if (this.loose[v] < d) this.looseKind[v] = kind;
     this.height[v] += d * (SWELL - 1); this.loose[v] += d * SWELL; this.compact[v] = 0; this.wake5(v); this.touchV(v); return d * SWELL * A;
   }

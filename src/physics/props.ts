@@ -87,6 +87,7 @@ export class PropWorld {
     const pockets = this.forks && dyn && (def.kind === 'pallet' || def.kind === 'bricks');
     const put = (d: RAPIER.ColliderDesc) => cols.push(this.world.createCollider(d.setFriction(0.65).setRestitution(0.02).setDensity(0).setCollisionGroups(dyn && (k.shape === 'cyl' || pockets) ? THING : BOTH), rb));
     const box = (x: number, yy: number, z: number, bx: number, by: number, bz: number) => put(RAPIER.ColliderDesc.cuboid(bx, by, bz).setTranslation(x, yy, z));
+    if (!dyn && k.shape === 'box') box(0, def.kind === 'truck' ? 0.1 : -0.3, 0, hx, def.kind === 'truck' ? 0.35 : 0.3, hz); // footings, and skirts along a truck: nothing slides in under them
     const rootHalf = Math.SQRT1_2;
     if (def.kind === 'truck') {
       const B = TRUCK_BED, zc = (B.z[0] + B.z[1]) / 2, zh = (B.z[1] - B.z[0]) / 2, wy = (B.floor + B.rim) / 2, wh = (B.rim - B.floor) / 2;
@@ -321,8 +322,14 @@ export class PropWorld {
   carried(dt: number, o: { ids: string[]; mass: number }): void {
     const c = this.c; let was = '', now = ''; for (const p of this.list) p.lift = 0;
     for (let j = 0; j < c.n; j++) if (c.link[j] === 3 && c.body[j] >= 0 && c.nr[j * 3 + 1] > 0.3) this.used[c.body[j]].lift += c.f[j] * c.nr[j * 3 + 1];
-    for (const p of this.list) { if (!p.dyn) continue; const g = p.mass * 9.81, on = p.lift > (p.up ? 0.3 : 0.7) * g; if (p.lift > 50) p.wedge = this.time; if (p.up) was += p.s.def.id; if (on === p.up) p.upT = 0; else if ((p.upT += dt) > 0.15) { p.up = on; p.upT = 0; } if (p.up) now += p.s.def.id; }
+    for (const p of this.list) { if (!p.dyn) continue; const g = p.mass * 9.81, on = p.lift > (p.up ? 0.3 : 0.7) * g || (this.forks && p.lift < 50 && this.stacked(p)); if (p.lift > 50) p.wedge = this.time; if (p.up) was += p.s.def.id; if (on === p.up) p.upT = 0; else if ((p.upT += dt) > 0.15) { p.up = on; p.upT = 0; } if (p.up) now += p.s.def.id; }
     if (was === now && (o.ids.length > 0) === (now !== '')) return; o.ids.length = 0; o.mass = 0; for (const p of this.list) if (p.up) { o.ids.push(p.s.def.id); o.mass += p.mass; }
+  }
+  /** True if p stands on a prop the forks are carrying, directly or on top of another. */
+  private stacked(p: P): boolean {
+    let hit = false; for (const q of this.list) if (q.up && q !== p && p.s.pos.y > q.s.pos.y + 0.1 && Math.hypot(p.s.pos.x - q.s.pos.x, p.s.pos.y - q.s.pos.y, p.s.pos.z - q.s.pos.z) < p.r + q.r) {
+      for (const a of p.cols) for (const b of q.cols) if (!hit) this.world.contactPair(a, b, (m) => { if (m.numContacts() && m.contactDist(0) < 0.01 && Math.abs(m.normal().y) > 0.6) hit = true; }); if (hit) return true;
+    } return false;
   }
   /** Nudge props out of a spot where the machine is about to appear. */
   clearSpot(x: number, z: number): void {

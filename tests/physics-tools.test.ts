@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createBus } from '../src/bus';
-import { PROPS, type GameEvents, type PropDef, type SiteDef } from '../src/contracts';
+import { PROPS, SOILS, type GameEvents, type PropDef, type SiteDef } from '../src/contracts';
 import { createSim } from '../src/physics';
 import type { SimImpl } from '../src/physics';
 import { SPEC } from '../src/spec';
@@ -115,5 +115,34 @@ describe('changing tools on site', () => {
     for (const arm of [LOW, LOW + 10 * D]) { const b = start({ props: P }); b.moveLoader(arm, -arm, { timeout: 5 }); b.stabilise(); b.reach({ x: 0, y: 0.5, z: -5 }, -90 * D, { timeout: 5 });
       for (const t of [{ frontTool: 'forks', rearTool: 'breaker' }, { frontTool: 'bucket', rearTool: 'bucket' }, { frontTool: 'forks', rearTool: 'breaker' }] as const) { sim.setTuning(t); for (let i = 0; i < 90; i++) { b.step(); peak = Math.max(peak, Math.hypot(...sim.machine.nu.slice(0, 3))); for (const p of sim.props) fly = Math.max(fly, p.pos.y); } } expect(findBadState(sim)).toBeNull(); }
     console.log(`swap overlapping props: machine ${peak.toFixed(2)} m/s, highest prop ${fly.toFixed(2)} m`); expect(peak).toBeLessThan(1); expect(fly).toBeLessThan(1.6);
+  });
+});
+
+describe('fixes from the milestone 2 test report', () => {
+  const lean = (rearTool: 'breaker' | 'bucket', soil: 'rock' | 'concrete', z: number, legs: boolean) => {
+    const b = start({ layers: [{ soil, thickness: soil === 'rock' ? 9 : 0.14 }, { soil: 'clay', thickness: 9 }] }); sim.setTuning({ rearTool }); if (legs) b.stabilise(); b.c.rpm = 1; b.reach({ x: 0, y: 0.25, z }, -90 * D);
+    let tilt = 0; b.c.aux = 1; for (let i = 0; i < 600; i++) { b.c.boom = -1; b.step(); tilt = Math.max(tilt, Math.abs(sim.state.tilt.pitch) / D); } b.c.aux = 0; expect(findBadState(sim)).toBeNull(); return tilt;
+  };
+  it('leaning hard on the breaker lifts the back a little and stops there, a bucket still lifts all the way', () => {
+    const out: number[] = []; for (const soil of ['rock', 'concrete'] as const) for (const z of [-4.3, -5.2]) for (const legs of [true, false]) out.push(lean('breaker', soil, z, legs));
+    const bucket = lean('bucket', 'rock', -4.3, true); console.log(`lean on the breaker: ${out.map((v) => v.toFixed(1)).join(' ')} deg; bucket ${bucket.toFixed(1)}`);
+    expect(Math.max(...out)).toBeLessThan(12); expect(Math.min(...out)).toBeGreaterThan(3); expect(bucket).toBeGreaterThan(20);
+  });
+  it.each(['house', 'container', 'shed', 'truck', 'wall', 'fence'] as const)('a %s stops the tines at any height', (kind) => {
+    for (const h of [0, 0.1, 0.3]) { const b = start({ props: [{ id: 'w', kind, x: 0, z: 12 }] }, { frontTool: 'forks' }), a = Math.asin((h + 0.07 - SPEC.loader.pivot.y) / SPEC.loader.armLength); b.moveLoader(a, -a); let far = -99; for (let i = 0; i < 840; i++) { Object.assign(b.c, { direction: 1, throttle: sim.state.speed < 1 ? 0.5 : 0 }); b.step(); far = Math.max(far, sim.machine.front.c[2]); } expect(far - (12 - PROPS[kind].half[2]), `${h} m up`).toBeLessThan(0.06); expect(far - (12 - PROPS[kind].half[2])).toBeGreaterThan(-0.1); }
+  });
+  it('weighs everything stacked on the forks', () => {
+    for (const st of [['pallet', 'bricks'], ['pallet', 'pallet', 'bricks']] as const) { let y = 0; const props: PropDef[] = st.map((kind, i) => { const o = { id: 's' + i, kind, x: 0, z: 6, y: y + 0.01 }; y += PROPS[kind].half[1] * 2 + 0.005; return o; }); props.push({ id: 'near', kind: 'cone', x: 1.6, z: 6 }); const b = start({ props }, { frontTool: 'forks' }); lift(b, 3.45); expect(sim.state.forks!.ids).toEqual(st.map((_, i) => 's' + i)); expect(sim.state.forks!.mass).toBe(st.reduce((m, k) => m + PROPS[k].mass, 0)); }
+  });
+  it('a rock wall ahead of the teeth does not hold the bucket down when the boom lifts', () => {
+    const t = sim.terrain, out: number[] = []; for (const [near, z, deep] of [[-4.6, -4.85, 0.4], [-4.6, -4.85, 0.5], [-4.85, -5.1, 0.4], [-4.85, -5.1, 0.5]]) { // curled up against the unbroken edge of a rock slab over clay
+      const b = start({ layers: [{ soil: 'clay', thickness: 9 }], ground: [{ type: 'paint', shape: { type: 'rect', x: 0, z: -5.2, hx: 1, hz: 0.75 }, soil: 'rock', thickness: 0.28 }] }); b.stabilise(); b.c.rpm = 1; for (let x = -0.9; x <= 0.9; x += 0.125) for (let v = -5.95; v <= near; v += 0.125) t.shatter(t.idx(x, v), 0.28);
+      for (const bottom of [-0.2, -0.35, -0.5]) for (let k = 0; k < 2; k++) { b.dig({ x: 0, z: -5.9, bottom, length: 5.9 + near }); sim.spoil.emptyBuckets(2); }
+      b.reach({ x: 0, y: 0.5, z }, -90 * D); b.reach({ x: 0, y: -deep, z }, -95 * D, { timeout: 4 }); for (let i = 0; i < 180 && b.tipWorld().y < -0.2; i++) { b.c.bucket = 1; b.step(); } b.release(); b.wait(0.3);
+      const y = b.tipWorld().y; for (let i = 0; i < 300; i++) { b.c.boom = 1; b.step(); } out.push(b.tipWorld().y - y);
+    } console.log(`curled against rock, boom raised it ${out.map((v) => v.toFixed(2)).join(' ')} m`); expect(Math.min(...out)).toBeGreaterThan(0.8);
+  });
+  it('a thin plate of rock over clay cracks right through, volume kept', () => {
+    start({ layers: [{ soil: 'rock', thickness: 0.28 }, { soil: 'clay', thickness: 9 }] }); const t = sim.terrain, v = t.idx(0, -5), v0 = sim.soilTotal(); t.shatter(v, 0.18); expect(SOILS[t.kindAt(v, t.height[v] - t.loose[v] - 0.005)]).toBe('clay'); expect(Math.abs(sim.soilTotal() - v0)).toBeLessThan(1e-6);
   });
 });

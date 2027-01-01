@@ -122,7 +122,7 @@ export function garageScreen(s: Save, tab: GarageTab, a: { back: Act; tab: (t: G
   return h('div', { class: 'screen side', testid: 'screen-garage' }, h('div', { class: 'page sheet' },
     h('header', { class: 'bar' }, back(a.back, 'Jobs'), head('Garage'), h('div', { class: 'bar-end' }, purse(s))),
     h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([id, n]) => h('button', { role: 'tab', type: 'button', testid: `tab-${id}`, 'aria-selected': id === tab ? 'true' : 'false', onclick: () => a.tab(id) }, n))),
-    h('div', { class: 'scroll', 'data-keep': 'garage' }, body)));
+    h('div', { class: 'scroll', 'data-keep': `garage-${tab}` }, body)));
 }
 
 // ---------- settings ----------
@@ -195,12 +195,12 @@ export function testResultScreen(r: TestResult, a: { back: Act; again: Act }): H
   return h('div', { class: 'screen page phonetest', testid: 'screen-phonetest' },
     h('header', { class: 'bar' }, back(a.back, 'Settings'), head('Phone test')),
     h('div', { class: 'test-card' },
-      h('div', { class: `verdict v-${r.verdict.toLowerCase()}` }, h('b', { testid: 'test-verdict' }, r.verdict), h('span', {}, r.cut ? `Stopped early, it was running too slowly. ${ADVICE[r.verdict]}` : ADVICE[r.verdict])),
+      h('div', { class: `verdict v-${r.verdict.toLowerCase()}` }, h('b', { testid: 'test-verdict' }, r.verdict), h('span', {}, r.cut ? `Stopped early. ${ADVICE[r.verdict]}` : ADVICE[r.verdict])),
       h('dl', { class: 'facts' },
         row('Average', `${r.average.toFixed(0)} fps`, 'test-average'), row('Worst second', `${r.worst.toFixed(0)} fps`, 'test-worst'),
         ...(p ? [row('Slow frames', ms(p.frameP95)), row('Physics', `${ms(p.simMs)}, peak ${p.simP95.toFixed(1)}`), row('Picture', `${ms(p.viewMs)}, peak ${p.viewP95.toFixed(1)}`)] : []),
         row('Detail', r.stats.quality), row('Drawn at', r.canvas), row('Draw calls', `${r.stats.drawCalls}, ${Math.round(r.stats.triangles / 1000)}k triangles`),
         row('Window', `${r.window} at ${r.ratio}x`), row('Screen', r.screen), row('Browser', r.browser), row('System', r.system)),
-      h('p', { class: 'dim' }, `${r.when}. Kept on this device. Take a screenshot to share it.`)),
+      h('p', { class: 'dim' }, `${r.when}. Kept on this device. Screenshot it to share.`)),
     h('footer', { class: 'foot' }, btn('Run it again', 'btn-again', a.again), btn('Done', 'btn-test-done', a.back, 'go big')));
 }
