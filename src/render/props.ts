@@ -12,7 +12,7 @@ const sphere = (g: Geo, x: number, y: number, z: number, r: number, su: Surf, sy
 const wheel = (g: Geo, x: number, y: number, z: number, r: number, w: number, rim = GREY, seg = 18) => { const h = w / 2, o = Math.sign(x) || 1; g.lathe([[-h, r * 0.55], [-h, r * 0.9], [-h * 0.8, r], [h * 0.8, r], [h, r * 0.9], [h, r * 0.55]], RUB, seg, x, y, z); g.lathe([[o * h * 0.9, r * 0.57], [o * h * 0.55, r * 0.5], [o * h * 0.4, r * 0.2], [o * h * 0.7, r * 0.16], [o * h * 0.7, 0]], rim, 12, x, y, z, o < 0); };
 
 function rock(g: Geo, r: number, seed: number, c: Surf, sy = 1) {
-  const q = new THREE.IcosahedronGeometry(r, 2).toNonIndexed(), p = q.attributes.position, v = new THREE.Vector3(); // flat facets with low-frequency lumps
+  const q = new THREE.IcosahedronGeometry(r, 2), p = q.attributes.position, v = new THREE.Vector3(); // flat facets with low-frequency lumps
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = noise2(v.x * 2.6 / r * 0.45 + seed + 9, v.y * 2.6 / r * 0.45 + v.z * 1.3 / r + 20) * 0.34 + 0.8; const d = [[0.8, 0.5, 0.3], [-0.6, 0.6, 0.5], [0.1, -0.4, 0.9], [-0.3, 0.2, -0.93]]; let k = n; for (const a of d) { const t = (v.x * a[0] + v.y * a[1] + v.z * a[2]) / r; if (t * k > 0.72) k = 0.72 / t; } v.multiplyScalar(Math.min(k, 1)); p.setXYZ(i, v.x, v.y * sy, v.z); }
   q.computeVertexNormals(); q.translate(0, r, 0); g.add(q, c);
 }
@@ -24,7 +24,7 @@ function window_(g: Geo, x: number, y: number, z: number, w: number, h: number, 
   bx(0, 0, 0.0, w, h, 0.06, PANE); for (const k of [-1, 1]) { bx(k * w / 2, 0, 0.03, 0.08, h + 0.08, 0.1, frame); bx(0, k * h / 2, 0.03, w + 0.08, 0.08, 0.1, frame); } bx(0, 0, 0.03, 0.05, h, 0.08, frame); bx(0, h * 0.14, 0.03, w, 0.045, 0.08, frame); bx(0, -h / 2 - 0.07, 0.08, w + 0.25, 0.07, 0.2, CONC);
 }
 export function houseGeo(v = 0, lod = false): Geo {
-  const g = new Geo(), W = 10, D = 8, wall: Surf = T(0xffffff, 0.93, 0.35), E = 4.7;
+  const g = new Geo(); g.plain = lod; const W = 10, D = 8, wall: Surf = T(0xffffff, 0.93, 0.35), E = 4.7;
   g.box(0, 0.2, 0, W + 0.1, 0.5, D + 0.1, v ? CONC : BRICK, 0.001); g.prism([[-D / 2, 0.4], [D / 2, 0.4], [D / 2, E], [0, 6.75], [-D / 2, E]], 0, W, wall, 0.02); roof(g, W, E, D, 2.12, 0.32, v ? SLATE : TILE);
 
   both((k) => { g.box(0, E - 0.28, k * (D / 2 + 0.33), W + 0.6, 0.1, 0.12, DGREY, 0.001); g.rod([k * (W / 2 - 0.15), 0.3, D / 2 + 0.07], [k * (W / 2 - 0.15), E - 0.25, D / 2 + 0.1], 0.045, DGREY, 6); g.prism([[-D / 2 - 0.3, E - 0.28], [0, 6.84], [D / 2 + 0.3, E - 0.28], [D / 2 + 0.3, E - 0.1], [0, 7.0], [-D / 2 - 0.3, E - 0.1]], k * (W / 2 + 0.33), 0.05, WHITE, 0.004); });

@@ -9,6 +9,8 @@ type P2 = [number, number];
 export class Geo {
   pos: number[] = []; nor: number[] = []; col: number[] = []; srf: number[] = []; uv: number[] = []; idx: number[] = [];
   m = new THREE.Matrix4(); private nm = new THREE.Matrix3(); private stack: THREE.Matrix4[] = [];
+  /** Distant scenery: leave every chamfer out. */
+  plain = false;
   /** Run fn with an extra local transform. */
   in(x: number, y: number, z: number, rx: number, ry: number, rz: number, fn: () => void): this {
     this.stack.push(this.m.clone());
@@ -35,7 +37,7 @@ export class Geo {
   quad(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
   /** Box centred at (x,y,z) with chamfered, smoothly shaded edges. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, s: Surf, b = 0.012): this {
-    b = Math.min(b, w * 0.45, h * 0.45, d * 0.45);
+    b = this.plain ? 0 : Math.min(b, w * 0.45, h * 0.45, d * 0.45);
     const H = [w / 2, h / 2, d / 2], I: number[][][] = [];
     if (b <= 0.0011) { // plain box, 12 triangles
       for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
@@ -97,7 +99,7 @@ export class Geo {
   prism(poly: P2[], x: number, w: number, s: Surf, b = 0.008, dir = 1): this {
     let area = 0; const n = poly.length;
     for (let i = 0; i < n; i++) { const p = poly[i], q = poly[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
-    const P = area < 0 ? poly.slice().reverse() : poly; b = Math.min(b, w * 0.45);
+    const P = area < 0 ? poly.slice().reverse() : poly; b = this.plain ? 0 : Math.min(b, w * 0.45);
     const en: P2[] = P.map((p, i) => { const q = P[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [dy / l, -dx / l]; });
     const inset: P2[] = P.map((p, i) => { const a = en[(i + n - 1) % n], c = en[i], k = Math.max(0.35, 1 + a[0] * c[0] + a[1] * c[1]); return [p[0] - (a[0] + c[0]) / k * b, p[1] - (a[1] + c[1]) / k * b]; });
     const tris = THREE.ShapeUtils.triangulateShape(P.map((p) => new THREE.Vector2(p[0], p[1])), []);

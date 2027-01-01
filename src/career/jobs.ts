@@ -159,12 +159,12 @@ export const JOBS: JobDef[] = [
     id: 'storm', chapter: 2, title: 'After the Gale', client: 'Kola Abara', teaches: 'Pushing and carrying', fee: 520, par: 300,
     brief: [
       { who: 'client', name: 'Kola Abara', text: 'The gale took five ash trees. I have sawn them up. The cows are using them as furniture.' },
-      { who: 'nora', text: 'Low bucket, slow push. Get them into the burn patch. And kid? Pell came by the yard again. With a surveyor.' },
+      { who: 'nora', text: 'Low bucket, slow push. Four in the burn patch will do. And kid? Pell came by the yard again. With a surveyor.' },
     ],
     radio: [{ stage: 1, line: { who: 'nora', text: 'Push square on the middle of the log, or it spins off and laughs at you.' } }],
     done: [{ who: 'pell', text: 'Grant Pell, Pell Civil. Lovely old machine. When the lease is up I will buy her for the scrap. No hard feelings.' }, { who: 'nora', text: 'Hard feelings, actually.' }],
     tips: [{ stage: 1, tip: 'push' }],
-    objectives: [{ id: 'p', stage: 1, kind: 'place', marker: 'burn', props: ['l1', 'l2', 'l3', 'l4', 'l5'], count: 5, text: 'Push the logs to the burn patch' }],
+    objectives: [{ id: 'p', stage: 1, kind: 'place', marker: 'burn', props: ['l1', 'l2', 'l3', 'l4', 'l5'], count: 4, text: 'Push four logs to the burn patch' }],
     site: {
       id: 'storm', name: 'Abara Farm, top field', seed: 23, biome: 'farm', hour: 17.5, weather: 'cloudy', wetness: 0.4, layers: EARTH,
       ground: [rough(0.08, 10)],
@@ -266,14 +266,14 @@ export const JOBS: JobDef[] = [
   {
     id: 'haul', chapter: 4, title: 'The Haul Road', client: 'Gannet Quarry', teaches: 'Slopes', fee: 980, par: 330,
     brief: [
-      { who: 'client', name: 'Quarry foreman', text: 'Rockfall on the haul road. Five of them, near enough a tonne each. Push them to the catch bay and I can send trucks up.' },
+      { who: 'client', name: 'Quarry foreman', text: 'Rockfall on the haul road. Five of them, near enough a tonne each. Get four into the catch bay and I can send trucks up.' },
       { who: 'nora', text: 'Bucket low, straight up and down the slope. Never turn across it with a load. If the tip light comes on, put the bucket down first.' },
     ],
     radio: [{ stage: 1, line: { who: 'nora', text: 'Low gear. Let the engine hold her, not the brakes.' } }],
     done: [{ who: 'client', name: 'Quarry foreman', text: 'Road is open. You can come back. I do not say that much.' }],
     tips: [{ stage: 1, tip: 'slope' }],
     objectives: [
-      { id: 'p', stage: 1, kind: 'place', marker: 'catch', props: ['b1', 'b2', 'b3', 'b4', 'b5'], count: 5, text: 'Push the boulders into the catch bay' },
+      { id: 'p', stage: 1, kind: 'place', marker: 'catch', props: ['b1', 'b2', 'b3', 'b4', 'b5'], count: 4, text: 'Push four boulders into the catch bay' },
       { id: 'k', stage: 2, kind: 'park', marker: 'top', text: 'Park at the top of the road' },
     ],
     site: {
@@ -344,21 +344,21 @@ export const JOBS: JobDef[] = [
     ],
     radio: [
       { stage: 2, line: { who: 'nora', text: 'Now the pipe. Gentle push, square on, and let it drop.' } },
-      { stage: 3, line: { who: 'nora', text: 'Cover it over. Push the spoil back across with the loader.' } },
+      { stage: 3, line: { who: 'nora', text: 'Cover it over. There is a heap of pipe gravel beside the trench. Push it straight across.' } },
     ],
     done: [{ who: 'imani', text: 'The county would like to talk about the rest of Route 9. All of it. Bring whoever does your paperwork.' }, { who: 'nora', text: 'That is me. I do the paperwork. Oh no.' }],
     tips: [{ stage: 1, tip: 'spoilLeft' }, { stage: 2, tip: 'rollPipe' }, { stage: 3, tip: 'backfill' }],
     objectives: [
       { id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.7, text: 'Dig the trench, 0.7\u00a0m' },
       { id: 'p', stage: 2, kind: 'place', marker: 'lay', props: ['pipe'], count: 1, below: 0.25, text: 'Roll the pipe into the trench' },
-      { id: 'f', stage: 3, kind: 'level', marker: 'tr', level: 'original', tol: 0.2, side: 'above', frac: 0.85, text: 'Backfill over the pipe' },
+      { id: 'f', stage: 3, kind: 'level', marker: 'tr', level: 'original', tol: 0.22, side: 'above', frac: 0.75, text: 'Backfill over the pipe' },
     ],
     site: {
       id: 'culvert', name: 'Route 9, north verge', seed: 52, biome: 'highway', hour: 6, weather: 'fog', wetness: 0.35, layers: EARTH,
-      ground: [rough(0.03, 12), road(18, 0, 6, 39)],
+      ground: [rough(0.03, 12), road(18, 0, 6, 39), pile(5.4, -8.2, 2, 1, 'gravel')],
       props: [
-        p('pipe', 'pipe', -2.4, -8.2, Q), p('pipe2', 'pipe', -14, 6, 0.1), p('pipe3', 'pipe', -14, 7.2, 0.05), p('b1', 'barrier', 11, -14, Q), p('b2', 'barrier', 11, -9, Q), p('b3', 'barrier', 11, -4, Q), p('b4', 'barrier', 11, 1, Q),
-        p('lp1', 'lamp', 25, -12), p('lp2', 'lamp', 25, 12), p('sg', 'sign', 10, 8), ...trees('t', [-18, -18], [-22, -2], [-16, 20]), ...fence('fw', -28, -20, 15, 'z'),
+        p('pipe', 'pipe', -2.4, -8.2, Q), p('pipe2', 'pipe', -14, 6, 0.1), p('pipe3', 'pipe', -14, 7.2, 0.05), p('b1', 'barrier', 17, -14, Q), p('b2', 'barrier', 17, -9, Q), p('b3', 'barrier', 17, -4, Q), p('b4', 'barrier', 17, 1, Q),
+        p('lp1', 'lamp', 25, -12), p('lp2', 'lamp', 25, 12), p('sg', 'sign', 16, 8), ...trees('t', [-18, -18], [-22, -2], [-16, 20]), ...fence('fw', -28, -20, 15, 'z'),
       ],
       spawn: { x: 0, z: -2, yaw: 0 },
       markers: [rect('tr', 'dig', 0, -8.2, 0.4, 1.8, 'Trench', { depth: 0.7 }), rect('lay', 'place', 0, -8.2, 0.8, 2.2, 'Pipe')],
@@ -373,12 +373,12 @@ export const JOBS: JobDef[] = [
     radio: [{ stage: 1, line: { who: 'nora', text: 'Back-dragging. It looks like nothing. It is the difference between a job and a good job.' } }],
     done: [{ who: 'pell', text: 'They took the rest of Route 9 off me. Gave it to you. I suppose you think that is funny.' }, { who: 'nora', text: 'We do, Grant. We really do.' }],
     tips: [{ stage: 1, tip: 'backdrag' }],
-    objectives: [{ id: 'g', stage: 1, kind: 'level', marker: 'fill', level: 0, tol: 0.14, side: 'both', frac: 0.8, text: 'Fill the excavation level with the road' }],
+    objectives: [{ id: 'g', stage: 1, kind: 'level', marker: 'fill', level: 0, tol: 0.16, side: 'both', frac: 0.65, text: 'Fill the excavation level with the road' }],
     site: {
       id: 'reinstate', name: 'Route 9, junction 4', seed: 53, biome: 'highway', hour: 5.5, weather: 'clear', wetness: 0.2, layers: EARTH,
-      ground: [road(0, 0, 39, 6), { type: 'hole', shape: { type: 'rect', x: 4, z: 0, hx: 1.6, hz: 1.6 }, depth: 0.35, soft: 0.3 }, pile(-8, 0, 3.4, 1.5, 'gravel')],
+      ground: [road(0, 0, 39, 6), { type: 'hole', shape: { type: 'rect', x: 4, z: 0, hx: 1.6, hz: 1.6 }, depth: 0.35, soft: 0.3 }, pile(-0.6, 0, 2.4, 0.95, 'gravel')],
       props: [...cones('c', [8, 4], [8, -4], [-14, 4.5], [-14, -4.5]), p('b1', 'barrier', 22, -3, Q), p('b2', 'barrier', 22, 0, Q), p('b3', 'barrier', 22, 3, Q), p('lp1', 'lamp', -12, 7.5), p('lp2', 'lamp', 12, 7.5), p('truck', 'truck', -20, 10.5, Q), ...trees('t', [-20, -18], [10, -20], [25, 20])],
-      spawn: { x: -18, z: 0, yaw: Q },
+      spawn: { x: -11, z: 0, yaw: Q },
       markers: [rect('fill', 'grade', 4, 0, 1.6, 1.6, 'Fill level', { level: 0 })],
     },
   },
@@ -430,7 +430,7 @@ export const JOBS: JobDef[] = [
   {
     id: 'cut', chapter: 6, title: 'The Cut', client: 'The people of Saltmere', teaches: 'The long dig', fee: 2800, par: 600, timeLimit: 1200,
     brief: [
-      { who: 'imani', text: 'The lagoon is over its bank and rising on the school. It needs a way to the sea. A cut, ninety deep, through the bar.' },
+      { who: 'imani', text: 'The lagoon is over its bank and rising on the school. It needs a way to the sea. A cut, eighty deep, through the bar.' },
       { who: 'nora', text: 'I dug that line in ninety-one, in the same machine, in the same weather. She knows the way.' },
       { who: 'nora', text: 'Twenty minutes to the top of the tide. Your call how you do it, boss.' },
     ],
@@ -441,13 +441,13 @@ export const JOBS: JobDef[] = [
       { who: 'nora', text: 'Thirty years I ran that yard, and I never had a day like this one. Go on, boss. Get her washed. We have work on Monday.' },
     ],
     tips: [{ stage: 1, tip: 'digMove' }],
-    objectives: [{ id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.9, text: 'Dig the cut, 0.9\u00a0m' }],
+    objectives: [{ id: 't', stage: 1, kind: 'trench', marker: 'tr', depth: 0.8, text: 'Dig the cut, 0.8\u00a0m' }],
     site: {
-      id: 'cut', name: 'Saltmere bar', seed: 63, biome: 'coast', hour: 20, weather: 'rain', wetness: 0.85, layers: SANDY,
+      id: 'cut', name: 'Saltmere bar', seed: 63, biome: 'coast', hour: 20, weather: 'rain', wetness: 0.85, layers: [{ soil: 'sand', thickness: 0.3 }, { soil: 'clay', thickness: 99 }],
       ground: [rough(0.06, 9), { type: 'hole', shape: { type: 'circle', x: 0, z: -18.5, r: 6.5 }, depth: 0.9, soft: 2.5 }],
       props: [p('lp1', 'lamp', -6, -6), p('lp2', 'lamp', 6, -6), p('lp3', 'lamp', 7, 6), p('box', 'container', 18, 8), p('truck', 'truck', -16, 10, 0.4), p('car', 'car', -22, 14), p('car2', 'car', 20, 16, 0.5), p('b1', 'barrier', -5, 10), p('b2', 'barrier', 0, 10.5), p('log', 'log', 9, -2, 0.8)],
       spawn: { x: 0, z: -4.5, yaw: 0 },
-      markers: [rect('tr', 'dig', 0, -9, 0.4, 2.6, 'The cut', { depth: 0.9 })],
+      markers: [rect('tr', 'dig', 0, -9.3, 0.4, 2.3, 'The cut', { depth: 0.8 })],
     },
   },
 ];

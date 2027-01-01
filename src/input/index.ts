@@ -20,8 +20,8 @@ const CSS = `
 .bhc-slide{overflow:hidden;flex-direction:column;justify-content:flex-end!important;background:var(--d)!important;color:#f3f6ea!important}.bhc-slide i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--on);opacity:.85;pointer-events:none}.bhc-slide em{position:relative;font-style:normal;padding-bottom:8px;pointer-events:none}.bhc-slide svg{position:absolute;top:6px;height:22px;width:22px}
 .bhc-tray{position:absolute;display:none;pointer-events:auto;touch-action:none;gap:6px;padding:6px;background:rgba(14,30,31,.9);border:2px solid rgba(243,246,234,.5);border-radius:3px;grid-template-columns:repeat(4,1fr)}.bhc.touch .bhc-tray.on{display:grid}
 .bhc-tray .bhc-c{position:static;display:flex;min-height:48px;font-size:14px;background:rgba(243,246,234,.12)}.bhc-tray .bhc-c[aria-pressed=true]{background:var(--on)}
-.bhc-keys{position:absolute;right:16px;bottom:16px;width:250px;display:none;pointer-events:auto;background:rgba(14,30,31,.82);border-left:4px solid var(--on);border-radius:2px;padding:9px 12px 10px;font-size:15px;line-height:1.3}.bhc.desk .bhc-keys{display:block}
-.bhc-keys button{all:unset;display:block;cursor:pointer;font-weight:700;font-size:16px;min-height:24px}.bhc-keys button:focus-visible{outline:3px solid var(--on)}.bhc-keys dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0}.bhc-keys dt{margin:0;white-space:nowrap}.bhc-keys dd{margin:0;opacity:.92}.bhc-keys kbd{display:inline-block;min-width:21px;padding:0 5px;margin-right:3px;text-align:center;font:inherit;background:#f3f6ea;color:#16302f;border-radius:2px}.bhc-keys hr{grid-column:1/-1;width:100%;border:0;border-top:1px solid rgba(243,246,234,.3);margin:3px 0}.bhc-keys.shut dl{display:none}.bhc-keys.shut{width:auto}
+.bhc-keys{position:absolute;right:16px;bottom:16px;display:none;pointer-events:auto;background:rgba(14,30,31,.82);border-left:4px solid var(--on);border-radius:2px;padding:9px 12px 10px;font-size:15px;line-height:1.3}.bhc.desk .bhc-keys{display:block}
+.bhc-keys button{all:unset;display:block;cursor:pointer;font-weight:700;font-size:16px;min-height:24px}.bhc-keys button:focus-visible{outline:3px solid var(--on)}.bhc-keys div{display:flex;flex-wrap:wrap;gap:0 24px}.bhc-keys dl{display:grid;grid-template-columns:auto auto;gap:3px 10px;margin:6px 0 0;align-content:start;justify-content:start}.bhc-keys dt{margin:0;white-space:nowrap}.bhc-keys dd{margin:0;opacity:.92;white-space:nowrap}.bhc-keys kbd{display:inline-block;min-width:21px;padding:0 5px;margin-right:3px;text-align:center;font:inherit;background:#f3f6ea;color:#16302f;border-radius:2px}.bhc-keys.shut div{display:none}@media(max-width:600px),(max-height:520px){.bhc-keys{font-size:13px}.bhc-keys dt{min-width:0}}
 `;
 const I = {
   seat: '<svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 0 1 15-2M20 15a8.5 8.5 0 0 1-15 2M19.5 2.5V7.500h-5M4.500 21.500v-5h5"/></svg>',
@@ -95,11 +95,11 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   for (const [k, t] of [['lights', 'Lights'], ['beacon', 'Beacon'], ['engineOn', 'Engine']] as const) tog[k] = tb(t, () => flip(k));
 
   // ---------- desktop key card ----------
-  const card = el('aside', 'bhc-keys', '<button type="button">Keys</button><dl></dl>'), list = card.lastElementChild as HTMLElement; ui.append(card);
+  const card = el('aside', 'bhc-keys', '<button type="button">Keys</button><div></div>'), list = card.lastElementChild as HTMLElement; ui.append(card);
   let shut0 = false; try { shut0 = localStorage.getItem('bhc-keys') === '0'; } catch { /* storage blocked */ }
   const keysCard = (s: boolean) => { shut0 = s; card.classList.toggle('shut', s); card.firstElementChild!.textContent = s ? 'Keys (M)' : c.seat === 'drive' ? 'Driving seat' : 'Backhoe seat'; try { localStorage.setItem('bhc-keys', s ? '0' : '1'); } catch { /* storage blocked */ } };
   press(card.firstElementChild as HTMLElement, () => keysCard(!shut0));
-  const fillCard = (s: Seat) => { const row = ([k, t]: [string, string]) => `<dt>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${t}</dd>`; list.innerHTML = KEY_CARD[s].map(row).join('') + '<hr>' + KEY_CARD.any.map(row).join(''); keysCard(shut0); };
+  const fillCard = (s: Seat) => { const row = ([k, t]: [string, string]) => `<dt>${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</dt><dd>${t}</dd>`; list.innerHTML = `<dl>${KEY_CARD[s].map(row).join('')}</dl><dl>${KEY_CARD.any.map(row).join('')}</dl>`; keysCard(shut0); };
 
   // ---------- layout and looks ----------
   let map: { left: StickMap; right: StickMap } = sticks(opt), W = 0, H = 0, inKey = '';
@@ -107,7 +107,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
     W = innerWidth; H = innerHeight; const p = getComputedStyle(probe), ins: Insets = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, b: parseFloat(p.paddingBottom) || 0, l: parseFloat(p.paddingLeft) || 0 }; inKey = `${ins.t},${ins.r},${ins.b},${ins.l}`;
     const steering = opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, L = layout(W, H, ins, opt.size, opt.leftHanded, c.seat, steering);
     for (const k of Object.keys(spots) as Spot[]) { const e = spots[k]!, r = L[k]; e.classList.toggle('on', !!r); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`; }
-    const r = L.tray!; trayEl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px`; trayEl.classList.toggle('on', tray); moreB.setAttribute('aria-expanded', String(tray));
+    const r = L.tray!; trayEl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;grid-template-columns:repeat(${W > H ? 8 : 4},1fr)`; trayEl.classList.toggle('on', tray); moreB.setAttribute('aria-expanded', String(tray));
     map = sticks(opt); names(sl, map.left.text); names(sr, map.right.text); ui.classList.toggle('touch', touch); ui.classList.toggle('desk', !touch); fillCard(c.seat); paint();
   }
   function paint(): void {

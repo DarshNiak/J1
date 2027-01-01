@@ -115,7 +115,7 @@ describe('objectives', () => {
   });
   it('overdigging completes but costs accuracy', () => {
     const a = start('footings'), b = start('footings');
-    for (const [r, d] of [[a, 0.82], [b, 1.35]] as const) { r.sim.dig('f1', d); r.sim.dig('f2', d); r.tick(2); expect(r.run.state).toBe('done'); }
+    for (const [r, d] of [[a, 0.02], [b, 0.55]] as const) { const want = (r.j.objectives[0] as { depth: number }).depth + d; r.sim.dig('f1', want); r.sim.dig('f2', want); r.tick(2); expect(r.run.state).toBe('done'); }
     expect(a.run.outcome().accuracy).toBe(1); expect(b.run.outcome().accuracy).toBeLessThan(0.5);
   });
   it('parking needs the right way round and a stop', () => {

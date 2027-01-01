@@ -6,7 +6,7 @@ import { LAMP_GLSL, SOIL_HEX, shared } from './materials';
 
 export const GRASS: Record<SiteDef['biome'], { a: number; b: number; cover: number }> = {
   village: { a: 0x55702f, b: 0x7d8a3c, cover: 1 }, farm: { a: 0x5d7a2c, b: 0x8f9440, cover: 1 }, suburb: { a: 0x4d7a33, b: 0x6c9440, cover: 1 },
-  quarry: { a: 0x6d7040, b: 0x8a8350, cover: 0.45 }, highway: { a: 0x5b6d33, b: 0x8b8546, cover: 0.9 }, coast: { a: 0x7b8248, b: 0xa79c5c, cover: 0.6 },
+  quarry: { a: 0x6d7040, b: 0x8a8350, cover: 0.45 }, highway: { a: 0x5b6d33, b: 0x7d8346, cover: 1 }, coast: { a: 0x7b8248, b: 0xa79c5c, cover: 0.6 },
 };
 const col = (hex: number) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const MAXR = 4; // road strips that continue past the site
@@ -88,13 +88,13 @@ export class Ground {
   }
   /** Recompute looks for vertices in a rect from the simulation arrays. */
   private bake(i0: number, k0: number, i1: number, k1: number) {
-    const T = this.T, n = this.n, h = T.height, o = T.original, c2 = 2 * T.cell, { H, N, A, C } = this, cover = GRASS[this.biome].cover;
+    const T = this.T, n = this.n, h = T.height, o = T.original, c2 = 2 * T.cell, { H, N, A, C } = this, cover = GRASS[this.biome].cover, coast = this.biome === 'coast';
     const r1 = Math.max(1, Math.round(0.375 / T.cell)), r2 = Math.max(2, Math.round(0.95 / T.cell)), d1 = r1 * T.cell, d2 = r2 * T.cell;
     for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
       const q = k * n + i, y = h[q], q2 = q * 2, q4 = q * 4; H[q2] = y; H[q2 + 1] = o[q];
       const xl = i ? q - 1 : q, xr = i < n - 1 ? q + 1 : q, zl = k ? q - n : q, zr = k < n - 1 ? q + n : q; const nx = (h[xl] - h[xr]) / c2, nz = (h[zl] - h[zr]) / c2, l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
       let occ = 0; for (let p = 0; p < 2; p++) { const r = p ? r2 : r1, dd = p ? d2 : d1; for (let e = 0; e < 8; e++) { const ii = i + (OX[e] * r | 0), kk = k + (OZ[e] * r | 0); if (ii < 0 || kk < 0 || ii >= n || kk >= n) continue; const t = (h[kk * n + ii] - y) / dd - 0.12; if (t > 0) occ += t > 1.6 ? 1.6 : t; } }
-      const soil = T.soilIndexAt(q), rgb = RGB[soil], hard = soil === 'asphalt' || soil === 'concrete', loose = T.loose[q], comp = T.compact[q], moved = Math.abs(y - o[q]);
+      const soil = T.soilIndexAt(q), rgb = coast && soil === 'topsoil' && Math.abs(y - o[q]) < 0.02 && T.loose[q] < 0.01 ? DUNE : RGB[soil], hard = soil === 'asphalt' || soil === 'concrete', loose = T.loose[q], comp = T.compact[q], moved = Math.abs(y - o[q]);
       N[q4] = (nx * l * 0.5 + 0.5) * 255; N[q4 + 1] = (nz * l * 0.5 + 0.5) * 255; N[q4 + 2] = hard ? 255 : 0; N[q4 + 3] = soil === 'gravel' ? 255 : soil === 'rock' ? 190 : soil === 'sand' ? 40 : 110;
       A[q4] = Math.min(255, loose * 900); A[q4 + 1] = T.wet[q] * 255; A[q4 + 2] = comp * 255; A[q4 + 3] = 255 / (1 + occ * 0.17);
       const v = 0.92 + 0.16 * (((i * 73 + k * 151) % 17) / 17); C[q4] = Math.sqrt(rgb[0] * v) * 255; C[q4 + 1] = Math.sqrt(rgb[1] * v) * 255; C[q4 + 2] = Math.sqrt(rgb[2] * v) * 255;
@@ -124,7 +124,7 @@ export class Ground {
   heightAt(x: number, z: number) { return this.T ? this.T.heightAt(clamp(x, -this.half, this.half), clamp(z, -this.half, this.half)) : 0; }
 }
 const tv = new THREE.Vector3(), OX = [1, 0.71, 0, -0.71, -1, -0.71, 0, 0.71], OZ = [0, 0.71, 1, 0.71, 0, -0.71, -1, -0.71];
-const RGB = Object.fromEntries(Object.entries(SOIL_HEX).map(([k, v]) => [k, col(v)])) as Record<Soil, number[]>;
+const DUNE = col(0xb79a68), RGB = Object.fromEntries(Object.entries(SOIL_HEX).map(([k, v]) => [k, col(v)])) as Record<Soil, number[]>;
 
 /** Vertex code that samples ground height; also used by markers, tracks and grass. */
 export const HEIGHT_GLSL = /* glsl */`uniform highp sampler2D tH; uniform float uN, uCell, uHalf;
@@ -164,10 +164,11 @@ const FCOLOR = (far: boolean) => /* glsl */`
   float soilK = (1.-hard); c *= mix(1., .62 + .5*g1 + .42*clod, soilK*(.55+.45*max(loose, coarse))); c *= .86 + .3*m.b; c = mix(c, c*vec3(1.1,1.02,.9), (a1.b-.4)*.5);
   c = mix(c, c * vec3(.92,.93,.97) + (a2.g-.3)*.07*coarse, coarse*soilK);
   // hard surfaces: aggregate, patches, cracks
-  c = mix(c, base * (.8 + .5*a2.r + .25*(m.b-.5)) * (1. - .5*smoothstep(.03,.0,abs(m.b-.52)*smoothstep(.35,.5,m2.b))), hard); c = mix(c, vec3(.62,.6,.55)*(.8+.3*a2.r), mark*.85);
+  c = mix(c, base * (.8 + .5*a2.r + .25*(m.b-.5)) * (1. - .42*smoothstep(.012,.0,abs(m.b-.52+(a1.b-.5)*.06)) * smoothstep(.45,.6,a1.b*.5+m2.b*.5)), hard); c = mix(c, vec3(.62,.6,.55)*(.8+.3*a2.r), mark*.85);
+  ${far ? 'if(steep > .0){ float bd = texture2D(tDet, vec2((abs(N0.x)>abs(N0.z)?P.z:P.x)*.006, P.y*.085)).b, b2 = texture2D(tDet, vec2((abs(N0.x)>abs(N0.z)?P.z:P.x)*.05, P.y*.021)).b; c = mix(c, c*(.5+.75*bd)*(.72+.5*b2), steep); }' : ''}
   // grass
-  float gk = smoothstep(.34, .6, grass + (a1.b*.5 + a2.g*.5 - .5)*.55) * (1.-hard); float gs = a2.a*.55 + a1.a*.45;
-  ${far ? 'vec3 gc = mix(mix(uGrassA, uGrassB, smoothstep(.25,.8,m.b*.6+m2.b*.5)), vColor.rgb, .0);' : 'vec3 gc = mix(uGrassA, uGrassB, smoothstep(.25,.8,m.b*.6+m2.b*.5));'} gc *= .5 + .95*mix(.5, gs, .35+.65*nearK); c = mix(c, gc, gk);
+  float gk = smoothstep(.34, .6, grass + (a1.b*.5 + a2.g*.5 - .5)*.55) * (1.-hard)${far ? '' : ' * (1.-smoothstep(.03, .1, depth)) * (1.-steep)'}; vec4 a3 = texture2D(tDet, P.zx*4.3); float gs = a3.a*.45 + a2.a*.33 + a1.a*.22;
+  ${far ? 'vec3 gc = mix(mix(uGrassA, uGrassB, smoothstep(.12,.95,m.b*.55+m2.b*.5)), vColor.rgb, .0);' : 'vec3 gc = mix(uGrassA, uGrassB, smoothstep(.12,.95,m.b*.55+m2.b*.5));'} gc *= .5 + .95*mix(.5, gs, .35+.65*nearK); c = mix(c, gc, gk);
   // tyre marks and packing
   float cm = smoothstep(.12, .75, comp + (a2.r-.5)*.2) * (1.-hard); c *= 1. - .3*cm;
   // moisture

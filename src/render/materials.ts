@@ -59,7 +59,7 @@ export const LAMP_GLSL = /* glsl */`
 uniform vec4 uLamp[${MAX_LAMPS}]; uniform float uNight;
 vec3 lampLight(vec3 wp, vec3 wn){ float s = 0.; if(uNight<.01) return vec3(0.);
   for(int i=0;i<${MAX_LAMPS};i++){ vec3 d = uLamp[i].xyz - wp; float q = dot(d,d); s += uLamp[i].w * max(.12, dot(wn, d)/sqrt(q+.01)) / (1.+q*.035) * step(.01,uLamp[i].w); }
-  return vec3(1.,.76,.45) * s * uNight; }
+  return vec3(1.,.82,.58) * s * uNight; }
 `;
 export interface SurfMat { mat: THREE.MeshStandardMaterial; u: { uPaint: { value: THREE.Color }; uDirt: { value: number }; uDirtCol: { value: THREE.Color }; uBaseY: { value: number }; uEm: { value: THREE.Color[] } } }
 /** Vertex-colour material with per-vertex roughness/metal, paint tint, procedural dirt, rust and lamp glow. */

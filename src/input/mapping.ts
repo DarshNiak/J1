@@ -17,7 +17,7 @@ export const LOADER_TEXT = { up: 'Lower', down: 'Raise', left: 'Crowd', right: '
 export function shape(x: number, y: number, dead = 0.1, o = { x: 0, y: 0 }): { x: number; y: number } {
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   const ax = Math.abs(x), ay = Math.abs(y), one = (a: number, other: number) => { const d = dead + 0.16 * other; if (a <= d) return 0; const t = Math.min(1, (a - d) / (0.92 - d)); return 0.35 * t + 0.65 * t * t; };
-  const sx = one(ax, ay), sy = one(ay, ax); o.x = x < 0 ? -sx : sx; o.y = y < 0 ? -sy : sy; return o;
+  const sx = one(ax, ay), sy = one(ay, ax); o.x = x < 0 && sx ? -sx : sx; o.y = y < 0 && sy ? -sy : sy; return o;
 }
 /** Keyboard map, also the text the key card shows. */
 export const KEY_CARD: Record<Seat | 'any', [keys: string, does: string][]> = {

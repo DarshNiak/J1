@@ -33,7 +33,7 @@ export const TIPS: Record<string, Tip> = {
   asphalt: { title: 'Through the tarmac', touch: 'Teeth straight down, then short hard pulls.', keys: 'Teeth straight down, then short hard pulls.', ok: (c) => c.t > 12 },
   spoilLeft: { title: 'Two sides', touch: 'Pile the spoil on the side away from the pipe.', keys: 'Pile the spoil on the side away from the pipe.', ok: (c) => c.t > 12 },
   rollPipe: { title: 'Roll it in', touch: 'Seat forward, go round, and nudge the pipe square with a low bucket.', keys: 'Seat forward, go round, and nudge the pipe square with a low bucket.', ok: (c) => c.t > 14 },
-  backfill: { title: 'Cover it', touch: 'Push the spoil back over the trench with the loader.', keys: 'Push the spoil back over the trench with the loader.', ok: (c) => c.t > 14 },
+  backfill: { title: 'Cover it', touch: 'Push the gravel heap over the trench with the loader.', keys: 'Push the gravel heap over the trench with the loader.', ok: (c) => c.t > 14 },
   backdrag: { title: 'Back-drag', touch: 'Fill it slightly proud. Then rest the bucket edge down and reverse over it.', keys: 'Fill it slightly proud. Then rest the bucket edge down and reverse over it.', ok: (c) => c.t > 16 },
 };
 

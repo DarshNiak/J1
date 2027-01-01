@@ -8,13 +8,13 @@ const PAD = 10, GAP = 8, MIN = 48;
 
 export function layout(W: number, H: number, ins: Insets, size: number, lefty: boolean, seat: Seat, steering: 'wheel' | 'buttons' | 'tilt'): Layout {
   const wide = W > H, aw = W - ins.l - ins.r - 2 * PAD, x0 = ins.l + PAD, x1 = W - ins.r - PAD, y0 = H - ins.b - PAD, o: Layout = {};
-  const room = wide ? Math.min(aw / (seat === 'dig' ? 626 : 654), (H - ins.b - PAD - 172) / 146) : aw / (seat === 'dig' ? 350 : 334);
+  const room = wide ? Math.min(seat === 'dig' ? (aw - 58) / 592 : (aw - 68) / 584, (H - ins.b - PAD - 172) / 146) : aw / (seat === 'dig' ? 350 : 334);
   const s = Math.max(0.7, Math.min(size * (Math.min(W, H) > 700 ? 1.3 : Math.min(W, H) > 480 ? 1.15 : 1.02), room));
   const B = Math.max(MIN, 50 * s), put = (k: Spot, x: number, y: number, w: number, h: number) => { o[k] = { x, y, w, h }; };
   const utils = (x: number, y: number) => { put('seat', x, y, B, B); put('cam', x + B + GAP, y, B, B); put('more', x + 2 * (B + GAP), y, B, B); };
   const utilW = 3 * B + 2 * GAP; let top = y0;
   if (seat === 'drive') {
-    const D = 140 * s, P = Math.max(MIN, 56 * s), T = 146 * s;
+    const D = steering === 'buttons' ? Math.max(140 * s, 2 * MIN + GAP) : 140 * s, P = Math.max(MIN, 56 * s), T = 146 * s;
     if (steering === 'wheel') put('wheel', x0, y0 - D, D, D);
     else if (steering === 'buttons') { const b = (D - GAP) / 2; put('steerL', x0, y0 - D * 0.72, b, D * 0.72); put('steerR', x0 + b + GAP, y0 - D * 0.72, b, D * 0.72); }
     const sh = Math.max(T, 3 * MIN), shx = steering === 'tilt' ? x0 : x0 + D + GAP; put('shuttle', shx, y0 - sh, B, sh);
@@ -35,6 +35,7 @@ export function layout(W: number, H: number, ins: Insets, size: number, lefty: b
       if (aw < 4 * B + 8 + utilW + 2 * GAP) y -= B + GAP; utils((x0 + x1 - utilW) / 2, y); top = y;
     }
   }
-  const tw = Math.min(aw, 344), th = 2 * MIN + 3 * 6 + 8; put('tray', (x0 + x1 - tw) / 2, top - th - GAP, tw, th);
+  // eight buttons: two rows of four upright, one row sideways where height is short
+  const tw = Math.min(aw, wide ? 560 : 344), th = wide ? MIN + 16 : 2 * MIN + 22; put('tray', (x0 + x1 - tw) / 2, top - th - GAP, tw, th);
   return o;
 }

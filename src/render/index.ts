@@ -67,7 +67,7 @@ export function createView(canvas: HTMLCanvasElement, bus: Bus): View {
     stats() { return { drawCalls: calls, triangles: tris, quality: `${auto ? 'auto ' : ''}${tier} ${Math.round(R.getPixelRatio() * 100) / 100}x` }; },
     loadSite(s, sim) {
       site = s; live = sim; ground.load(s, sim.terrain); mach.root.visible = true; props.load(sim.props, s.biome); marks.load(s); marks.setActive(active); fx.reset(); fx.raining = s.weather === 'rain'; const first = s.layers[0]?.soil ?? 'topsoil'; mach.surf.u.uDirtCol.value.set(SOIL_HEX[first]).lerp(new THREE.Color(0x8a7355), 0.35); props.surf.u.uDirtCol.value.copy(mach.surf.u.uDirtCol.value); dirt = 0.26 + s.wetness * 0.12; applyTier(); cams.cut();
-      for (let i = 0; i < MAX_LAMPS; i++) { const l = props.lamps[i]; if (l) shared.uLamp.value[i].set(l.x, l.y, l.z, 2.6); else shared.uLamp.value[i].set(0, -100, 0, 0); } const em = props.surf.u.uEm.value, n = shared.uNight.value; em[1].setRGB(1, 0.8, 0.5).multiplyScalar(0.05 + 7 * n); em[7].setRGB(1, 0.66, 0.3).multiplyScalar(n * 0.9);
+      for (let i = 0; i < MAX_LAMPS; i++) { const l = props.lamps[i]; if (l) shared.uLamp.value[i].set(l.x, l.y, l.z, 1.35); else shared.uLamp.value[i].set(0, -100, 0, 0); } const em = props.surf.u.uEm.value, n = shared.uNight.value; em[1].setRGB(1, 0.8, 0.5).multiplyScalar(0.05 + 7 * n); em[7].setRGB(1, 0.66, 0.3).multiplyScalar(n * 0.9);
     },
     update(dt, sim, c: Controls, look) {
       if (lost || !site) return; if (sim !== live) live = sim; time += dt; shared.uTime.value = time % 3600; size(); tune(dt);
