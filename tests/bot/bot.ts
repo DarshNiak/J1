@@ -168,6 +168,8 @@ export class Bot {
     // clear height first: swing with the bucket up, then lower over the entry
     let r = this.moveJoints({ boom: Math.max(s.boom, 35 * DEG) });
     if (r.ok) r = this.moveJoints({ swing });
+    // dipper out before the boom comes down, or the teeth plough the ground on the way
+    if (r.ok && s.dipper < -95 * DEG) r = this.moveJoints({ dipper: -75 * DEG, bucket: -40 * DEG }, { tol: 5 * DEG });
     if (r.ok) r = this.reach(at(0, top + 0.35), -75 * DEG, { tol: 2.5 * DEG });
     if (!r.ok) return done(r, 'approach');
     // ease off when the soil stalls the arm

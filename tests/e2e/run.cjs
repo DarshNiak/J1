@@ -32,6 +32,12 @@ function findDist() {
 async function boot(s) {
   await s.page.waitForFunction(() => window.__game || document.body.innerText.includes('could not start'), null, { timeout: 60000 });
   check(await s.page.evaluate(() => !!window.__game), 'the game did not start');
+  // Software WebGL takes 0.4 to 1.2 s a frame, which turns play into slow motion. Draw the 3D view only when asked;
+  // the real loop, input, physics, career, HUD and sound still run every frame.
+  await s.page.evaluate(() => {
+    const v = window.__game.view, draw = v.update.bind(v); v.setQuality('low'); window.__draw = 4;
+    v.update = (...a) => { if (window.__draw > 0) { window.__draw--; draw(...a); } };
+  });
   await s.frames(5);
 }
 async function gameScenarios(r, url) {
@@ -50,7 +56,7 @@ async function gameScenarios(r, url) {
     const faults = await s.audit();
     check(!faults.length, `layout after turning:\n${faults.join('\n')}`);
   });
-  // Tutorial, job, garage, settings, pause, save and reload come after integration, when the real UI exists.
+  await require('./play.cjs')(r, url, boot);
 }
 
 // ---------- the harness ----------

@@ -9,7 +9,7 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const phone = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+const phone = { isMobile: true, hasTouch: true, deviceScaleFactor: 1 }; // scale 1: software WebGL is far too slow at a real phone's 2 or 3
 /** insets = notch and home-bar areas, applied to env(safe-area-inset-*). */
 const DEVICES = {
   'phone-portrait': { ...phone, viewport: { width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } },
@@ -82,6 +82,8 @@ class Session {
   async open(browser, url) {
     const { insets, ...opt } = this.device;
     this.ctx = await browser.newContext(opt);
+    await this.ctx.addInitScript(listenIn);
+    if (this.save) await this.ctx.addInitScript((v) => { if (!localStorage.getItem('e2e-seeded')) { localStorage.setItem('e2e-seeded', '1'); localStorage.setItem('backhoe-sim', v); } }, JSON.stringify(this.save));
     await this.attach(await this.ctx.newPage(), url);
   }
   async attach(page, url) {
@@ -111,6 +113,7 @@ class Session {
     return this.page.evaluate((k) => new Promise((ok) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : ok()); f(); }), n);
   }
   async shot(label) {
+    await this.page.evaluate(() => { window.__draw = 12; }); await this.page.waitForFunction(() => window.__draw === undefined || !window.__game || window.__draw <= 0, null, { timeout: 60000 }).catch(() => {});
     const file = path.join(this.shots, `${this.name}-${label}.png`);
     return { file, png: await this.page.screenshot({ path: file, timeout: 60000 }) };
   }
@@ -140,9 +143,34 @@ class Session {
     if (this.device.hasTouch) await this.touch.tap(x, y); else await this.page.mouse.click(x, y);
     await this.frames(2);
   }
+  id(testid) { return `[data-testid="${testid}"]`; }
+  seen(testid, timeout = 30000) { return this.page.waitForSelector(this.id(testid), { state: 'visible', timeout }); }
+  /** Record a fault without ending the scenario. */
+  fault(msg) { this.problems.push(msg); }
+  /** Screenshot plus layout audit of the current screen. */
+  async look(label) {
+    await this.frames(3); const { file } = await this.shot(label);
+    for (const f of await this.audit()) this.fault(`layout on ${label}: ${f}`);
+    return file;
+  }
+  /** Wait for a condition on the game itself. fn runs in the page. */
+  until(fn, arg, timeout = 60000) { return this.page.waitForFunction(fn, arg, { timeout, polling: 100 }); }
+  /** Loudness reaching the speakers over about half a second, 0 if no audio has been made. */
+  async loudness() {
+    return this.page.evaluate(async () => { let m = 0; for (let i = 0; i < 10; i++) { m = Math.max(m, window.__ears?.() ?? 0); await new Promise((r) => setTimeout(r, 50)); } return m; });
+  }
   async close() { await this.ctx?.close(); }
 }
 
+/** Runs before the game: taps whatever is connected to the speakers. */
+function listenIn() {
+  const join = AudioNode.prototype.connect, taps = []; window.__audio = [];
+  AudioNode.prototype.connect = function (to, ...a) {
+    if (to instanceof AudioDestinationNode && !(to.context instanceof OfflineAudioContext)) { const n = to.context.createAnalyser(); n.fftSize = 2048; join.call(this, n); taps.push(n); if (!window.__audio.includes(to.context)) window.__audio.push(to.context); }
+    return join.call(this, to, ...a);
+  };
+  window.__ears = () => Math.max(0, ...taps.map((n) => { const d = new Float32Array(n.fftSize); n.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((s, v) => s + v * v, 0) / d.length); }));
+}
 /** Runs in the page. */
 function auditPage(touch) {
   const W = innerWidth, H = innerHeight, out = [];
@@ -156,6 +184,7 @@ function auditPage(touch) {
     if (!scrolls(e)) {
       if (r.left < -1 || r.top < -1 || r.right > W + 1 || r.bottom > H + 1) out.push(`off screen: ${label(e)}`);
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (top?.closest('[aria-modal=true]') && !e.closest('[aria-modal=true]')) return; // behind a dialog on purpose
       if (top && top !== e && !e.contains(top) && !top.contains(e) && !(top.closest('label')?.control === e)) out.push(`covered: ${label(e)} by ${label(top)}`);
     }
     if (touch && Math.min(r.width, r.height) < 36 && e.type !== 'range') out.push(`small touch target ${Math.round(r.width)}x${Math.round(r.height)}: ${label(e)}`);
@@ -171,7 +200,7 @@ function auditPage(touch) {
     if (!walk.currentNode.data.trim() || seen.has(e) || !shown(e) || /SCRIPT|STYLE/.test(e.tagName)) continue;
     seen.add(e);
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();
-    if (parseFloat(cs.fontSize) < 11) out.push(`text ${cs.fontSize}: ${label(e)}`);
+    if (e.ownerSVGElement ? r.height < 9 : parseFloat(cs.fontSize) < 11) out.push(`text ${cs.fontSize}: ${label(e)}`);
     if (e.scrollWidth > e.clientWidth + 2 && cs.overflowX !== 'visible' && !/auto|scroll/.test(cs.overflowX)) out.push(`clipped text: ${label(e)}`);
     if (!scrolls(e) && (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1)) out.push(`text off screen: ${label(e)}`);
   }
@@ -188,10 +217,10 @@ class Runner {
   async start() {
     this.browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
   }
-  async run(name, device, url, fn, { timeout = 120000 } = {}) {
+  async run(name, device, url, fn, { timeout = 120000, save = null } = {}) {
     const id = `${name}@${device}`;
     if (this.filter && !id.includes(this.filter)) return;
-    const s = new Session(`${name}-${device}`, DEVICES[device], this.shots), t0 = Date.now(), fails = [];
+    const s = new Session(`${name}-${device}`, DEVICES[device], this.shots), t0 = Date.now(), fails = []; s.save = save;
     let timer;
     try {
       await Promise.race([
@@ -217,4 +246,13 @@ class Runner {
 }
 const check = (ok, msg) => { if (!ok) throw new Error(msg); };
 const defaultShots = () => path.join(process.env.E2E_SHOTS ?? path.join(os.tmpdir(), 'backhoe-e2e'));
-module.exports = { DEVICES, Runner, check, defaultShots, serve, sleep };
+/** Bundle the headless bot's planner for use from Node. */
+async function bundle(entry) {
+  const { build } = await import(require('node:url').pathToFileURL(path.resolve(__dirname, '../../node_modules/vite/dist/node/index.js')).href);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'backhoe-bot-'));
+  try {
+    await build({ configFile: false, logLevel: 'error', build: { outDir: out, emptyOutDir: true, minify: false, lib: { entry, formats: ['cjs'], fileName: () => 'bot.cjs' } } });
+    return require(path.join(out, 'bot.cjs'));
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+}
+module.exports = { bundle, DEVICES, Runner, check, defaultShots, serve, sleep };
