@@ -7,11 +7,12 @@ import { SOILS, type Quat, type V3 } from '../../contracts';
 import { qmat } from '../../physics/props';
 import { SP } from '../../physics/soil';
 import type { OffControls, RigState, RigWheel, VehicleSpec } from '../contracts';
+import { allowed, BAND, EDGE, ROOM } from './edge';
 import { DIG, MUD, Q0, QZ, type Ground } from './ground';
 import type { Body, Solver } from './solver';
 
 const G = 9.81, INF = Infinity;
-export const MAXW = 8, DOFS = 6 + 2 * MAXW + 1, MAXP = 40, MAXC = 14, RSLOTS = 8 * MAXW + 16 + 3 * MAXP + 60 + 3 * MAXC;
+export const MAXW = 8, DOFS = 6 + 2 * MAXW + 1, MAXP = 40, MAXC = 14, RSLOTS = 8 * MAXW + 16 + 3 * MAXP + 60 + 3 * MAXC + 2;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** Trunks thinner than this break, at this push at bumper height. */
 export const SNAP = 0.07, snapForce = (r: number): number => 6.5e7 * r * r * r;
@@ -96,7 +97,7 @@ export class Rig implements Body {
     for (let k = 0; k < 3; k++) { v[o + k] += k === 1 ? -G * dt : 0; } for (let w = 0; w < n; w++) v[o + 6 + w] -= G * this.uy * dt;
     this.speed = v[o] * R[2] + v[o + 1] * R[5] + v[o + 2] * R[8];
     const vv = Math.hypot(v[o], v[o + 1], v[o + 2]), air = 0.6 * (sp.class === 'scout' ? 1.1 : 5.2) * vv * dt * this.iM; for (let k = 0; k < 3; k++) v[o + k] *= 1 - Math.min(0.1, air);
-    this.water(dt); this.engine(dt, c);
+    this.edge(dt, c); this.water(dt); this.engine(dt, c);
     // steering: slower and smaller at speed
     const lim = 1 / (1 + (this.speed / 13) ** 2); this.steer += clamp(c.steer * lim - this.steer, -1.9 * dt, 1.9 * dt);
     for (let w = 0; w < n; w++) { const a = sp.axles[this.ax[w]]; if (!a.steer) continue; const base = Math.tan(this.steer * a.steer), L = Math.abs(a.z - this.zc) || 1; this.steerA[w] = Math.atan(base / (1 - base * this.wl[w] / L)); }
@@ -117,7 +118,7 @@ export class Rig implements Body {
   private engine(dt: number, c: Drive): void {
     const S = this.S, E = this.o + DOFS - 1, e = this.spec.engine, k = Math.PI / 30, mx = e.max * k, idle = e.idle * k; let we = S.v[E]; const n = this.spec.gears.length, sp = this.speed;
     // gears: L is for the low range, the rest shift by themselves
-    this.shiftT -= dt; this.holdT -= dt; let g = this.gear; const want = c.dir; let thr = this.engineOn ? c.throttle : 0; this.foot += (thr - this.foot) * Math.min(1, dt / 0.5);
+    this.shiftT -= dt; this.holdT -= dt; let g = this.gear; const want = c.dir; let thr = this.engineOn ? c.throttle * this.cut : 0; this.foot += (thr - this.foot) * Math.min(1, dt / 0.5);
     if (want === 0) g = 0; else if (want < 0) { g = sp < 1.5 ? -1 : 0; } else if (g < 1) g = sp > -1.5 ? (c.low ? 1 : Math.min(2, n)) : 0;
     if (want > 0 && g > 0) {
       if (c.low) { if (g > 1 && sp < this.spec.gears[0] / 3.6 * 1.05) g = 1; else if (g > 1 && this.holdT < 0 && sp < this.spec.gears[g - 2] / 3.6 * 0.95) g--; }
@@ -254,6 +255,18 @@ export class Rig implements Body {
       for (let q = 0; q < 4 && n < MAXC; q++) { const u = q & 1 ? w.hx : -w.hx, v = q & 2 ? w.hz : -w.hz, pen = this.post1(w.x + w.c * u + w.s * v, w.y, w.z - w.s * u + w.c * v, 0.02, w.top - w.y); if (pen > 0) { const t = this.tc; hit(t.nx, 0, t.nz, t.bx, t.by, t.bz, pen); } }
       for (const b of this.spec.boxes) for (let i = 0; i < 8 && n < MAXC; i++) { L[0] = b.c[0] + (i & 1 ? b.h[0] : -b.h[0]); L[1] = b.c[1] + (i & 2 ? b.h[1] : -b.h[1]); L[2] = b.c[2] + (i & 4 ? b.h[2] : -b.h[2]); this.world(L, P); if (G2.inside(w, P[0], P[1], P[2])) hit(G2.nx, G2.ny, G2.nz, P[0], P[1], P[2], G2.pen); }
       for (let k = 0; k < this.nw; k++) for (let i = 0; i < 2 && n < MAXC; i++) { L[0] = this.wl[k] + Math.sign(this.wl[k]) * this.ww[k] / 2; L[1] = this.wr[k] + this.s[k]; L[2] = this.wz[k] + (i ? 0.9 : -0.9) * this.wr[k]; this.world(L, P); if (G2.inside(w, P[0], P[1], P[2])) hit(G2.nx, G2.ny, G2.nz, P[0], P[1], P[2], G2.pen); }
+    }
+  }
+  private cut = 1; /** the edge of the valley is what stops her */ held = false;
+  /** How far the bumpers reach along x (or z) from the vehicle's origin, towards side q. */
+  private span(ax: number, q: number): number { const f = this.R[ax * 3 + 2] * q, l = this.R[ax * 3] * q; return Math.max(f * this.fore, -f * this.aft) + Math.abs(l) * this.wide; }
+  /** The last metres before the edge: a pull back at the middle of the truck that never hurts, and less push from the engine. It gives way at once when she turns round. */
+  private edge(dt: number, c: Drive): void {
+    this.cut = 1; this.held = false; const S = this.S, x = this.x, R = this.R, m = this.com; if (Math.max(Math.abs(x[0]), Math.abs(x[2])) < EDGE - BAND - 8) return;
+    for (let a = 0; a < 3; a += 2) {
+      const o = x[a] - R[a * 3] * m[0] - R[a * 3 + 1] * m[1] - R[a * 3 + 2] * m[2], q = o < 0 ? -1 : 1, d = EDGE - ROOM - Math.abs(o) - this.span(a, q); if (d > BAND) continue;
+      const go = allowed(d), v = S.v[this.o + a] * q, r = S.row(this.s0 + RSLOTS - 2 + (a >> 1), go, 0, 0, this.mass * Math.min(80, Math.max(12, v > 0 ? 0.6 * v * v / Math.max(d, 0.2) : 0)) * dt); S.body(r, this, a ? 0 : -q, 0, a ? -q : 0, x[0], x[1], x[2]);
+      const out = R[a * 3 + 2] * q * c.dir; if (out > 0) { this.cut = Math.min(this.cut, 1 - out * (1 - clamp(go / 3, 0, 1))); if (d < 1.5 && out > 0.3) this.held = true; }
     }
   }
   /** Firm contact pushing this body along n at p, with friction. */

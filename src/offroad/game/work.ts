@@ -9,7 +9,7 @@ import { MISSIONS, RUNS, delivery, type Mission, type Say, type Spot } from './s
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 export interface Goal { x: number; z: number; text: string; title: string }
-export interface Prompt { id: string; text: string; note?: string; run(): void }
+export interface Prompt { id: string; text: string; note?: string; /** advice, not a button */ tip?: boolean; run(): void }
 export interface Notes { say(s: Say): void; done(m: Mission, pay: number): void; step(): void; sound(s: 'success' | 'error' | 'buy' | 'star'): void }
 
 export class Work {
@@ -75,12 +75,29 @@ export class Work {
     const st = this.sim.state, m = this.mission, j = this.save.job; if (Math.abs(st.speed) > 0.9) return null;
     if (m?.cargo && j) {
       const to = this.place(m.cargo.to), on = st.cargo.filter((id) => j.crates.some((c) => c.id === id)); if (on.length && dist(to, st.pos) < to.r + 4) return { id: 'unload', text: `Unload ${m.cargo.name.toLowerCase()}`, run: () => { for (const id of on) { this.sim.unstrap(id); this.sim.removeProp(id); j.delivered++; } j.crates = j.crates.filter((c) => !on.includes(c.id)); this.n.sound('success'); } };
-      const l = this.loose()[0]; if (l && this.beds > st.cargo.length && dist(l.at, st.pos) < 7.5) return { id: 'load', text: `Load ${m.cargo.name.toLowerCase()}`, note: `${st.cargo.length} of ${this.beds} on the bed`, run: () => { const ok = this.sim.strap(l.c.id); this.n.sound(ok ? 'buy' : 'error'); if (!ok) this.n.say({ who: 'wilk', text: 'The crane cannot reach it from there. Pull up alongside.' }); } };
+      const l = this.loose()[0]; if (l && this.beds > st.cargo.length && this.reach(l.at) < 7.2) return { id: 'load', text: `Load ${m.cargo.name.toLowerCase()}`, note: `${st.cargo.length} of ${this.beds} on the bed`, run: () => { const ok = this.sim.strap(l.c.id); this.n.sound(ok ? 'buy' : 'error'); if (!ok) this.n.say({ who: 'wilk', text: 'The crane cannot reach it from there. Pull up alongside.' }); } };
     }
     const v = this.sim.vehicles.filter((q) => this.mayDrive(q.id)).sort((a, b) => dist(a.pos, st.pos) - dist(b.pos, st.pos))[0];
     if (v && dist(v.pos, st.pos) < 15) return { id: 'enter', text: `Climb into the ${v.spec.name}`, run: () => this.enter(v.id) };
     const t = this.sim.region.places.find((p) => p.kind === 'watchtower' && dist(p, st.pos) < p.r + 4 && !this.save.scouted.includes(p.id)); if (t) return { id: 'scout', text: `Climb the ${t.name}`, note: 'Uncovers the map around it', run: () => { this.save.scouted.push(t.id); this.n.sound('star'); this.scouted?.(t); } };
     return null;
+  }
+  /** How far the crane has to reach: from the middle of the bed, as the sim measures it (it gives up at 7.5 m). */
+  reach(p: { x: number; z: number }): number { const st = this.sim.state, c = st.spec.bed?.c; if (!c) return Infinity; const { x, y, z, w } = st.quat; return dist(p, { x: st.pos.x + c[0] * (1 - 2 * (y * y + z * z)) + c[1] * 2 * (x * y - w * z) + c[2] * 2 * (x * z + w * y), z: st.pos.z + c[0] * 2 * (x * z - w * y) + c[1] * 2 * (y * z + w * x) + c[2] * (1 - 2 * (x * x + y * y)) }); }
+  /** Near the load but with the wrong end towards it. */
+  tip(): Prompt | null {
+    const st = this.sim.state, l = this.mission?.cargo ? this.loose()[0] : undefined; if (!l || !this.beds || st.cargo.length >= this.beds || Math.abs(st.speed) > 0.9 || this.reach(l.at) < 7.2 || this.reach(l.at) > 16) return null;
+    return { id: 'back', text: 'Back up to the load', note: 'The crane is on the bed', tip: true, run() {} };
+  }
+  /** Metres of road from here to the nearest fuel, the pump or the Yard, by the named ways. */
+  toFuel(): number {
+    const pts: [number, number][] = [], link: [number, number][][] = [], join = (a: number, b: number) => { const d = Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]); link[a].push([b, d]); link[b].push([a, d]); };
+    for (const w of WAYS) w.line.forEach((p, i) => { pts.push(p); link.push([]); if (i) join(pts.length - 1, pts.length - 2); }); let n = 0;
+    for (const w of WAYS) { for (const e of [n, n + w.line.length - 1]) for (let j = 0; j < pts.length; j++) if ((j < n || j >= n + w.line.length) && Math.hypot(pts[j][0] - pts[e][0], pts[j][1] - pts[e][1]) < 22) join(e, j); n += w.line.length; }
+    const near = (p: { x: number; z: number }) => { let b = 0, d = 1e9; pts.forEach((q, i) => { const e = Math.hypot(q[0] - p.x, q[1] - p.z); if (e < d) { d = e; b = i; } }); return b; };
+    const D = pts.map(() => 1e9), open = new Set([near(this.place('fuel')), near(this.place('garage'))]); for (const i of open) D[i] = 0;
+    while (open.size) { let b = -1; for (const i of open) if (b < 0 || D[i] < D[b]) b = i; open.delete(b); for (const [j, d] of link[b]) if (D[b] + d < D[j]) { D[j] = D[b] + d; open.add(j); } }
+    const here = this.sim.state.pos, i = near(here); return D[i] + Math.hypot(pts[i][0] - here.x, pts[i][1] - here.z);
   }
   scouted: ((t: Place) => void) | null = null;
   enter(id: string): boolean { if (!this.sim.enter(id)) { this.n.sound('error'); this.n.say({ who: 'dev', text: 'Too far to jump. Park closer.' }); return false; } this.save.active = id; return true; }

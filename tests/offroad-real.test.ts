@@ -31,4 +31,13 @@ describe('off-road jobs on real physics', () => {
     b.w.put('moose', { x: -214, z: -251, yaw: 0 }); b.w.tend('moose', () => { sim.setFuel(99); sim.setDamage(0); }); run(0.5); const m = sim.vehicles.find((v) => v.id === 'moose')!; expect(m.cargo.length).toBe(1); expect(m.fuel).toBeCloseTo(99, 0); expect(m.damage).toBe(0); expect(b.save.trucks.moose.x).toBeCloseTo(-214, 0); expect(b.save.active).toBe('pike'); expect(sim.state.spec.id).toBe('pike'); b.w.put('moose', { x: before.x, z: before.z, yaw: before.yaw });
     const at = b.w.where('moose')!.pos; expect(Math.hypot(at.x - before.x, at.z - before.z)).toBeLessThan(1);
   }, 30000);
+  it('offers to load exactly when the crane can reach, and otherwise says to back up', () => {
+    const { w, save } = world(); save.owned.push('moose'); save.done.push('first', 'look', 'sump'); w.enter('moose'); w.take(w.find('mast')!); let yes = 0, tip = 0; const c = save.job!.crates;
+    for (let a = 0; a < 12; a++) for (const d of [5.5, 6.5, 7.5, 8.5, 9.5]) {
+      const p = { x: 90, z: -150 }; for (const q of c) { sim.unstrap(q.id); sim.removeProp(q.id); } sim.recover({ x: p.x, z: p.z, yaw: 0 }); const st = sim.state.pos, h = a * Math.PI / 6;
+      sim.addProp({ id: c[0].id, kind: 'pallet', x: st.x + Math.sin(h) * d, z: st.z + Math.cos(h) * d }); sim.addProp({ id: c[1].id, kind: 'pallet', x: -250, z: 250 }); const o = w.prompt(), t = w.tip();
+      if (o?.id === 'load') { yes++; expect(t).toBeNull(); expect(sim.strap(c[0].id), `${d} m at ${a * 30} degrees`).toBe(true); } else { tip++; expect(t?.id).toBe('back'); }
+    }
+    expect(yes).toBeGreaterThan(20); expect(tip).toBeGreaterThan(8);
+  }, 30000);
 });

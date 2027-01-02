@@ -154,12 +154,12 @@ export function buildRegion(): Region {
     if (pad[v] < 0 || road[v] === 3) mud[v] = bog[v] > 0.3 && road[v] !== 3 && pad[v] > -3 ? mud[v] : 0; if (mud[v] > 0.06) soil[v] = MUD; else mud[v] = 0;
   }
   // 7. trees and rocks
-  const firmD = new Float32Array(M).fill(99); for (const f of FIRM) { field(f.line, 6, d, s); for (let v = 0; v < M; v++) if (d[v] < firmD[v]) firmD[v] = d[v]; }
+  const firmD = new Float32Array(M).fill(99); for (const l of [...FIRM.map((f) => f.line), smooth(BAR, 2)]) { field(l, 6, d, s); for (let v = 0; v < M; v++) if (d[v] < firmD[v]) firmD[v] = d[v]; }
   const trees: number[] = [], rocks: number[] = [], G = 110, big = new Set<number>();
   for (const [x, z] of ANCHORS) { const v = at(x, z); if (clear[v] < 1.6 || firmD[v] < 3 || !Number.isNaN(water[v])) continue; trees.push(x, z, 0.3, 17, 1 - (hash(x, z) > 0.6 ? 1 : 0)); big.add(v); }
   for (let k = 0; k < G; k++) for (let i = 0; i < G; i++) {
     const x = -H + (i + hash(i, k)) * SIZE / G, z = -H + (k + hash(k + 500, i)) * SIZE / G, v = at(x, z), q = hash(i + 900, k + 77); if (q > 0.9 && q < 0.985) continue;
-    if (!Number.isNaN(water[v]) || pad[v] < 3 || clear[v] < 2.2 || firmD[v] < 4 || Math.abs(x) > H - 2 || Math.abs(z) > H - 2) continue;
+    if (!Number.isNaN(water[v]) || pad[v] < 3 || clear[v] < 2.2 || firmD[v] < 5 || Math.abs(x) > H - 2 || Math.abs(z) > H - 2) continue;
     if (big.size && ANCHORS.some((a) => Math.abs(a[0] - x) < 2.5 && Math.abs(a[1] - z) < 2.5)) continue;
     if (bog[v] > 0.25) { if (q < 0.16) trees.push(x, z, 0.08 + 0.07 * hash(i, k + 333), 5 + 4 * hash(i + 3, k), 3); continue; }
     const firm = BOGS.some((b) => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1.9), f = fbm(x / 60 + 11, z / 60 + 5, 2), view = Math.hypot(x - 12, z - 146) < 26;
@@ -167,7 +167,6 @@ export function buildRegion(): Region {
     else if (q > 0.985 && clear[v] > 3.2) rocks.push(x, z, 0.4 + 1.2 * hash(i + 41, k), q * 300);
   }
   const props: PropDef[] = [
-    { id: 'ford-in', kind: 'sign', x: -98, z: 17, yaw: 0, fixed: true }, { id: 'ford-out', kind: 'sign', x: -99, z: 76, yaw: Math.PI, fixed: true },
     { id: 'logs1', kind: 'log', x: -146, z: 246, yaw: 0.1, fixed: true }, { id: 'logs2', kind: 'log', x: -146, z: 246.5, yaw: 0.05, fixed: true },
   ];
   return { id: 'first', name: 'Hollin Valley', seed: 7, size: SIZE, n: N, cell: CELL, height, soil, mud, water, flow, road, trees: new Float32Array(trees), rocks: new Float32Array(rocks), props, places: PLACES, spawn: { x: -205, z: -238, yaw: 1.4 }, hour: 9, weather: 'clear' };

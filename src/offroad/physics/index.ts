@@ -2,6 +2,7 @@
 import type { Bus, PropDef, PropState, V3 } from '../../contracts';
 import type { Anchor, OffBus, OffControls, OffSim, ParkedVehicle, Region, RigState, RigWheel, VehicleSpec } from '../contracts';
 import { Clods } from './clods';
+import { EDGE, ROOM } from './edge';
 import { Ground, MUD } from './ground';
 import { Loose } from './loose';
 import { PatchImpl } from './patch';
@@ -32,7 +33,7 @@ export class OffSimImpl implements OffSim {
     this.region = r; this.ground.load(r); this.winch.clear(); const a = fleet.find((f) => f.id === active) ?? fleet[0]; if (!a) throw new Error('off-road: no vehicles to load');
     const ruts = saved && this.unpack(saved); this.patch.load(r, a.x, a.z, ruts); this.loose.load(r);
     this.rigs = fleet.slice(0, MAXV).map((f, i) => { const g = new Rig(f.id, f.spec, this.solver, this.ground, i); g.treeAt = this.treeAt; g.fuel = f.fuel; g.damage = f.damage; this.ground.gather(f.x, f.z, g.reach); g.place(f.x, f.z, f.yaw); return g; });
-    const spot = { x: a.x, z: a.z, yaw: a.yaw }; this.rigs.forEach((g, i) => { const f = fleet[i]; let b: { x: number; z: number; yaw: number } = f; if (this.walled(g, f.x, f.z, f.yaw)) { b = this.clear(g, f); this.ground.gather(b.x, b.z, g.reach); g.place(b.x, b.z, b.yaw); } if (f.id === a.id) { spot.x = b.x; spot.z = b.z; } else { this.ground.gather(b.x, b.z, g.reach); g.settle(); g.awake = g.engineOn = false; } });
+    const spot = { x: a.x, z: a.z, yaw: a.yaw }; this.rigs.forEach((g, i) => { const f = fleet[i]; let b = this.within(g, f); const w = this.walled(g, b.x, b.z, b.yaw); if (w) b = this.clear(g, b); if (w || b.x !== f.x || b.z !== f.z) { this.ground.gather(b.x, b.z, g.reach); g.place(b.x, b.z, b.yaw); } if (f.id === a.id) { spot.x = b.x; spot.z = b.z; } else { this.ground.gather(b.x, b.z, g.reach); g.settle(); g.awake = g.engineOn = false; } });
     this.acc = 0; this.take(a.id); this.rig.engineOn = this.rig.fuel > 0 && this.rig.damage < 1; this.solver.v[this.rig.o + DOFS - 1] = this.rig.spec.engine.idle * Math.PI / 30; this.safe = { ...spot, t: 0 }; this.publish();
   }
   private treeAt = (i: number, o: Float64Array): void => { const T = this.region.trees, k = i * 5; o[0] = T[k]; o[1] = this.patch.base(T[k], T[k + 1]); o[2] = Math.max(T[k + 2], 0.04); o[3] = T[k + 1]; o[4] = T[k + 4] === 2 ? 0.5 : T[k + 3] * 0.9; };
@@ -48,21 +49,25 @@ export class OffSimImpl implements OffSim {
     this.take(id); this.publish(); this.off.emit('off:enter', { vehicle: id }); return true;
   }
   private walled(g: Rig, x: number, z: number, yaw: number): boolean { return this.ground.walls.hits(x, z, yaw, g.wide + 0.25, g.fore + 0.3, g.aft + 0.3); }
+  /** Brought inside the edge, bumpers and all. */
+  private within(g: Rig, at: { x: number; z: number; yaw: number }): { x: number; z: number; yaw: number } {
+    const s = Math.sin(at.yaw), c = Math.cos(at.yaw), fit = (v: number, f: number, l: number) => { const e = EDGE - ROOM + 0.2, w = Math.abs(l) * g.wide; return Math.max(-e + Math.max(-f * g.fore, f * g.aft) + w, Math.min(e - Math.max(f * g.fore, -f * g.aft) - w, v)); }; return { x: fit(at.x, s, c), z: fit(at.z, c, s), yaw: at.yaw };
+  }
   /** The nearest spot where it stands in no building, vehicle, trunk or boulder. */
-  private clear<T extends { x: number; z: number; yaw: number }>(g: Rig, at: T): { x: number; z: number; yaw: number } {
+  private clear(g: Rig, at: { x: number; z: number; yaw: number }): { x: number; z: number; yaw: number } {
     for (let i = 0; i < 90; i++) {
-      const d = i * 0.3, a = i * 2.4, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d; if (this.walled(g, x, z, at.yaw)) continue; this.ground.gather(x, z, g.reach * 0.75); let ok = true;
+      const d = i * 0.3, a = i * 2.4, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d; const e = this.within(g, { x, z, yaw: at.yaw }); if (e.x !== x || e.z !== z || this.walled(g, x, z, at.yaw)) continue; this.ground.gather(x, z, g.reach * 0.75); let ok = true;
       for (let t = 0; t < this.ground.nt && ok; t++) if (this.region.trees[this.ground.nearT[t] * 5 + 4] !== 2) ok = false; for (let t = 0; t < this.ground.nr && ok; t++) if (this.region.rocks[this.ground.near[t] * 4 + 2] > 0.5) ok = false;
       for (const q of this.rigs) if (q !== g && Math.hypot(q.x[0] - x, q.x[2] - z) < q.reach + g.reach) ok = false; if (ok) return { x, z, yaw: at.yaw };
     } return at;
   }
-  recover(at: { x: number; z: number; yaw: number }): void {
-    this.releaseWinch(); const g = this.rig; if (!this.patch.inside(at.x, at.z, 24)) this.patch.jump(at.x, at.z); const b = this.clear(g, at);
+  recover(to: { x: number; z: number; yaw: number }): void {
+    this.releaseWinch(); const g = this.rig, at = this.within(g, to); if (!this.patch.inside(at.x, at.z, 24)) this.patch.jump(at.x, at.z); const b = this.clear(g, at);
     this.loose.clear(b.x, b.z, g.reach); this.ground.gather(b.x, b.z, g.reach); g.place(b.x, b.z, b.yaw); this.rolled = false; this.down = 0; g.drown = 0; this.safe = { ...b, t: this.time }; this.publish();
   }
   /** Put a parked vehicle somewhere else, standing on its wheels. */
-  moveVehicle(id: string, at: { x: number; z: number; yaw: number }): boolean {
-    const g = this.rigs.find((q) => q.id === id); if (!g) return false; if (g === this.rig) { this.recover(at); return true; } if (this.winch.other === g) this.releaseWinch(); const b = this.walled(g, at.x, at.z, at.yaw) ? this.clear(g, at) : at; this.ground.gather(b.x, b.z, g.reach); this.solverTick = 0; g.place(b.x, b.z, b.yaw); g.awake = this.patch.inside(b.x, b.z, 8); if (!g.awake) g.settle(); this.publish(); return true;
+  moveVehicle(id: string, to: { x: number; z: number; yaw: number }): boolean {
+    const g = this.rigs.find((q) => q.id === id); if (!g) return false; const at = this.within(g, to); if (g === this.rig) { this.recover(at); return true; } if (this.winch.other === g) this.releaseWinch(); const b = this.walled(g, at.x, at.z, at.yaw) ? this.clear(g, at) : at; this.ground.gather(b.x, b.z, g.reach); this.solverTick = 0; g.place(b.x, b.z, b.yaw); g.awake = this.patch.inside(b.x, b.z, 8); if (!g.awake) g.settle(); this.publish(); return true;
   }
   setSpec(id: string, s: VehicleSpec): void { const g = this.rigs.find((q) => q.id === id); if (!g) return; g.setSpec(s); g.awake = true; g.quiet = 0; const p = this.vehicles.find((v) => v.id === id); if (p) p.spec = s; if (g === this.rig) this.publish(); }
   setFuel(l: number): void { this.rig.fuel = Math.max(0, Math.min(this.rig.spec.tank, l)); this.state.fuel = this.rig.fuel; }
@@ -130,7 +135,7 @@ export class OffSimImpl implements OffSim {
     // knocks
     if (g.hitV > 0) { const v = g.hitV; if (v > 3) g.damage = Math.min(1, g.damage + Math.min(0.5, 0.0045 * (v - 3) ** 2 + 0.006 * (v - 3))); if (this.hitT <= 0 && v > 0.9) { this.hitT = 0.25; off.emit('off:hit', { pos: { ...g.hitP }, energy: 0.5 * Math.min(g.mass, 3000) * v * v, what: WHAT[g.hitWhat] }); } g.hitV = 0; }
     // stuck: asking for movement, wheels or engine working, going nowhere
-    const ask = c.throttle > 0.3 && c.direction !== 0 && g.engineOn && !c.handbrake && c.brake < 0.1, sp = Math.hypot(this.solver.v[g.o], this.solver.v[g.o + 2]); g.stuck = Math.max(0, Math.min(1, g.stuck + (ask && sp < 0.35 ? dt / 1.8 : sp > 0.9 ? -dt / 0.5 : ask ? 0 : -dt / 6)));
+    const ask = !g.held && c.throttle > 0.3 && c.direction !== 0 && g.engineOn && !c.handbrake && c.brake < 0.1, sp = Math.hypot(this.solver.v[g.o], this.solver.v[g.o + 2]); g.stuck = Math.max(0, Math.min(1, g.stuck + (ask && sp < 0.35 ? dt / 1.8 : sp > 0.9 ? -dt / 0.5 : ask ? 0 : -dt / 6)));
     // dirt and spray
     let mud = 0, deep = 0; for (let w = 0; w < g.nw; w++) {
       const h = w * 3, sl = Math.abs(g.slip[w]) * Math.abs(this.solver.v[g.o + 6 + MAXW + w]) * g.wr[w]; if (g.kind[w] === MUD && g.con[w]) mud += Math.min(1, g.sink[w] * 3) * (0.1 * Math.abs(g.speed) + 0.25 * sl);

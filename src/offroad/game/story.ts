@@ -43,7 +43,7 @@ export const MISSIONS: Mission[] = [
     done: [{ who: 'nora', text: 'Testing. I can hear you chewing. This changes everything.' }] },
   { id: 'ford', title: 'Stone Ford', who: 'greta', teaches: 'Crossing water on the right line', pay: 300,
     brief: [{ who: 'greta', text: 'Sawmill here. We have timber and no bridge. You have no bridge and want timber. Come and see us.' }, { who: 'imani', text: 'The road runs straight into the deep part. The gravel bar starts to the right of it and bends back. Pale water is shallow water.' }],
-    steps: [{ do: 'reach', at: at(-93, 14, 13, 'Stone Ford'), text: 'Drive down Mill Road to the Stone Ford', say: [{ who: 'imani', text: 'Look before you get wet. Right of the sign, follow the pale water, then turn back to the road.' }] },
+    steps: [{ do: 'reach', at: at(-93, 14, 13, 'Stone Ford'), text: 'Drive down Mill Road to the Stone Ford', say: [{ who: 'imani', text: 'Look before you get wet. Keep to the right of the road, follow the pale water, then turn back to it.' }] },
       { do: 'reach', at: at(-93, 88, 14, 'Far bank'), text: 'Cross on the gravel bar', say: [{ who: 'nora', text: 'Dry feet. If you ever see the bonnet go under, lift off before the engine drinks it.' }] },
       { do: 'reach', at: 'sawmill', text: 'Carry on to the Sawmill' }],
     done: [{ who: 'greta', text: 'First truck since November. I had swept the yard twice, in case.' }] },

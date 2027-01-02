@@ -3,8 +3,9 @@ import './off.css';
 import { h, money } from '../../ui/dom';
 import { back, btn, dialog, head, settingsScreen } from '../../ui/screens';
 import type { OffDeps, OffGame } from '../contracts';
+import { EDGE } from '../physics/edge';
 import { WAYS, buildRegion } from '../region';
-import { RELOAD_FEE, RIGHT_FEE, TOW_FEE, TYRES, UPS, fill, priceOf, repairCost, specOf } from './economy';
+import { FUEL_PRICE, RELOAD_FEE, RIGHT_FEE, TOW_FEE, TYRES, UPS, fill, fuelFor, priceOf, repairCost, specOf } from './economy';
 import { OffHud, headingOf, type HudState } from './hud';
 import { describe, mapView, type MapView, type Mark } from './map';
 import * as S from './save';
@@ -31,7 +32,10 @@ export function createOffGame(d: OffDeps): OffGame {
 
   // ---------- saving ----------
   let groundAt = 0, loaded = false;
-  function persist(ground = false) { if (!loaded) return; work.collect(); S.store(disk, save); if (ground || save.seconds - groundAt > 60) { groundAt = save.seconds; S.storeGround(disk, sim.packGround()); } }
+  /** Said once. Driving goes on; the pause page keeps the reminder while it lasts. */
+  let kept = true, told = false;
+  const write = () => { kept = S.store(disk, save); }, warn = () => { told = true; const note = h('div', { class: 'oh-note', role: 'status', testid: 'save-warning' }, h('p', {}, h('b', {}, 'This drive is not being saved. '), disk ? 'Your device is out of space. Free some up and saving starts again by itself.' : 'This browser does not let the game store anything. Private browsing often does that.'), btn('OK', 'btn-save-ok', () => note.remove())); layer.append(note); };
+  function persist(ground = false) { if (!loaded) return; work.collect(); write(); if (kept && (ground || save.seconds - groundAt > 60)) { groundAt = save.seconds; S.storeGround(disk, sim.packGround()); } }
   const applySettings = () => { input.setOptions(save.settings.input); audio.setVolumes(save.settings.volumes); };
   const sky = () => { const w = work.mission?.weather ?? 'clear'; view.setTime(save.hour); view.setWeather(w); audio.setSky(save.hour, w); };
   const behindVeil = (f: () => void) => { veil.classList.add('on'); setTimeout(() => { if (dead) return; f(); setTimeout(() => veil.classList.remove('on'), 120); }, 60); };
@@ -48,11 +52,11 @@ export function createOffGame(d: OffDeps): OffGame {
     show(title(save, work.mission?.title ?? work.next?.title ?? 'Free roam', {
       go: () => { sound('open'); const first = !save.started; save.started = true; drive(); if (first) { work.take(work.next!); persist(); } else if (!save.job && work.next) hud.say({ who: 'nora', text: `Morning. ${work.next.title} is waiting when you are. It is on the map page.` }); },
       map: () => mapScreen(), settings: () => settings(titlePage), leave: () => { persist(true); d.leave(); },
-      fresh: () => show(dialog('dialog-new', 'Start over?', ['Your money, trucks, map and ruts go back to day one. The backhoe game is not touched.'], [btn('Start over', 'btn-confirm-new', () => { save = work.save = S.fresh(save.settings); S.storeGround(disk, null); groundAt = 0; known(); behindVeil(() => { work.rebuild(); view.load(sim.region, sim); sky(); S.store(disk, save); settle = 1.5; titlePage(); }); }, 'bad'), btn('Keep it', 'btn-cancel', titlePage)]), titlePage),
+      fresh: () => show(dialog('dialog-new', 'Start over?', ['Your money, trucks, map and ruts go back to day one. The backhoe game is not touched.'], [btn('Start over', 'btn-confirm-new', () => { save = work.save = S.fresh(save.settings); S.storeGround(disk, null); groundAt = 0; known(); behindVeil(() => { work.rebuild(); view.load(sim.region, sim); sky(); write(); settle = 1.5; titlePage(); }); }, 'bad'), btn('Keep it', 'btn-cancel', titlePage)]), titlePage),
     }));
   }
   function settings(then: () => void) {
-    show(settingsScreen(save.settings as Parameters<typeof settingsScreen>[0], touch, { back: then, change: () => { applySettings(); if (quality !== save.settings.quality) view.setQuality((quality = save.settings.quality)); S.store(disk, save); }, test: null, erase: () => show(dialog('dialog-erase', 'Erase this save?', ['Money, trucks, map and ruts go back to day one. The backhoe game is not touched.'], [btn('Erase it', 'btn-confirm-erase', () => { save = work.save = S.fresh(save.settings); S.storeGround(disk, null); known(); behindVeil(() => { work.rebuild(); view.load(sim.region, sim); sky(); S.store(disk, save); titlePage(); }); }, 'bad'), btn('Keep it', 'btn-cancel', () => settings(then))]), () => settings(then)) }, true), then);
+    show(settingsScreen(save.settings as Parameters<typeof settingsScreen>[0], touch, { back: then, change: () => { applySettings(); if (quality !== save.settings.quality) view.setQuality((quality = save.settings.quality)); write(); }, test: null, erase: () => show(dialog('dialog-erase', 'Erase this save?', ['Money, trucks, map and ruts go back to day one. The backhoe game is not touched.'], [btn('Erase it', 'btn-confirm-erase', () => { save = work.save = S.fresh(save.settings); S.storeGround(disk, null); known(); behindVeil(() => { work.rebuild(); view.load(sim.region, sim); sky(); write(); titlePage(); }); }, 'bad'), btn('Keep it', 'btn-cancel', () => settings(then))]), () => settings(then)) }, true), then);
   }
 
   // ---------- map and work ----------
@@ -71,7 +75,7 @@ export function createOffGame(d: OffDeps): OffGame {
     const ask = (x: number, z: number, id: string | null) => {
       const mark = marks().find((q) => q.id === id), wp = id?.startsWith('way-') ? Number(id.slice(4)) : -1, p = mark && sim.region.places.find((q) => q.id === id); m.pick(x, z);
       info.replaceChildren(h('div', { class: 'tk-main' }, h('h3', {}, wp >= 0 ? `Waypoint ${wp + 1}` : mark?.label ?? 'This spot'), h('p', {}, describe(sim.region, save.fog, x, z)), h('p', { class: 'dim' }, p?.kind === 'watchtower' ? (save.scouted.includes(p.id) ? 'Scouted.' : 'Stop beneath it and climb to uncover the map.') : `${Math.round(dist({ x, z }, you) / 10) * 10} m away.`)),
-        h('div', { class: 'tk-side' }, h('div', { class: 'tk-row' }, btn('Done', 'btn-ask-close', () => { rest(); }, 'quiet'), wp >= 0 ? btn('Remove', 'btn-way-remove', () => { save.route.splice(wp, 1); draw(); rest(); }) : btn('Add to route', 'btn-way-add', () => { if (save.route.length < 12) save.route.push({ x, z }); draw(); rest(); }, 'go', save.route.length >= 12))));
+        h('div', { class: 'tk-side' }, h('div', { class: 'tk-row' }, btn('Done', 'btn-ask-close', () => { rest(); }, 'quiet'), wp >= 0 ? btn('Remove', 'btn-way-remove', () => { save.route.splice(wp, 1); draw(); rest(); }) : btn('Add to route', 'btn-way-add', () => { if (save.route.length < 12) save.route.push({ x: Math.max(6 - EDGE, Math.min(EDGE - 6, x)), z: Math.max(6 - EDGE, Math.min(EDGE - 6, z)) }); draw(); rest(); }, 'go', save.route.length >= 12))));
     };
     rest(); show(h('div', { class: 'screen page valley', testid: 'screen-map' }, h('header', { class: 'bar' }, back(from, driving ? 'Drive' : 'Title'), head('Map'), h('div', { class: 'bar-end' }, purse(save))), m.el, info), from); map = m; draw();
     // open on the truck and the goal together, as close as that allows
@@ -110,22 +114,23 @@ export function createOffGame(d: OffDeps): OffGame {
   }
   function recover(reason?: string) {
     hold(); const fee = (n: number, hrs: string) => (save.cash >= n ? money(n) : `Free, takes ${hrs}`), opt = (t: string, note: string, id: string, f: () => void, cls = '') => h('button', { type: 'button', class: `b ${cls}`, testid: id, onclick: f }, t, h('small', {}, note));
-    const go = (at: { x: number; z: number; yaw: number }, cost: number, hrs: number) => { charge(cost, hrs); sim.recover(at); if (sim.state.fuel < 12) sim.setFuel(12); if (sim.state.damage > 0.85) sim.setDamage(0.85); sky(); persist(); tipped = 0; drive(); };
-    show(dialog('dialog-recover', 'Recovery', [reason ?? 'Nobody gets left in this valley. Dev comes out, and brings enough fuel to get going.'], [
-      opt('Back on the nearest track', fee(RIGHT_FEE, 'an hour'), 'btn-recover-near', () => go(work.safe(sim.state.pos), RIGHT_FEE, 1), 'go'), opt('Tow to the Yard', fee(TOW_FEE, 'two hours'), 'btn-recover-yard', () => go({ ...bay(save.active), yaw: 0 }, TOW_FEE, 2)),
+    const low = Math.ceil(Math.max(0, fuelFor(sim.state.spec, work.toFuel()) - sim.state.fuel) * FUEL_PRICE), can = Math.min(low, save.cash >= RIGHT_FEE ? save.cash - RIGHT_FEE : save.cash);
+    const go = (at: { x: number; z: number; yaw: number }, cost: number, hrs: number) => { charge(cost, hrs); sim.recover(at); const need = fuelFor(sim.state.spec, work.toFuel()), short = need - sim.state.fuel; if (short > 0) { sim.setFuel(need); save.cash -= Math.min(save.cash, Math.ceil(short * FUEL_PRICE)); } if (sim.state.damage > 0.85) sim.setDamage(0.85); sky(); persist(); tipped = 0; drive(); };
+    show(dialog('dialog-recover', 'Recovery', [reason ?? 'Nobody gets left in this valley. Dev comes out. If you are low he brings just enough fuel to reach more, at pump price.'], [
+      opt('Back on the nearest track', fee(RIGHT_FEE, 'an hour') + (can > 0 ? `, and ${money(can)} of fuel` : low ? ', fuel on the house' : ''), 'btn-recover-near', () => go(work.safe(sim.state.pos), RIGHT_FEE, 1), 'go'), opt('Tow to the Yard', fee(TOW_FEE, 'two hours'), 'btn-recover-yard', () => go({ ...bay(save.active), yaw: 0 }, TOW_FEE, 2)),
       work.lost().length ? opt('Send another load', fee(RELOAD_FEE, 'an hour'), 'btn-reload', () => { charge(RELOAD_FEE, 1); work.reload(); persist(); drive(); }) : null, btn('Keep trying', 'btn-cancel', drive, 'quiet'),
     ].filter((b): b is HTMLButtonElement => !!b)), drive);
   }
   function pause() {
     if (!driving || stage.childElementCount) return; sound('open'); persist(true); hold(); const g = work.goal();
-    const el = dialog('screen-pause', 'Paused', [g ? `${g.title}. ${g.text}.` : 'No job in hand.'], [btn('Drive', 'btn-resume', drive, 'go'), btn('Map', 'btn-map', () => mapScreen()), btn('Work', 'btn-pause-work', board), btn('Recovery', 'btn-recover', () => recover()), inYard(save.active) ? btn('Yard', 'btn-yard', () => yard()) : null, btn('Settings', 'btn-settings', () => settings(() => { show(null); pause(); })), btn('Title', 'btn-title', titlePage, 'quiet')].filter((b): b is HTMLButtonElement => !!b)); el.firstElementChild!.classList.add('pausecard'); show(el, drive);
+    const el = dialog('screen-pause', 'Paused', [g ? `${g.title}. ${g.text}.` : 'No job in hand.', ...(kept ? [] : [disk ? 'Not being saved: no space on this device.' : 'Not being saved: this browser does not allow it.'])], [btn('Drive', 'btn-resume', drive, 'go'), btn('Map', 'btn-map', () => mapScreen()), btn('Work', 'btn-pause-work', board), btn('Recovery', 'btn-recover', () => recover()), inYard(save.active) ? btn('Yard', 'btn-yard', () => yard()) : null, btn('Settings', 'btn-settings', () => settings(() => { show(null); pause(); })), btn('Title', 'btn-title', titlePage, 'quiet')].filter((b): b is HTMLButtonElement => !!b)); el.firstElementChild!.classList.add('pausecard'); show(el, drive);
   }
 
   // ---------- on the road ----------
   function prompt(): Prompt | null {
     const p = work.prompt(); if (p) return p; const st = sim.state; if (Math.abs(st.speed) > 0.9) return null;
     const f = work.place('fuel'); if (dist(f, st.pos) < f.r + 4 && st.fuel < st.spec.tank - 1) { const q = fill(save.cash, st.fuel, st.spec.tank); return { id: 'fuel', text: 'Fill up', note: q.cost ? `${Math.round(q.litres)} litres, ${money(q.cost)}` : 'On the house', run: refuel }; }
-    if (save.done.length && inYard(save.active)) return { id: 'yard', text: 'Open the Yard', note: 'Repairs, tyres, parts, trucks', run: () => yard() }; return null;
+    if (save.done.length && inYard(save.active)) return { id: 'yard', text: 'Open the Yard', note: 'Repairs, tyres, parts, trucks', run: () => yard() }; return work.tip();
   }
   function act() { if (paused || !driving) return; const p = prompt(); if (p) { p.run(); if (!paused) persist(); } }
   function closeWinch() { if (hud.picking) { hud.winch(null, sim.state); view.setAnchors([], null); } }
@@ -164,7 +169,7 @@ export function createOffGame(d: OffDeps): OffGame {
     get paused() { return !loaded || (paused && settle <= 0); },
     update(dt) {
       if (!loaded) return; if (settle > 0) settle -= dt; if (after && (wait -= dt) <= 0) { const f = after; after = null; f(); } if (paused || !driving) return;
-      save.seconds += dt; save.hour = (save.hour + dt / 240) % 24; acc += dt; coach(dt); straps();
+      save.seconds += dt; save.hour = (save.hour + dt / 240) % 24; acc += dt; coach(dt); straps(); if (!kept && !told) warn();
       const st = sim.state, over = Math.abs(st.tilt.roll) > 1.15 || Math.abs(st.tilt.pitch) > 1.3; tipped = over && Math.abs(st.speed) < 1 ? tipped + dt : 0; if (tipped > 3) { tipped = -20; recover('She is on her side. Nobody saw. Dev can have her on her wheels again.'); return; }
       if (acc >= 0.2) {
         acc = 0; work.update(); if (paused) return; offer = prompt(); goal = work.goal(); S.reveal(save.fog, st.pos.x, st.pos.z, 34);

@@ -4,7 +4,7 @@ import type { Anchor, RigState } from '../contracts';
 import { PEOPLE, type Say } from './story';
 
 const DEG = 180 / Math.PI, ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l7 17-7-4.5L3 18z"/></svg>';
-export interface HudState { rig: RigState; goal: { x: number; z: number; text: string; title: string } | null; prompt: { text: string; note?: string } | null; mud: number; low: boolean; awd: boolean; lock: boolean; /** how near a strap is to letting go, 0 when there is nothing to say */ strain: number }
+export interface HudState { rig: RigState; goal: { x: number; z: number; text: string; title: string } | null; prompt: { text: string; note?: string; tip?: boolean } | null; mud: number; low: boolean; awd: boolean; lock: boolean; /** how near a strap is to letting go, 0 when there is nothing to say */ strain: number }
 export const headingOf = (q: { x: number; y: number; z: number; w: number }) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 export class OffHud {
   readonly el: HTMLElement;
@@ -45,6 +45,6 @@ export class OffHud {
     const roll = Math.abs(r.tilt.roll) * DEG, pitch = Math.abs(r.tilt.pitch) * DEG, lean = Math.max(roll, pitch * 0.8); this.tilt.hidden = lean < 11; if (lean >= 11) { text(this.tilt, roll >= pitch * 0.8 ? `Leaning ${Math.round(roll)}°` : `Slope ${Math.round(pitch)}°`); toggle(this.tilt, 'bad', roll > 24 || pitch > 32); }
     const sink = Math.max(0, ...r.wheels.map((w) => w.sink)), water = Math.max(r.water, ...r.wheels.map((w) => w.water)); this.wet.hidden = water < 0.12 && s.mud < 0.1 && sink < 0.1;
     if (!this.wet.hidden) { text(this.wet, water >= 0.12 ? `Water ${Math.round(water * 100)} cm` : `Mud ${Math.round(Math.max(s.mud, sink) * 100)} cm`); toggle(this.wet, 'bad', water >= 0.12 ? water > r.spec.intake - 0.15 : sink > r.spec.axles[0].radius * 0.75); toggle(this.wet, 'water', water >= 0.12); }
-    this.act.hidden = !s.prompt || this.picking; if (s.prompt) { const t = s.prompt.text + (s.prompt.note ?? ''); if (this.act.dataset.t !== t) { this.act.dataset.t = t; this.act.replaceChildren(s.prompt.text, ...(s.prompt.note ? [h('small', {}, s.prompt.note)] : [])); } }
+    this.act.hidden = !s.prompt || this.picking; if (s.prompt) { const t = s.prompt.text + (s.prompt.note ?? ''); if (this.act.dataset.t !== t) { this.act.dataset.t = t; this.act.disabled = !!s.prompt.tip; toggle(this.act, 'tip', !!s.prompt.tip); this.act.replaceChildren(s.prompt.text, ...(s.prompt.note ? [h('small', {}, s.prompt.note)] : [])); } }
   }
 }

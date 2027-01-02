@@ -3,7 +3,7 @@ import { createBus } from '../src/bus';
 import type { OffBus } from '../src/offroad/contracts';
 import { buildRegion } from '../src/offroad/region';
 import { VEHICLES } from '../src/offroad/vehicles';
-import { fill, priceOf, repairCost, specOf } from '../src/offroad/game/economy';
+import { fill, fuelFor, priceOf, repairCost, specOf } from '../src/offroad/game/economy';
 import { GROUND_KEY, OFF_KEY, fresh, load, loadGround, parse, reveal, seen, store, storeGround, type OffSave } from '../src/offroad/game/save';
 import { MISSIONS, PEOPLE, RUNS, delivery } from '../src/offroad/game/story';
 import { Work } from '../src/offroad/game/work';
@@ -49,15 +49,24 @@ describe('off-road work', () => {
   });
   it('recovers onto firm dry track, clear of other trucks', () => { const w = world(); for (const p of [{ x: 0, z: -70 }, { x: -95, z: 48 }, { x: 98, z: 52 }, { x: 300, z: 300 }]) { const s = w.work.safe(p), v = Math.round((s.z + 320) / 2) * region.n + Math.round((s.x + 320) / 2); expect(Number.isNaN(region.water[v]) && region.mud[v] <= 0.12).toBe(true); expect(Math.hypot(s.x - p.x, s.z - p.z)).toBeLessThan(p.x === 300 ? 180 : 60); } });
 });
+describe('off-road fuel', () => {
+  it('measures the road to the nearest fuel, and recovery covers it without filling the tank', () => {
+    const w = world(); const at = (x: number, z: number) => { w.sim.go(x, z); return w.work.toFuel(); }; expect(at(205, -240)).toBeLessThan(25); expect(at(-215, -250)).toBeLessThan(25); const farm = at(-234, 110), camp = at(168, 178), mill = at(-138, 234), top = at(12, 146);
+    for (const m of [farm, camp, mill, top]) { expect(m).toBeGreaterThan(380); expect(m).toBeLessThan(1000); expect(fuelFor(VEHICLES.moose, m)).toBeGreaterThan(m * 0.055 + 5); expect(fuelFor(VEHICLES.moose, m)).toBeLessThan(90); expect(fuelFor(VEHICLES.pike, m)).toBeGreaterThan(m * 0.006 + 5); expect(fuelFor(VEHICLES.pike, m)).toBeLessThan(18); }
+  });
+});
 describe('off-road save', () => {
   it('survives rubbish and keeps what makes sense', () => { for (const r of [null, '', '{', '[]', '7', '{"trucks":5,"job":{"id":"nope"},"fog":"!!","cash":-4,"active":"x"}']) { const s = parse(r); expect(s.active).toBe('pike'); expect(s.job).toBeNull(); expect(s.cash).toBeGreaterThanOrEqual(0); } expect(parse('{"cash":77,"done":["first","zzz"]}')).toMatchObject({ cash: 77, done: ['first'] }); });
   it('uses its own keys and never the backhoe save', () => {
     const d = disk(); d.setItem('backhoe-sim', 'precious'); const s = fresh(); s.cash = 5; expect(store(d, s)).toBe(true); storeGround(d, new Uint8Array([9, 8, 7])); expect([...loadGround(d)!]).toEqual([9, 8, 7]); expect([...d.m.keys()].sort()).toEqual(['backhoe-sim', OFF_KEY, GROUND_KEY].sort()); expect(d.m.get('backhoe-sim')).toBe('precious');
     const full = { ...d, setItem: (k: string, v: string) => { if (k === GROUND_KEY) throw new Error('full'); d.setItem(k, v); } }; expect(storeGround(full, new Uint8Array(9))).toBe(false); expect(store(full, s)).toBe(true); expect(load(full).cash).toBe(5);
+    // no room for progress: the ruts make way, and only then is it a failure
+    const tight = { ...d, setItem: (k: string, v: string) => { if (d.m.has(GROUND_KEY)) throw new Error('full'); d.setItem(k, v); } }; storeGround(d, new Uint8Array(9)); expect(store(tight, { ...s, cash: 6 })).toBe(true); expect(load(tight).cash).toBe(6);
+    expect(store({ ...d, setItem: () => { throw new Error('full'); } }, s)).toBe(false); expect(store(undefined, s)).toBe(false); expect(d.m.get('backhoe-sim')).toBe('precious');
   });
   it('lifts fog in a circle and remembers it', () => { const s = fresh(); expect(seen(s.fog, 0, 0)).toBe(false); expect(reveal(s.fog, 0, 0, 40)).toBe(true); expect(reveal(s.fog, 0, 0, 40)).toBe(false); expect(seen(s.fog, 20, -20)).toBe(true); expect(seen(s.fog, 80, 0)).toBe(false); const d = disk(); store(d, s); expect(seen(load(d).fog, 20, -20)).toBe(true); });
 });
 describe('off-road money', () => {
-  it('never leaves a broke player dry or unrepaired', () => { expect(fill(0, 0, 70)).toEqual({ litres: 15, cost: 0 }); expect(fill(1e6, 10, 70)).toEqual({ litres: 60, cost: 96 }); expect(fill(16, 20, 70).litres).toBeCloseTo(10); expect(repairCost('moose', 0)).toBe(0); expect(priceOf('moose', 100)).toBe(150); });
+  it('never leaves a broke player dry or unrepaired', () => { expect(fill(0, 0, 70)).toEqual({ litres: 15, cost: 0 }); expect(fill(0, 0, 210).litres).toBe(42); expect(fill(1e6, 10, 70)).toEqual({ litres: 60, cost: 96 }); expect(fill(16, 20, 70).litres).toBeCloseTo(10); expect(repairCost('moose', 0)).toBe(0); expect(priceOf('moose', 100)).toBe(150); });
   it('turns parts into truck numbers without touching the originals', () => { const t = { ...fresh().trucks.pike, ups: ['snorkel' as const, 'winch' as const, 'tank' as const], tyres: 'mud' as const }, s = specOf('pike', t); expect(s.intake).toBeCloseTo(VEHICLES.pike.intake + 0.35); expect(s.winch.length).toBe(34); expect(s.tank).toBe(105); expect(s.tyre.mud).toBe(1); expect(VEHICLES.pike.intake).toBe(0.95); });
 });

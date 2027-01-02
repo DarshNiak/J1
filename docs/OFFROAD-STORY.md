@@ -52,8 +52,8 @@ After job 4 the board also has four **deliveries** at a time from a list of seve
 
 Start with $200. Fuel is $1.60 a litre. Each truck has its own tyres (road, all terrain, mud) and parts (snorkel, long winch, turbo kit, long range tank); parts for the Moose cost half as much again.
 
-Nobody is ever stranded. Recovery to the nearest firm track is $30, a tow to the Yard $80, and with no money left it costs hours instead. Recovery brings a little fuel. A broke player still gets 15 litres at the pump and a patch-up at the Yard. A lost load can be sent again.
+Nobody is ever stranded. Recovery to the nearest firm track is $30, a tow to the Yard $80, and with no money left it costs hours instead. If the truck is low, recovery brings just enough fuel to reach the pump or the Yard by road, at pump price (free when broke). A broke player still gets a fifth of a tank at the pump and a patch-up at the Yard. A lost load can be sent again.
 
 ## Saving
 
-Keys `offroad-valley` (progress) and `offroad-valley-ground` (ruts and fallen trees), both apart from the backhoe save. If the phone is out of space only the ruts are lost.
+Keys `offroad-valley` (progress) and `offroad-valley-ground` (ruts and fallen trees), both apart from the backhoe save. If the phone is out of space the ruts go first; if progress still does not fit, the player is told once and the pause page says so.

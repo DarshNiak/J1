@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PROPS, type PropDef, type PropState, type V3 } from '../../contracts';
 import type { OffBus, Region } from '../contracts';
 import type { OffSimImpl } from './index';
+import { EDGE } from './edge';
 import { TC, TM } from './patch';
 import type { Rig } from './rig';
 import { SLOTS } from './solver';
@@ -20,10 +21,12 @@ export class Loose {
   constructor(private sim: OffSimImpl, private off: OffBus) {}
   load(r: Region): void {
     this.world?.free(); this.world = new RAPIER.World({ x: 0, y: -G, z: 0 }); this.world.timestep = 1 / 120; this.floor = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); this.tiles.clear(); this.byCol.clear(); this.ghosts = []; this.list = []; this.states = []; this.strainNow = 0; this.busy = false;
-    for (const w of this.sim.ground.walls.list) { const h = (w.top - w.y) / 2 + 1; this.world.createCollider(RAPIER.ColliderDesc.cuboid(w.hx, h, w.hz).setFriction(0.5).setCollisionGroups(GROUND).setTranslation(w.x, w.top - h, w.z).setRotation({ x: 0, y: Math.sin(w.yaw / 2), z: 0, w: Math.cos(w.yaw / 2) }), this.floor); } for (const p of r.props) this.add(p);
+    for (const w of this.sim.ground.walls.list) { const h = (w.top - w.y) / 2 + 1; this.world.createCollider(RAPIER.ColliderDesc.cuboid(w.hx, h, w.hz).setFriction(0.5).setCollisionGroups(GROUND).setTranslation(w.x, w.top - h, w.z).setRotation({ x: 0, y: Math.sin(w.yaw / 2), z: 0, w: Math.cos(w.yaw / 2) }), this.floor); }
+    for (const a of [0, 1]) for (const q of [-1, 1]) { const o = (EDGE + 10) * q; this.world.createCollider(RAPIER.ColliderDesc.cuboid(a ? EDGE + 20 : 10, 400, a ? 10 : EDGE + 20).setFriction(0.2).setCollisionGroups(GROUND).setTranslation(a ? 0 : o, 0, a ? o : 0), this.floor); }
+    for (const p of r.props) this.add(p);
   }
   add(def: PropDef): void {
-    if (this.list.some((i) => i.s.def.id === def.id)) return; const k = PROPS[def.kind], [hx, hy, hz] = k.half, dyn = k.mass > 0 && !def.fixed, yaw = def.yaw ?? 0, c = Math.cos(yaw), s = Math.sin(yaw), at = { x: def.x, z: def.z }; if (dyn) this.sim.ground.walls.out(at, Math.hypot(hx, hz)); let y = def.y;
+    if (this.list.some((i) => i.s.def.id === def.id)) return; const k = PROPS[def.kind], [hx, hy, hz] = k.half, dyn = k.mass > 0 && !def.fixed, yaw = def.yaw ?? 0, c = Math.cos(yaw), s = Math.sin(yaw), at = { x: def.x, z: def.z }; if (dyn) this.free(at, Math.hypot(hx, hz)); let y = def.y;
     if (y === undefined) { let hi = -1e9, sum = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const h = this.sim.patch.heightAt(at.x + c * hx * a + s * hz * b, at.z - s * hx * a + c * hz * b); hi = Math.max(hi, h); sum += h / 9; } y = dyn ? hi + 0.02 : sum; }
     const quat = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, st: PropState = { def, pos: { x: at.x, y, z: at.z }, quat, loadVolume: 0, loadMass: 0 };
     const rb = this.world.createRigidBody((dyn ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed()).setTranslation(at.x, y, at.z).setRotation(quat).setLinearDamping(0.05).setAngularDamping(k.shape === 'box' ? 0.2 : k.shape === 'cyl' ? 6 : 1.5));
@@ -49,8 +52,8 @@ export class Loose {
     const it = this.item(id); if (!it?.rig) return; const g = it.rig; this.ride(it); g.loads = g.loads.filter((l) => l.id !== id); g.weigh(); it.rig = null; it.rb.setEnabled(true); it.live = true; const p = it.s.pos;
     if (lost) { g.velAt(p.x, p.y, p.z, U); p.y += 0.06; it.rb.setTranslation(p, true); it.rb.setRotation(it.s.quat, true); it.rb.setLinvel({ x: U[0], y: U[1] + 0.4, z: U[2] }, true); const v = this.sim.solver.v; it.rb.setAngvel({ x: v[g.o + 3], y: v[g.o + 4], z: v[g.o + 5] }, true); this.off.emit('off:cargoLost', { id }); return; }
     const k = PROPS[it.s.def.kind].half, off = g.spec.boxes[0].h[0] + 1.3 + (it.turn ? k[2] : k[0]), yaw = Math.atan2(g.R[2], g.R[8]) + (it.turn ? Math.PI / 2 : 0); let best = -1e9, bx = p.x, bz = p.z, by = p.y; // the flatter, emptier side
-    for (const s of [1, -1]) { const x = p.x + g.R[0] * off * s, z = p.z + g.R[6] * off * s, y = this.sim.patch.heightAt(x, z); let sc = -Math.abs(y - g.x[1]); this.tmp.x = x; this.tmp.z = z; if (this.sim.ground.walls.out(this.tmp, it.r)) sc -= 20; for (const o of this.list) if (o !== it && !o.rig && Math.hypot(o.s.pos.x - x, o.s.pos.z - z) < o.r + it.r * 0.7) sc -= 5; if (sc > best) { best = sc; bx = x; bz = z; by = y; } }
-    this.tmp.x = bx; this.tmp.z = bz; if (this.sim.ground.walls.out(this.tmp, it.r)) { bx = this.tmp.x; bz = this.tmp.z; by = this.sim.patch.heightAt(bx, bz); }
+    for (const s of [1, -1]) { const x = p.x + g.R[0] * off * s, z = p.z + g.R[6] * off * s, y = this.sim.patch.heightAt(x, z); let sc = -Math.abs(y - g.x[1]); this.tmp.x = x; this.tmp.z = z; if (this.free(this.tmp, it.r)) sc -= 20; for (const o of this.list) if (o !== it && !o.rig && Math.hypot(o.s.pos.x - x, o.s.pos.z - z) < o.r + it.r * 0.7) sc -= 5; if (sc > best) { best = sc; bx = x; bz = z; by = y; } }
+    this.tmp.x = bx; this.tmp.z = bz; if (this.free(this.tmp, it.r)) { bx = this.tmp.x; bz = this.tmp.z; by = this.sim.patch.heightAt(bx, bz); }
     const q = it.s.quat; q.x = q.z = 0; q.y = Math.sin(yaw / 2); q.w = Math.cos(yaw / 2); p.x = bx; p.z = bz; p.y = by + 0.12; it.rb.setTranslation(p, true); it.rb.setRotation(q, true); it.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); it.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
   /** Straps work loose when the load leans or is thrown about: 0 tight, 1 gone. */
@@ -63,13 +66,15 @@ export class Loose {
   // ---------- with the vehicles ----------
   hook(id: string, p: V3): boolean { const it = this.item(id); if (!it || it.rig) return false; p.x = it.s.pos.x; p.y = it.s.pos.y + Math.min(0.6, it.cy); p.z = it.s.pos.z; return true; }
   pull(id: string, p: V3, x: number, y: number, z: number): void { const it = this.item(id); if (!it?.dyn) return; this.tmp.x = x; this.tmp.y = y; this.tmp.z = z; it.rb.applyImpulseAtPoint(this.tmp, p, true); }
-  clear(x: number, z: number, r: number): void { for (const it of this.list) if (it.dyn && !it.rig) { const p = it.s.pos, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), m = r * 0.8 + it.r; if (d < m) { const k = m / (d || 1); p.x = x + (dx || 1) * k; p.z = z + dz * k; this.sim.ground.walls.out(p, it.r); p.y = this.sim.patch.heightAt(p.x, p.z) + 0.15; it.rb.setTranslation(p, true); } } }
+  clear(x: number, z: number, r: number): void { for (const it of this.list) if (it.dyn && !it.rig) { const p = it.s.pos, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), m = r * 0.8 + it.r; if (d < m) { const k = m / (d || 1); p.x = x + (dx || 1) * k; p.z = z + dz * k; this.free(p, it.r); p.y = this.sim.patch.heightAt(p.x, p.z) + 0.15; it.rb.setTranslation(p, true); } } }
   private ghost(g: Rig): Ghost {
     let h = this.ghosts.find((q) => q.rig === g); if (h && h.spec === g.spec) return h; if (h) { this.world.removeRigidBody(h.rb); this.ghosts.splice(this.ghosts.indexOf(h), 1); }
     const rb = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicVelocityBased()); h = { rig: g, rb, cols: [], wheel: [], spec: g.spec }; const put = (d: RAPIER.ColliderDesc, w: number) => { h!.cols.push(this.world.createCollider(d.setFriction(0.5).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL).setCollisionGroups(GHOST), rb)); h!.wheel.push(w); };
     for (const b of g.spec.boxes) put(RAPIER.ColliderDesc.cuboid(b.h[0], b.h[1], b.h[2]).setTranslation(b.c[0], b.c[1], b.c[2]), -1); for (let w = 0; w < g.nw; w++) put(RAPIER.ColliderDesc.cylinder(g.ww[w] / 2, g.wr[w]).setRotation({ x: 0, y: 0, z: HC, w: HC }).setTranslation(g.spec.axles[w >> 1].halfTrack * (w & 1 ? -1 : 1), g.wr[w], g.wz[w]), w);
     this.ghosts.push(h); return h;
   }
+  /** Out of the buildings and inside the edge. */
+  private free(p: { x: number; z: number }, r: number): boolean { const e = EDGE - r, x = Math.max(-e, Math.min(e, p.x)), z = Math.max(-e, Math.min(e, p.z)), cut = x !== p.x || z !== p.z; p.x = x; p.z = z; return this.sim.ground.walls.out(p, r) || cut; }
   /** Rows that let the vehicle stand on and bump into things, from the contacts of the last step. */
   pre(dt: number): void {
     const near = this.near(); this.busy = near; if (!near) return; let slot = SLOTS - 320, n = 0;
@@ -94,5 +99,5 @@ export class Loose {
     for (const it of this.list) if (it.dyn && it.live && !it.rig) { const q = it.rb.linvel(); it.lx = q.x; it.lz = q.z; }
     this.world.step();
   }
-  publish(): void { for (const it of this.list) { if (it.rig) this.ride(it); else if (it.dyn && it.live && this.busy) { const p = it.rb.translation(), q = it.rb.rotation(), s = it.s; s.pos.x = p.x; s.pos.y = p.y; s.pos.z = p.z; s.quat.x = q.x; s.quat.y = q.y; s.quat.z = q.z; s.quat.w = q.w; } } }
+  publish(): void { for (const it of this.list) { if (it.rig) this.ride(it); else if (it.dyn && it.live && this.busy) { const p = it.rb.translation(), q = it.rb.rotation(), s = it.s; if (Math.abs(p.x) > EDGE || Math.abs(p.z) > EDGE) { p.x = Math.max(-EDGE, Math.min(EDGE, p.x)); p.z = Math.max(-EDGE, Math.min(EDGE, p.z)); it.rb.setTranslation(p, true); it.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); } s.pos.x = p.x; s.pos.y = p.y; s.pos.z = p.z; s.quat.x = q.x; s.quat.y = q.y; s.quat.z = q.z; s.quat.w = q.w; } } }
 }

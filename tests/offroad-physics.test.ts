@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBus } from '../src/bus';
 import type { OffBus, OffControls, Region } from '../src/offroad/contracts';
 import { createOffSim, type OffSimImpl } from '../src/offroad/physics';
+import { EDGE } from '../src/offroad/physics/edge';
 import { BAR, buildRegion, WAYS } from '../src/offroad/region';
 import { placeFrame } from '../src/offroad/render/layout';
 import { VEHICLES } from '../src/offroad/vehicles';
@@ -30,8 +31,8 @@ const deepest = (s: OffSimImpl) => Math.max(...s.state.wheels.map((w) => w.sink)
 
 describe('driving', () => {
   for (const [k, top, t50] of [['pike', 120, 6], ['moose', 82, 11]] as const) it(`${k}: top speed, braking, hills`, async () => {
-    const { s } = await make(k, 0, -310, 0, field()); let at = 99, t = 0; run(s, 34, C({ throttle: 1, awd: false }), () => { t += 1 / 60; if (s.state.speed > 50 / 3.6) at = Math.min(at, t); }); expect(s.state.speed * 3.6).toBeGreaterThan(top); expect(s.state.speed * 3.6).toBeLessThan(top * 1.15); expect(at).toBeLessThan(t50);
-    const z = s.state.pos.z; run(s, 9, C({ brake: 1 })); expect(Math.abs(s.state.speed)).toBeLessThan(0.05); expect(s.state.pos.z - z).toBeLessThan(k === 'pike' ? 100 : 60);
+    const { s } = await make(k, -300, -300, Math.PI / 4, field()); let at = 99, t = 0; run(s, k === 'pike' ? 25 : 30, C({ throttle: 1, awd: false }), () => { t += 1 / 60; if (s.state.speed > 50 / 3.6) at = Math.min(at, t); }); expect(s.state.speed * 3.6).toBeGreaterThan(top); expect(s.state.speed * 3.6).toBeLessThan(top * 1.15); expect(at).toBeLessThan(t50);
+    const p0 = { ...s.state.pos }; run(s, 9, C({ brake: 1 })); expect(Math.abs(s.state.speed)).toBeLessThan(0.05); expect(Math.hypot(s.state.pos.x - p0.x, s.state.pos.z - p0.z)).toBeLessThan(k === 'pike' ? 100 : 60);
     const climb = async (g: number, c: Partial<OffControls>) => { const q = (await make(k, 0, 12, 0, field(g, 1))).s; run(q, 1, C({ brake: 1 })); const z0 = q.state.pos.z; run(q, 8, C({ throttle: 1, ...c })); return q.state.pos.z - z0 > 5 && q.state.speed > 0.3; };
     expect(await climb(0.2, { awd: false })).toBe(true); expect(await climb(0.4, { awd: false })).toBe(false); expect(await climb(0.45, AIDS)).toBe(true); expect(await climb(0.8, AIDS)).toBe(false);
     const q = (await make(k, 0, 40, Math.PI, field(0.35))).s; run(q, 2, C({ direction: 0, handbrake: true })); const z1 = q.state.pos.z; run(q, 5, C({ direction: 0, handbrake: true })); expect(Math.abs(q.state.pos.z - z1)).toBeLessThan(0.02); run(q, 5, C({ range: 'low' })); expect(q.state.speed * 3.6).toBeLessThan(9); // low range holds her back downhill
@@ -118,6 +119,29 @@ describe('buildings', () => {
 it('shows the dirt and the wheel heights of parked trucks', async () => {
   const { s } = await make('moose', -20, -72, Math.PI / 2, REAL, [['b', 'pike', 150, -60]]), b = s.vehicles[0]; expect(b.wheels!.length).toBe(4); expect(b.mudOn).toBe(0); const r = s.rigs[1]; for (let w = 0; w < 4; w++) expect(Math.abs(r.hub[w * 3 + 1] - r.wr[w] * r.R[4] - s.patch.heightAt(r.hub[w * 3], r.hub[w * 3 + 2]))).toBeLessThan(0.05);
   run(s, 6, C({ throttle: 0.9 })); const dirt = s.state.mudOn, y = s.state.wheels.map((w) => w.pos.y); expect(dirt).toBeGreaterThan(0.01); s.enter('b'); const a = s.vehicles.find((v) => v.id === 'a')!; expect(a.mudOn).toBeCloseTo(dirt, 5); expect(a.wheels!.length).toBe(6); a.wheels!.forEach((w, i) => expect(w.pos.y).toBeCloseTo(y[i], 2));
+});
+describe('the edge of the valley', () => {
+  const ALL = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]], out = (p: { x: number; z: number }) => Math.max(Math.abs(p.x), Math.abs(p.z));
+  it('brings both trucks to rest before it, on all sides and corners at any speed, unhurt, and lets them back out', async () => {
+    for (const k of ['pike', 'moose'] as const) for (const v of [0, 15, 36]) for (const [a, b] of ALL) {
+      const yaw = Math.atan2(a, b), { s } = await make(k, a * 262, b * 262, yaw, field(0, 1)), V = s.solver.v, o = s.rig.o, what = `${k} ${a},${b} at ${v}`; V[o] = Math.sin(yaw) * v; V[o + 2] = Math.cos(yaw) * v; for (let i = 0; i < s.rig.nw; i++) V[o + 14 + i] = v / s.rig.wr[i]; let m = 0, was = v, jolt = 0;
+      run(s, 18, C({ throttle: 1, diffLock: true }), () => { m = Math.max(m, out(s.state.pos)); jolt = Math.max(jolt, (was - s.state.speed) * 60); was = s.state.speed; }); expect(m, what).toBeLessThan(EDGE); expect(m, what).toBeGreaterThan(EDGE - 8); expect(Math.abs(s.state.speed), what).toBeLessThan(0.05); expect(s.state.damage, what).toBe(0); expect(jolt, what).toBeLessThan(v > 30 ? 30 : 12); expect(s.state.stuck, what).toBeLessThan(0.1); expect(deepest(s), what).toBeLessThan(0.1);
+      const q = { ...s.state.pos }; run(s, 4, C({ direction: -1, throttle: 0.7 })); expect(Math.hypot(s.state.pos.x - q.x, s.state.pos.z - q.z), what).toBeGreaterThan(4);
+    }
+  }, 60000);
+  it('holds on the real hills too, where the tester drove out', async () => {
+    const bare = { ...REAL, trees: new Float32Array(0), rocks: new Float32Array(0) }; for (const k of ['pike', 'moose'] as const) for (const [a, b] of ALL.slice(0, 4)) for (const t of [-230, -90, 0, 150]) {
+      const { s } = await make(k, a ? a * 298 : t, b ? b * 298 : t, Math.atan2(a, b), bare), what = `${k} ${a},${b} ${t}`; let m = 0; run(s, 40, C({ throttle: 1, diffLock: true }), () => { m = Math.max(m, out(s.state.pos)); }); expect(m, what).toBeLessThan(EDGE); if (!s.state.engineOn) continue; const q = { ...s.state.pos }; run(s, 10, C({ direction: -1, throttle: 1, diffLock: true })); expect(out(s.state.pos), what).toBeLessThan(EDGE); if (!s.state.engineOn) continue; /* the river runs out of the valley */ expect(Math.hypot(s.state.pos.x - q.x, s.state.pos.z - q.z), what).toBeGreaterThan(3);
+    }
+  }, 60000);
+  it('lets no truck load, recover or be moved past it, and leaves one that stopped there where it was', async () => {
+    for (const [a, b] of ALL) for (const yaw of [0, 0.8, 2.4]) { const { s } = await make('moose', a * 400, b * 400, yaw, field(0, 1), [['b', 'pike', a * 340, b * 290]]); for (const g of s.rigs) expect(out({ x: g.x[0], z: g.x[2] })).toBeLessThan(EDGE); s.recover({ x: 0, z: 0, yaw }); s.moveVehicle('b', { x: a * 500, z: b * 500, yaw }); expect(out(s.vehicles[0].pos)).toBeLessThan(EDGE); s.recover({ x: a * 330, z: b * 330, yaw }); expect(out(s.state.pos)).toBeLessThan(EDGE); run(s, 1, C({ direction: 0 })); expect(s.state.damage).toBe(0); }
+    const { s } = await make('moose', 290, 0, Math.PI / 2, field(0, 1)); run(s, 15, C({ throttle: 1 })); const p = { ...s.state.pos }; s.load(s.region, [{ id: 'a', spec: VEHICLES.moose, x: p.x, z: p.z, yaw: Math.PI / 2, fuel: 50, damage: 0 }], 'a'); expect(Math.hypot(s.state.pos.x - p.x, s.state.pos.z - p.z)).toBeLessThan(0.05);
+  }, 30000);
+  it('keeps cargo and a towed truck inside', async () => {
+    const { s } = await make('moose', 285, 0, Math.PI / 2, field(0, 1), [['b', 'pike', 273, 2]]); (['pallet', 'barrel', 'log'] as const).forEach((kind, i) => s.addProp({ id: kind, kind, x: 300, z: 12 + i * 6 })); for (const q of (s.loose as unknown as { list: { rb: { setLinvel(v: unknown, w: boolean): void } }[] }).list) q.rb.setLinvel({ x: 25, y: 3, z: 0 }, true); s.addProp({ id: 'far', kind: 'pallet', x: 350, z: -330 }); const far = s.props.find((q) => q.def.id === 'far')!; expect(out(far.pos)).toBeLessThan(EDGE); expect(s.attachWinch('b')).toBe(true);
+    run(s, 25, C({ throttle: 0.8 }), () => { for (const q of s.props) if (out(q.pos) > EDGE + 0.01) throw new Error(`${q.def.id} is out at ${q.pos.x}`); }); expect(s.state.pos.x).toBeGreaterThan(300); run(s, 20, C({ direction: 0, winch: 1, handbrake: true })); expect(out(s.state.pos)).toBeLessThan(EDGE); expect(out(s.vehicles[0].pos)).toBeLessThan(EDGE); expect(s.state.damage).toBeLessThan(0.05);
+  });
 });
 it('burns fuel, stops without it, and stands up again after a rollover', async () => {
   const { s, log } = await make('pike', 0, 0, 0, field()); hold(s, 20, 10, C()); expect(s.state.fuel).toBeLessThan(50); expect(s.state.fuel).toBeGreaterThan(49); s.setFuel(0); run(s, 1, C({ throttle: 1 })); expect(s.state.engineOn).toBe(false); expect(log.some((l) => JSON.stringify(l).includes('fuel'))).toBe(true);

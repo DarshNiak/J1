@@ -37,6 +37,10 @@ describe('off-road region', () => {
     const seen = reach(0.4, 0.45, 0.4); for (const p of r.places) if (p.id !== 'sump') expect(seen[at(p.x, p.z)], p.id).toBe(1);
     expect(reach(0.45, 0.9, 1.3)[at(place('sump').x, place('sump').z)]).toBe(1);
   });
+  it('keeps trunks and rocks well back from the fords and the causeway', () => {
+    const wet: [string, [number, number][], number][] = [['bar', BAR, 4], ...(['mill', 'low', 'east'] as const).map((id) => [id, WAYS.find((w) => w.id === id)!.line.filter((p) => p[1] > 0 && p[1] < 95), 4.5] as [string, [number, number][], number])];
+    for (const [n, l, gap] of wet) walk(l, (x, z) => { for (let i = 0; i < r.trees.length; i += 5) if (r.trees[i + 2] >= 0.07) expect(Math.hypot(r.trees[i] - x, r.trees[i + 1] - z), `${n}: tree at ${r.trees[i].toFixed(0)}, ${r.trees[i + 1].toFixed(0)}`).toBeGreaterThan(gap); for (let i = 0; i < r.rocks.length; i += 4) expect(Math.hypot(r.rocks[i] - x, r.rocks[i + 1] - z) - r.rocks[i + 2], `${n}: rock`).toBeGreaterThan(gap - 1); });
+  });
   it('makes the Stone Ford depend on the line', () => {
     let bar = 0, straight = 0; walk(BAR, (x, z) => { bar = Math.max(bar, depth(at(x, z))); }); walk([[-93, 20], [-94, 80]], (x, z) => { straight = Math.max(straight, depth(at(x, z))); });
     expect(bar).toBeLessThan(0.55); expect(bar).toBeGreaterThan(0.15); expect(straight).toBeGreaterThan(0.85);

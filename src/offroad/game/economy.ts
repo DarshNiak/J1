@@ -21,8 +21,10 @@ export function specOf(id: string, t: Truck): VehicleSpec {
   return { ...b, name: id === 'osei' ? 'County Pike' : b.name, tyre, intake: b.intake + (has('snorkel') ? 0.35 : 0), tank: b.tank * (has('tank') ? 1.5 : 1), burn: b.burn * eng, engine: { ...b.engine, power: b.engine.power * eng, torque: b.engine.torque * eng }, winch: { ...b.winch, length: b.winch.length + (long ? 10 : 0), pull: b.winch.pull * (long ? 1.25 : 1) } };
 }
 export const repairCost = (id: string, damage: number) => Math.ceil(damage * (START[id].spec === 'moose' ? 900 : 420) / 5) * 5;
-/** Litres a player can take on: full if they can pay, else what the cash buys. Never leaves someone dry: the first 15 litres are on the house when broke. */
+/** Litres a player can take on: full if they can pay, else what the cash buys. Never leaves someone dry: the first fifth of a tank is on the house when broke. */
 export function fill(cash: number, fuel: number, tank: number): { litres: number; cost: number } {
-  const want = Math.max(0, tank - fuel), can = Math.min(want, cash / FUEL_PRICE); if (can < want && fuel + can < 15) return { litres: Math.min(want, 15 - fuel), cost: Math.floor(Math.min(cash, can * FUEL_PRICE)) };
+  const floor = Math.max(15, tank * 0.2), want = Math.max(0, tank - fuel), can = Math.min(want, cash / FUEL_PRICE); if (can < want && fuel + can < floor) return { litres: Math.min(want, floor - fuel), cost: Math.floor(Math.min(cash, can * FUEL_PRICE)) };
   return { litres: can, cost: Math.min(cash, Math.ceil(can * FUEL_PRICE)) };
 }
+/** Litres for this many metres of bad road in low range, with enough over for a wrong turn and some digging. Measured: about 5 l per 100 m for a laden Moose, half a litre for a Pike. */
+export const fuelFor = (spec: VehicleSpec, metres: number) => Math.min(spec.tank, Math.ceil(10 + metres * (spec.class === 'scout' ? 0.008 * spec.burn / 26 : 0.09 * spec.burn / 62)));

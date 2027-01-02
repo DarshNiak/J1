@@ -1,5 +1,6 @@
 /** The off-road save. Its own keys: the backhoe career (`backhoe-sim`) is never read or written here. */
 import type { InputOptions, PropKind } from '../../contracts';
+import { EDGE } from '../physics/edge';
 import { MISSIONS, RUNS } from './story';
 import { TYRES, UPS, type TyreId, type UpId } from './economy';
 
@@ -36,14 +37,14 @@ export function parse(raw: string | null): OffSave {
   const o = fresh(), ids = Object.keys(START), t = obj(d.trucks), g = o.settings, s = obj(d.settings), i = obj(s.input), vol = obj(s.volumes);
   o.started = bool(d.started, false); o.cash = Math.round(num(d.cash, o.cash, 0, 1e8)); o.hour = num(d.hour, 9, 0, 24); o.seconds = num(d.seconds, 0, 0, 1e9); o.runs = Math.round(num(d.runs, 0, 0, 1e6));
   o.owned = [...new Set(['pike', ...list(d.owned, ids)])]; o.active = pick(d.active, ids, 'pike');
-  for (const id of ids) { const a = o.trucks[id], b = obj(t[id]); o.trucks[id] = { x: num(b.x, a.x, -316, 316), z: num(b.z, a.z, -316, 316), yaw: num(b.yaw, a.yaw, -7, 7), fuel: num(b.fuel, a.fuel, 0, 500), damage: num(b.damage, a.damage, 0, 1), tyresOwned: [...new Set<TyreId>(['all', ...list(b.tyresOwned, TYRES.map((x) => x.id))])], tyres: 'all', ups: list(b.ups, UPS.map((x) => x.id)) }; o.trucks[id].tyres = pick(b.tyres, o.trucks[id].tyresOwned, 'all'); }
+  for (const id of ids) { const a = o.trucks[id], b = obj(t[id]); o.trucks[id] = { x: num(b.x, a.x, -EDGE, EDGE), z: num(b.z, a.z, -EDGE, EDGE), yaw: num(b.yaw, a.yaw, -7, 7), fuel: num(b.fuel, a.fuel, 0, 500), damage: num(b.damage, a.damage, 0, 1), tyresOwned: [...new Set<TyreId>(['all', ...list(b.tyresOwned, TYRES.map((x) => x.id))])], tyres: 'all', ups: list(b.ups, UPS.map((x) => x.id)) }; o.trucks[id].tyres = pick(b.tyres, o.trucks[id].tyresOwned, 'all'); }
   o.done = list(d.done, MISSIONS.map((m) => m.id)); o.scouted = list(d.scouted, ['tower-west', 'tower-east', 'tower-top']);
   const fog = unpack(d.fog); if (fog?.length === o.fog.length) o.fog = fog;
-  if (Array.isArray(d.route)) o.route = d.route.slice(0, 12).map(obj).filter((p) => typeof p.x === 'number' && typeof p.z === 'number').map((p) => ({ x: num(p.x, 0, -320, 320), z: num(p.z, 0, -320, 320) }));
+  if (Array.isArray(d.route)) o.route = d.route.slice(0, 12).map(obj).filter((p) => typeof p.x === 'number' && typeof p.z === 'number').map((p) => ({ x: num(p.x, 0, -EDGE, EDGE), z: num(p.z, 0, -EDGE, EDGE) }));
   for (const [k, v] of Object.entries(obj(d.hints)).slice(0, 40)) if (typeof v === 'number') o.hints[k] = v;
   const j = obj(d.job); if (typeof j.id === 'string' && (MISSIONS.some((m) => m.id === j.id) || (/^run-\d+$/.test(j.id) && Number(j.id.slice(4)) < RUNS))) {
     const m = MISSIONS.find((x) => x.id === j.id); o.job = { id: j.id, step: Math.round(num(j.step, 0, 0, (m?.steps.length ?? 1) - 1)), delivered: Math.round(num(j.delivered, 0, 0, 20)), crates: [] };
-    if (Array.isArray(j.crates)) o.job.crates = j.crates.slice(0, 8).map(obj).filter((c) => typeof c.id === 'string').map((c) => ({ id: String(c.id), kind: pick(c.kind, KINDS, 'pallet'), x: num(c.x, 0, -316, 316), z: num(c.z, 0, -316, 316), yaw: num(c.yaw, 0, -7, 7), on: typeof c.on === 'string' && ids.includes(c.on) ? c.on : null }));
+    if (Array.isArray(j.crates)) o.job.crates = j.crates.slice(0, 8).map(obj).filter((c) => typeof c.id === 'string').map((c) => ({ id: String(c.id), kind: pick(c.kind, KINDS, 'pallet'), x: num(c.x, 0, -EDGE, EDGE), z: num(c.z, 0, -EDGE, EDGE), yaw: num(c.yaw, 0, -7, 7), on: typeof c.on === 'string' && ids.includes(c.on) ? c.on : null }));
   }
   o.settings = { input: { pattern: pick(i.pattern, ['excavator', 'backhoe'], 'excavator'), invertBoom: bool(i.invertBoom, false), leftHanded: bool(i.leftHanded, false), size: num(i.size, 1, 0.7, 1.4), haptics: bool(i.haptics, true), steering: pick(i.steering, ['wheel', 'buttons', 'tilt'], 'wheel') }, quality: pick(s.quality, ['auto', 'low', 'medium', 'high'], 'auto'), tips: bool(s.tips, true),
     volumes: { master: num(vol.master, g.volumes.master, 0, 1), machine: num(vol.machine, g.volumes.machine, 0, 1), effects: num(vol.effects, g.volumes.effects, 0, 1), ambience: num(vol.ambience, g.volumes.ambience, 0, 1), music: num(vol.music, g.volumes.music, 0, 1) } };
@@ -51,7 +52,8 @@ export function parse(raw: string | null): OffSave {
 }
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 export const load = (st: Store | undefined): OffSave => { try { return parse(st?.getItem(OFF_KEY) ?? null); } catch { return parse(null); } };
-export const store = (st: Store | undefined, s: OffSave): boolean => { try { st?.setItem(OFF_KEY, JSON.stringify({ ...s, fog: pack(s.fog) })); return !!st; } catch { return false; } };
+/** When the disk is full the ruts go first, to make room for progress. False means this drive is not being kept. */
+export const store = (st: Store | undefined, s: OffSave): boolean => { if (!st) return false; const v = JSON.stringify({ ...s, fog: pack(s.fog) }); try { st.setItem(OFF_KEY, v); return true; } catch { try { st.removeItem(GROUND_KEY); st.setItem(OFF_KEY, v); return true; } catch { return false; } } };
 export const loadGround = (st: Store | undefined): Uint8Array | undefined => { try { return unpack(st?.getItem(GROUND_KEY) ?? null) ?? undefined; } catch { return undefined; } };
 /** Ruts are kept apart, so a full disk loses ruts and never progress. */
 export const storeGround = (st: Store | undefined, g: Uint8Array | null): boolean => { try { if (!g || !g.length) st?.removeItem(GROUND_KEY); else st?.setItem(GROUND_KEY, pack(g)); return !!st; } catch { try { st?.removeItem(GROUND_KEY); } catch { /* nothing to lose */ } return false; } };
