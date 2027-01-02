@@ -29,6 +29,20 @@ const along = (kind: Who, pts: [number, number][], r?: Region) => make(kind, pts
 const field = (grade = 0, soil = 5, trees: number[] = []): Region => { const n = REAL.n, h = new Float32Array(n * n); for (let k = 0; k < n; k++) h.fill(Math.max(0, k * 2 - 320) * grade, k * n, k * n + n); return { ...REAL, height: h, soil: new Uint8Array(n * n).fill(soil), mud: new Float32Array(n * n), water: new Float32Array(n * n).fill(NaN), flow: new Float32Array(n * n * 2), road: new Uint8Array(n * n).fill(soil === 5 ? 3 : 0), trees: new Float32Array(trees), rocks: new Float32Array(0), props: [] }; };
 const deepest = (s: OffSimImpl) => Math.max(...s.state.wheels.map((w) => w.sink));
 
+describe('the tyres drive the truck', () => {
+  /** metres each wheel has rolled, and metres the truck has moved, while `c` is held */
+  const rolled = async (k: Who, t: number, c: OffControls, soil = 5) => {
+    const { s } = await make(k, 0, -200, 0, field(0, soil)); run(s, 1, C({ brake: 1 })); const a = s.state.wheels.map((w) => w.roll), z = s.state.pos.z; run(s, t, c);
+    return { m: s.state.pos.z - z, r: s.state.wheels.map((w, i) => (w.roll - a[i]) * s.state.spec.axles[i >> 1].radius), s };
+  };
+  for (const k of ['pike', 'moose'] as const) it(`${k}: wheels roll as far as it travels, both ways, and turn first`, async () => {
+    for (const dir of [1, -1] as const) { const q = await rolled(k, 5, C({ throttle: 0.25, direction: dir })); expect(q.m * dir).toBeGreaterThan(3); for (const r of q.r) expect(Math.abs(r / q.m - 1)).toBeLessThan(0.06); }
+    const spin = await rolled(k, 1, C({ throttle: 1, awd: false })); expect(Math.max(...spin.r)).toBeGreaterThan(spin.m * (k === 'pike' ? 1.2 : 1.01)); // flat out from rest: the driven wheels lead, the heavy truck's only just
+    const idle = await rolled(k, 3, C({ throttle: 1, direction: 0 })); expect(Math.abs(idle.m)).toBeLessThan(0.05); for (const r of idle.r) expect(Math.abs(r)).toBeLessThan(0.05); // no drive, no turning, no moving
+    // no tyre on the ground, no push: wheels race and the truck does not gain speed
+    const { s } = await make(k, 0, -200, 0, field()); run(s, 1, C({ brake: 1 })); s.rig.x[1] += 3; let air = true, v = 0; run(s, 0.4, C({ throttle: 1 }), () => { if (s.state.wheels.some((w) => w.contact)) air = false; else v = s.state.speed; }); expect(air).toBe(true); expect(Math.abs(v)).toBeLessThan(0.1); expect(Math.max(...s.state.wheels.map((w) => w.spin))).toBeGreaterThan(3);
+  }, 30000);
+});
 describe('driving', () => {
   for (const [k, top, t50] of [['pike', 120, 6], ['moose', 82, 11]] as const) it(`${k}: top speed, braking, hills`, async () => {
     const { s } = await make(k, -300, -300, Math.PI / 4, field()); let at = 99, t = 0; run(s, k === 'pike' ? 25 : 30, C({ throttle: 1, awd: false }), () => { t += 1 / 60; if (s.state.speed > 50 / 3.6) at = Math.min(at, t); }); expect(s.state.speed * 3.6).toBeGreaterThan(top); expect(s.state.speed * 3.6).toBeLessThan(top * 1.15); expect(at).toBeLessThan(t50);

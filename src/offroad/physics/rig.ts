@@ -303,7 +303,7 @@ export class Rig implements Body {
   finite(): boolean { let s = 0; for (let i = 0; i < DOFS; i++) s += this.S.v[this.o + i]; for (let k = 0; k < 3; k++) s += this.x[k]; for (let w = 0; w < this.nw; w++) s += this.s[w] + this.load[w] + this.bx[w]; return Number.isFinite(s); }
   pose(p: V3, q: Quat): void { const R = this.R, c = this.com; qmat(this.q[0], this.q[1], this.q[2], this.q[3], R, 0); p.x = this.x[0] - R[0] * c[0] - R[1] * c[1] - R[2] * c[2]; p.y = this.x[1] - R[3] * c[0] - R[4] * c[1] - R[5] * c[2]; p.z = this.x[2] - R[6] * c[0] - R[7] * c[1] - R[8] * c[2]; q.x = this.q[0]; q.y = this.q[1]; q.z = this.q[2]; q.w = this.q[3]; }
   wheels(l: RigWheel[]): void {
-    const v = this.S.v, o = this.o; for (let w = 0; w < this.nw; w++) { const t = l[w]; t.pos.x = this.wl[w]; t.pos.y = this.wr[w] + this.s[w]; t.pos.z = this.wz[w]; t.steer = this.steerA[w]; t.spin = v[o + 6 + MAXW + w]; t.load = this.load[w]; t.slip = this.slip[w]; t.sink = this.con[w] ? this.sink[w] : 0; t.contact = !!this.con[w]; t.surface = SOILS[this.kind[w]]; t.water = this.wet[w]; }
+    const v = this.S.v, o = this.o; for (let w = 0; w < this.nw; w++) { const t = l[w]; t.pos.x = this.wl[w]; t.pos.y = this.wr[w] + this.s[w]; t.pos.z = this.wz[w]; t.steer = this.steerA[w]; t.spin = v[o + 6 + MAXW + w]; t.roll = this.roll[w]; t.load = this.load[w]; t.slip = this.slip[w]; t.sink = this.con[w] ? this.sink[w] : 0; t.contact = !!this.con[w]; t.surface = SOILS[this.kind[w]]; t.water = this.wet[w]; }
   }
   publish(s: RigState): void {
     s.spec = this.spec; this.pose(s.pos, s.quat); const v = this.S.v, o = this.o, R = this.R; s.vel.x = v[o]; s.vel.y = v[o + 1]; s.vel.z = v[o + 2]; s.speed = v[o] * R[2] + v[o + 1] * R[5] + v[o + 2] * R[8];

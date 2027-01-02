@@ -16,7 +16,7 @@ export const THIRST = 6;
 const PARK: Drive = { throttle: 0, brake: 0, steer: 0, dir: 0, low: false, awd: true, lock: false, hand: false, on: false, parked: true };
 const WHAT = ['tree', 'rock', 'prop', 'ground'] as const;
 const v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
-const wheels = (n: number): RigWheel[] => Array.from({ length: n }, () => ({ pos: v3(), steer: 0, spin: 0, load: 0, slip: 0, sink: 0, contact: false, surface: 'topsoil' as const, water: 0 }));
+const wheels = (n: number): RigWheel[] => Array.from({ length: n }, () => ({ pos: v3(), steer: 0, spin: 0, roll: 0, load: 0, slip: 0, sink: 0, contact: false, surface: 'topsoil' as const, water: 0 }));
 
 export class OffSimImpl implements OffSim {
   region!: Region; readonly patch = new PatchImpl(); readonly ground = new Ground(this.patch); readonly solver = new Solver(); readonly winch: Winch; readonly loose: Loose; readonly dirt = new Clods();

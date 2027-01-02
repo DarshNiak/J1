@@ -4,7 +4,7 @@ import type { PropDef, PropState } from '../src/contracts';
 import { VEHICLES } from '../src/offroad/vehicles';
 
 const turn = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
-const rig = (spec: VehicleSpec): RigState => ({ spec, pos: { x: 0, y: 0, z: 0 }, quat: turn(0), vel: { x: 0, y: 0, z: 0 }, speed: 0, wheels: spec.axles.flatMap(() => [0, 1].map(() => ({ pos: { x: 0, y: 0, z: 0 }, steer: 0, spin: 0, load: 1, slip: 0, sink: 0, contact: true, surface: 'gravel' as const, water: 0 }))), rpm: 700, engineLoad: 0, engineOn: true, gear: 1, fuel: 10, damage: 0, tilt: { pitch: 0, roll: 0 }, water: 0, mudOn: 0, stuck: 0, winch: { on: false, from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 0 }, length: 0, tension: 0, snapped: false }, cargo: [] });
+const rig = (spec: VehicleSpec): RigState => ({ spec, pos: { x: 0, y: 0, z: 0 }, quat: turn(0), vel: { x: 0, y: 0, z: 0 }, speed: 0, wheels: spec.axles.flatMap(() => [0, 1].map(() => ({ pos: { x: 0, y: 0, z: 0 }, steer: 0, spin: 0, roll: 0, load: 1, slip: 0, sink: 0, contact: true, surface: 'gravel' as const, water: 0 }))), rpm: 700, engineLoad: 0, engineOn: true, gear: 1, fuel: 10, damage: 0, tilt: { pitch: 0, roll: 0 }, water: 0, mudOn: 0, stuck: 0, winch: { on: false, from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 0 }, length: 0, tension: 0, snapped: false }, cargo: [] });
 export interface FakeOff extends OffSim { go(x: number, z: number, yaw?: number): void; move(id: string, x: number, z: number): void; active: string; loads: { ground?: Uint8Array }[] }
 export function fakeOffSim(off: OffBus): FakeOff {
   let region = null as unknown as Region, state = rig(VEHICLES.pike), vehicles: ParkedVehicle[] = [], props: PropState[] = [];

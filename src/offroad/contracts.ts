@@ -47,7 +47,7 @@ export interface OffControls {
   engineOn: boolean; horn: boolean; lights: boolean;
 }
 /** pos is in the truck's own frame, unlike everything else here */
-export interface RigWheel { pos: V3; steer: number; spin: number; load: number; slip: number; sink: number; contact: boolean; surface: Soil; water: number }
+export interface RigWheel { pos: V3; steer: number; /** how fast it turns, rad/s, + forward */ spin: number; /** how far it has turned, rad: draw the wheel at this angle */ roll: number; load: number; slip: number; sink: number; contact: boolean; surface: Soil; water: number }
 export interface RigState {
   spec: VehicleSpec; pos: V3; quat: Quat; vel: V3; speed: number; wheels: RigWheel[]; // axle by axle, left then right
   rpm: number; engineLoad: number; engineOn: boolean; gear: number; // signed
