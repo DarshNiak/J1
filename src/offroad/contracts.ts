@@ -46,6 +46,7 @@ export interface OffControls {
   winch: number; // +1 reel in, -1 pay out
   engineOn: boolean; horn: boolean; lights: boolean;
 }
+/** pos is in the truck's own frame, unlike everything else here */
 export interface RigWheel { pos: V3; steer: number; spin: number; load: number; slip: number; sink: number; contact: boolean; surface: Soil; water: number }
 export interface RigState {
   spec: VehicleSpec; pos: V3; quat: Quat; vel: V3; speed: number; wheels: RigWheel[]; // axle by axle, left then right
@@ -96,7 +97,7 @@ export interface OffInput {
   takeLook(): { dx: number; dy: number; zoom: number; cycleCamera: boolean };
   /** Buttons that belong to the game, not the truck: fired on tap. */ on(a: 'winch' | 'map' | 'pause' | 'action', f: () => void): void; dispose(): void;
 }
-export interface OffAudio { unlock(): void; update(dt: number, sim: OffSim, c: OffControls, cam: OffCamera, ears: Listener): void; setVolumes(v: { master: number; machine: number; effects: number; ambience: number; music: number }): void; setScene(s: 'menu' | 'drive' | 'paused'): void; dispose(): void }
+export interface OffAudio { unlock(): void; update(dt: number, sim: OffSim, c: OffControls, cam: OffCamera, ears: Listener): void; setVolumes(v: { master: number; machine: number; effects: number; ambience: number; music: number }): void; setScene(s: 'menu' | 'drive' | 'paused'): void; /** clock and weather, for night sounds and rain */ setSky(hour: number, weather: Region['weather']): void; dispose(): void }
 export interface OffDeps { bus: Bus; off: OffBus; sim: OffSim; input: OffInput; view: OffView; audio: OffAudio; root: HTMLElement; perf: Perf; /** back to the backhoe game */ leave(): void }
 export interface OffGame { readonly paused: boolean; update(dt: number): void; dispose(): void }
 export type { CameraMode };

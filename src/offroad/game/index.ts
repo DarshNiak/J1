@@ -33,7 +33,7 @@ export function createOffGame(d: OffDeps): OffGame {
   let groundAt = 0, loaded = false;
   function persist(ground = false) { if (!loaded) return; work.collect(); S.store(disk, save); if (ground || save.seconds - groundAt > 60) { groundAt = save.seconds; S.storeGround(disk, sim.packGround()); } }
   const applySettings = () => { input.setOptions(save.settings.input); audio.setVolumes(save.settings.volumes); };
-  const sky = () => { view.setTime(save.hour); view.setWeather(work.mission?.weather ?? 'clear'); };
+  const sky = () => { const w = work.mission?.weather ?? 'clear'; view.setTime(save.hour); view.setWeather(w); audio.setSky(save.hour, w); };
   const behindVeil = (f: () => void) => { veil.classList.add('on'); setTimeout(() => { if (dead) return; f(); setTimeout(() => veil.classList.remove('on'), 120); }, 60); };
   /** Puts trucks where the save now says, keeping every rut. */
   const replace = (moved = true) => { const g = sim.packGround(); work.rebuild(g); if (moved) view.load(sim.region, sim); sky(); wasGoal = ''; };
@@ -167,7 +167,7 @@ export function createOffGame(d: OffDeps): OffGame {
         acc = 0; work.update(); if (paused) return; offer = prompt(); goal = work.goal(); S.reveal(save.fog, st.pos.x, st.pos.z, 34);
         if (save.route.length) { if (dist(save.route[0], st.pos) < 15) { save.route.shift(); sound('star'); } const r = save.route[0]; if (r) goal = { x: r.x, z: r.z, title: goal?.title ?? 'Your route', text: save.route.length > 1 ? `Next of ${save.route.length} waypoints` : 'Last waypoint' }; }
         const key = goal ? `${goal.x.toFixed(0)},${goal.z.toFixed(0)},${goal.title}` : ''; if (key !== wasGoal) { wasGoal = key; view.setGoal(goal ? { x: goal.x, z: goal.z, label: goal.title } : null); }
-        if (save.seconds - saveAt > 20) { saveAt = save.seconds; view.setTime(save.hour); persist(); }
+        if (save.seconds - saveAt > 20) { saveAt = save.seconds; sky(); persist(); }
       }
       const s: HudState = { rig: st, goal, prompt: offer, mud: mudAt(), low: input.controls.range === 'low', awd: input.controls.awd, lock: input.controls.diffLock }; hud.update(dt, s);
     },

@@ -22,7 +22,7 @@ class Rig {
   constructor(ctx: BaseAudioContext, off: OffBus, offs: (() => void)[]) { const m = (this.mixer = new Mixer(ctx)); this.truck = new Truck(m); this.body = new Body(m, off, this.ear, this.land, offs); this.valley = new Valley(m); this.score = new Score(m); }
 }
 /** `offline` lets the tests drive the real graph through an OfflineAudioContext. `setSky` is for a clock or weather that moves while driving. */
-export function createOffAudio(bus: Bus, off: OffBus, offline?: BaseAudioContext): OffAudio & { setSky(hour: number, weather: Region['weather']): void } {
+export function createOffAudio(bus: Bus, off: OffBus, offline?: BaseAudioContext): OffAudio {
   extendBank(() => new Baker(), FAMILIES);
   const vol: Volumes = { ...DEFAULTS }; let scene: 'menu' | 'drive' | 'paused' = 'menu', rig: Rig | null = null, acc = 0, ordered = false, sky: { hour: number; weather: Region['weather'] } | null = null, rigOffs: (() => void)[] = [];
   const drop = () => { for (const f of rigOffs) f(); rigOffs = []; rig = null; }, build = (c: BaseAudioContext) => { drop(); rig = new Rig(c, off, rigOffs); };
