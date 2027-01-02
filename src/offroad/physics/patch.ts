@@ -47,14 +47,14 @@ export class PatchImpl implements Patch {
   get height() { return this.a.height; } get original() { return this.a.original; } get loose() { return this.a.loose; } get wet() { return this.a.wet; } get compact() { return this.a.compact; }
   get floor() { return this.a.floor; }
 
-  load(r: Region, x: number, z: number): void {
+  load(r: Region, x: number, z: number, saved?: Uint8Array): void {
     this.r = r; this.rh = r.size / 2; this.nc = Math.round(r.size / CHM); this.tiles = Math.round(r.size / TM); this.tileDirty = new Uint8Array(this.tiles * this.tiles); this.memo.clear(); this.stamp = 1; this.job = null;
     const m = r.n * r.n, A = this.amp = new Float32Array(m), S = this.sd = new Float32Array(m), rain = r.weather === 'rain' ? 1.5 : 1;
     for (let v = 0; v < m; v++) {
       A[v] = ROUGH[r.road[v]] * (r.water[v] === r.water[v] ? 0.7 : 1); let soft = SKIN[r.soil[v]] * rain; if (r.road[v] === 0 && r.water[v] !== r.water[v]) for (const o of [1, -1, r.n, -r.n, 2, -2, 2 * r.n, -2 * r.n]) { const q = v + o; if (q >= 0 && q < m && r.water[q] === r.water[q] && r.height[v] - r.water[q] < 0.8) soft = Math.max(soft, Math.abs(o) % r.n === 1 || Math.abs(o) === r.n ? 0.24 : 0.14); } // soaked banks
       S[v] = Math.max(r.mud[v] * (rain > 1 ? 1.15 : 1), soft);
     }
-    this.touched.fill(0); this.jump(x, z);
+    this.touched.fill(0); if (saved) this.unpack(saved); this.jump(x, z);
   }
   // ---------- following ----------
   private want(x: number): number { return Math.max(0, Math.min(this.nc - SPAN, Math.floor((x + this.rh) / CHM) - 2)); }
@@ -113,7 +113,7 @@ export class PatchImpl implements Patch {
     for (let e = 0; e < 2; e++) { const g = w === CH ? memo.get((gz + 1) * this.nc + gx + e) : memo.get(gz * this.nc + gx + e), rw = (w === CH ? 0 : w) * CH; if (!g || gx + e >= this.nc) continue; for (let x = 0, l = e ? 1 : CH; x < l; x++) { const d = g.dh[rw + x], V = o + (e ? CH : x); if (d) { B.height[V] += d / 1000; if (B.kind[V] === MUD) B.loose[V] = Math.max(0, B.height[V] - B.floor[V]); } B.compact[V] = g.c[rw + x] / 255; } }
   }
   /** Ground as the map has it, with bumps but without ruts; for anywhere outside the patch. */
-  private base(x: number, z: number): number {
+  base(x: number, z: number): number {
     const r = this.r, n = r.n, u = Math.max(0, Math.min(n - 1.001, (x + this.rh) / r.cell)), w = Math.max(0, Math.min(n - 1.001, (z + this.rh) / r.cell)), i = u | 0, k = w | 0, f = u - i, v = w - k; let h = 0;
     const cr = (t: number) => [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2], a = cr(f), b = cr(v);
     for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += b[q] * a[p] * r.height[Math.max(0, Math.min(n - 1, k + q - 1)) * n + Math.max(0, Math.min(n - 1, i + p - 1))];

@@ -42,11 +42,11 @@ const PLACES: Place[] = [
 ];
 /** Soft ground: an ellipse-ish blob with a depth at its heart. Each leaves firm ground on one side of the track. */
 export const BOGS: { id: string; x: number; z: number; rx: number; rz: number; depth: number }[] = [
-  { id: 'sump', x: 2, z: -68, rx: 25, rz: 13, depth: 0.85 },       // firm line on the north edge
+  { id: 'sump', x: 2, z: -68, rx: 25, rz: 13, depth: 1.15 },       // firm line on the north edge
   { id: 'alder', x: 120, z: -96, rx: 19, rz: 17, depth: 0.6 },     // Low Track; firm to the west
   { id: 'reeds', x: 91, z: -8, rx: 13, rz: 20, depth: 0.7 },       // just before the Deep Ford; firm to the east
   { id: 'back', x: 30, z: 273, rx: 24, rz: 12, depth: 0.55 },      // Back Road; firm on the hill side
-  { id: 'meadow', x: -168, z: 82, rx: 30, rz: 13, depth: 0.75 },   // Meadow Line; firm to the south
+  { id: 'meadow', x: -168, z: 82, rx: 30, rz: 13, depth: 0.95 },   // Meadow Line; firm to the south
   { id: 'millbend', x: -134, z: -112, rx: 9, rz: 12, depth: 0.3 }, // Mill Road: the first mud anyone meets
   { id: 'lane', x: -226, z: 186, rx: 13, rz: 13, depth: 0.45 },
 ];
@@ -79,25 +79,27 @@ export function buildRegion(): Region {
 
   // 1. the land: rolling ground, a rim round the edge, a hill to climb in the south
   for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) {
-    const x = X(i), z = X(k), e = Math.max(Math.abs(x), Math.abs(z)) / H, hx = (x - 12) / 62, hz = (z - 150) / 52;
-    height[k * N + i] = 3 + 22 * fbm(x / 130 + 40, z / 130 + 7, 3) + 2.6 * fbm(x / 28, z / 28, 2) + 34 * sm((e - 0.8) / 0.3) + 27 * Math.exp(-(hx * hx + hz * hz));
+    const x = X(i), z = X(k), e = Math.sqrt(Math.sqrt(x * x * x * x + z * z * z * z)) / H, hx = (x - 12) / 62, hz = (z - 150) / 52;
+    height[k * N + i] = 3 + 22 * fbm(x / 130 + 40, z / 130 + 7, 3) + 2.6 * fbm(x / 28, z / 28, 2) + 34 * sm((e - 0.84) / 0.3) + 20 * Math.exp(-(hx * hx + hz * hz));
   }
   // 2. the river valley
   const rd = new Float32Array(M), rs = new Float32Array(M), rl = field(RIVER, 60, rd, rs), level = (v: number) => 9 - 3 * rs[v] / rl;
   const nearA = (x: number, z: number) => sm(1 - Math.hypot(x + 95, z - 48) / 42), half = (x: number, z: number) => 6 + 6 * nearA(x, z); // wide and slow at the Stone Ford
   for (let v = 0; v < M; v++) if (rd[v] < 60) { const l = level(v) + 0.7, t = sm((rd[v] - 12) / 46); height[v] = l + (Math.max(height[v], l) - l) * (0.12 + 0.88 * t); }
   // 3. roads: each follows its own smoothed profile, and leaves the surface of better roads alone
-  const d = new Float32Array(M), s = new Float32Array(M), clear = new Float32Array(M).fill(99);
+  const padY = new Map<string, number>(); // a road that ends on a pad arrives level with it
+  const d = new Float32Array(M), s = new Float32Array(M), clear = new Float32Array(M).fill(99), tar = new Float32Array(M).fill(99);
   for (const r of WAYS) {
     const total = field(r.line, 16, d, s), step = 4, n = Math.ceil(total / step) + 1, raw = new Float64Array(n), pin = new Uint8Array(n); let j = 0, run = 0;
     for (let a = 0; a < n; a++) {
       const t = Math.min(total - 1e-6, a * step); let l = Math.hypot(r.line[j + 1][0] - r.line[j][0], r.line[j + 1][1] - r.line[j][1]);
       while (run + l < t && j + 2 < r.line.length) { run += l; j++; l = Math.hypot(r.line[j + 1][0] - r.line[j][0], r.line[j + 1][1] - r.line[j][1]); }
       const q = (t - run) / l, v = at(r.line[j][0] + (r.line[j + 1][0] - r.line[j][0]) * q, r.line[j][1] + (r.line[j + 1][1] - r.line[j][1]) * q);
-      raw[a] = height[v]; if (clear[v] <= 0) pin[a] = 1; if (rd[v] < 15) { raw[a] = level(v) + (r.id === 'east' ? 0.9 : 0.55); pin[a] = 1; }
+      raw[a] = height[v]; for (const p of PLACES) if (p.kind !== 'sign' && p.kind !== 'vehicle' && r.kind < 3 && Math.hypot(v % N * CELL - H - p.x, Math.floor(v / N) * CELL - H - p.z) < p.r + 1) { if (!padY.has(p.id)) padY.set(p.id, height[at(p.x, p.z)]); raw[a] = padY.get(p.id)!; pin[a] = 1; }
+      if (clear[v] <= 0) pin[a] = 1; if (rd[v] < 15) { raw[a] = level(v) + (r.id === 'east' ? 0.9 : 0.55); pin[a] = 1; }
     }
     pin[0] = pin[n - 1] = 1;
-    let p = raw.slice(); for (let it = 0; it < 90; it++) { const o = p.slice(); for (let a = 1; a < n - 1; a++) if (!pin[a]) o[a] = (p[a - 1] + 2 * p[a] + p[a + 1]) / 4; p = o; }
+    let p = raw.slice(); for (let it = 0; it < (r.kind > 1 || r.id === 'nose' ? 500 : 90); it++) { const o = p.slice(); for (let a = 1; a < n - 1; a++) if (!pin[a]) o[a] = (p[a - 1] + 2 * p[a] + p[a + 1]) / 4; p = o; }
     const causeway = r.id === 'east';
     box(-H, -H, H, H, (v, x, z) => {
       if (d[v] > 15) return; const free = sm((clear[v] + 0.5) / 4), w = (1 - sm((d[v] - r.w) / (causeway && rd[v] < 20 ? 5 : 10))) * free;
@@ -105,14 +107,14 @@ export function buildRegion(): Region {
       height[v] += (y + (r.kind === 1 ? 0.14 * (noise(x / 3.1, z / 3.1) - 0.5) : 0) - height[v]) * w;
       if (d[v] < r.w) { if (r.kind > road[v]) { road[v] = r.kind; soil[v] = r.kind === 3 ? ASPHALT : r.kind === 2 ? GRAVEL : CLAY; } }
     });
-    for (let v = 0; v < M; v++) if (d[v] < 90) clear[v] = Math.min(clear[v], d[v] - r.w);
+    for (let v = 0; v < M; v++) if (d[v] < 90) { clear[v] = Math.min(clear[v], d[v] - r.w); if (r.kind === 3) tar[v] = d[v] - r.w; }
   }
   // 4. level pads for the places
   const pad = new Float32Array(M).fill(99);
   for (const p of PLACES) {
     if (p.kind === 'sign' || p.kind === 'vehicle') { box(p.x - 6, p.z - 6, p.x + 6, p.z + 6, (v, x, z) => { pad[v] = Math.min(pad[v], Math.hypot(x - p.x, z - p.z) - 2); }); continue; }
-    const c = height[at(p.x, p.z)]; let near = 1e9, y = c; box(p.x - 26, p.z - 26, p.x + 26, p.z + 26, (v, x, z) => { if (road[v]) { const q = Math.hypot(x - p.x, z - p.z); if (q < near) { near = q; y = height[v]; } } });
-    box(p.x - p.r - 14, p.z - p.r - 14, p.x + p.r + 14, p.z + p.r + 14, (v, x, z) => { const q = Math.hypot(x - p.x, z - p.z) - p.r, free = road[v] === 3 ? 0 : clear[v] < 4 && road[v] !== 1 ? sm(clear[v] / 4) : 1; pad[v] = Math.min(pad[v], q); height[v] += (y - height[v]) * (1 - sm(q / 12)) * free; if (q < 0 && road[v] !== 3) soil[v] = GRAVEL; });
+    const c = height[at(p.x, p.z)]; let near = 1e9, y = c; box(p.x - 26, p.z - 26, p.x + 26, p.z + 26, (v, x, z) => { if (road[v]) { const q = Math.hypot(x - p.x, z - p.z); if (q < near) { near = q; y = height[v]; } } }); y = padY.get(p.id) ?? y;
+    box(p.x - p.r - 14, p.z - p.r - 14, p.x + p.r + 14, p.z + p.r + 14, (v, x, z) => { const q = Math.hypot(x - p.x, z - p.z) - p.r, free = sm(tar[v] / 4); pad[v] = Math.min(pad[v], q); height[v] += (y - height[v]) * (1 - sm(q / 12)) * free; if (q < 0 && road[v] !== 3) soil[v] = GRAVEL; });
   }
   // 5. the river bed, its two fords and the causeway
   field(BAR, 14, d, s);
@@ -120,7 +122,7 @@ export function buildRegion(): Region {
     if (rd[v] > 34) continue; const i = v % N, k = (v - i) / N, x = X(i), z = X(k), w = half(x, z), l = level(v), a = nearA(x, z), cause = Math.abs(x - 256) < 12 ? clear[v] : 99;
     let deep = 1.05 + 0.25 * noise(x / 9, z / 9); const b = Math.max(0, 1 - Math.hypot(x - 98, z - 52) / 30); deep += (0.68 - deep) * sm(b * 2.2);
     deep += (0.35 - deep) * (1 - sm((d[v] - 2.6) / 3.2)) * (a > 0 ? 1 : 0);
-    const t = sm((rd[v] - w + 2) / 9), y = l - deep + (height[v] - l + deep) * t; if (cause > 5) height[v] = y; else height[v] += (y - height[v]) * sm((cause - 0.6) / 4.4);
+    const t = sm((rd[v] - w + 2 + 4 * a) / (9 + 9 * a)), y = l - deep + (height[v] - l + deep) * t; if (cause > 5) height[v] = y; else height[v] += (y - height[v]) * sm((cause - 0.6) / 4.4);
   }
   for (let v = 0; v < M; v++) if (rd[v] < 34) {
     const l = level(v), i = v % N, k = (v - i) / N, x = X(i), z = X(k); if (height[v] < l + 0.25 && soil[v] !== GRAVEL) soil[v] = road[v] ? GRAVEL : height[v] > l - 0.3 ? SAND : GRAVEL;
@@ -134,7 +136,7 @@ export function buildRegion(): Region {
   for (const b of BOGS) { let y = 0, c = 0; box(b.x - b.rx, b.z - b.rz, b.x + b.rx, b.z + b.rz, (v) => { y += height[v]; c++; }); y /= c;
     box(b.x - b.rx * 1.5, b.z - b.rz * 1.5, b.x + b.rx * 1.5, b.z + b.rz * 1.5, (v, x, z) => {
       const q = Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) + 0.35 * (noise(x / 7 + 5, z / 7) - 0.5), t = 1 - sm((q - 0.45) / 0.55); if (t <= 0 || rd[v] < 15) return;
-      height[v] += ((y - 0.25 * b.depth) + (height[v] - y) * 0.45 - height[v]) * t * (road[v] > 1 ? 0.4 : 0.8); bog[v] = Math.max(bog[v], t); mud[v] = Math.max(mud[v], b.depth * t * (0.8 + 0.4 * noise(x / 5, z / 5 + 40))); });
+      height[v] += ((y - b.depth) + (height[v] - y) * 0.45 - height[v]) * t * (road[v] > 1 ? 0.4 : 0.8); bog[v] = Math.max(bog[v], t); mud[v] = Math.min(1.19, Math.max(mud[v], b.depth * t * (0.8 + 0.4 * noise(x / 5, z / 5 + 40)))); });
   }
   for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) {
     const v = k * N + i, x = X(i), z = X(k); if (!Number.isNaN(water[v])) { mud[v] = 0; continue; }

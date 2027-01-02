@@ -5,6 +5,7 @@ import { SOILS } from '../../contracts';
 import { clamp, fbm, lerp, noise2, smooth } from '../../render/geo';
 import { SOIL_HEX, shared } from '../../render/materials';
 import type { Patch, Region } from '../contracts';
+import { WAYS } from '../region';
 
 const V2 = THREE.Vector2, CH = 32; // region cells per far chunk
 const rgb = (h: number) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -22,11 +23,11 @@ float hGround(vec2 xz){ float k = patK(xz); float r = k < 1. ? hReg(xz).x : 0.; 
 vec2 regUV(vec2 xz){ return ((clamp(xz, -uReg.x, uReg.x) + uReg.x)/uReg.y + .5)/uReg.z; }
 vec2 patUV(vec2 xz){ return ((xz - uPat.xy + uPat.z)/uPat.w + .5)/uPN; }
 `;
-const tex = (d: ArrayBufferView, n: number, f: THREE.PixelFormat, t: THREE.TextureDataType, i?: THREE.PixelFormatGPU) => { const x = new THREE.DataTexture(d as unknown as BufferSource, n, n, f, t); if (i) x.internalFormat = i; if (t === THREE.UnsignedByteType) x.minFilter = x.magFilter = THREE.LinearFilter; x.needsUpdate = true; return x; };
+const tex = (d: ArrayBufferView, n: number, f: THREE.PixelFormat, t: THREE.TextureDataType, i?: THREE.PixelFormatGPU) => { const x = new THREE.DataTexture(d as Uint8Array, n, n, f, t); if (i) x.internalFormat = i; if (t === THREE.UnsignedByteType) x.minFilter = x.magFilter = THREE.LinearFilter; x.needsUpdate = true; return x; };
 
 export class Land {
   group = new THREE.Group(); near: THREE.MeshStandardMaterial; farCut: THREE.MeshStandardMaterial; far: THREE.MeshStandardMaterial; depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  u: Record<string, { value: unknown }> = { tRH: { value: null }, tRC: { value: null }, tRN: { value: null }, tRR: { value: null }, tPH: { value: null }, tB1: { value: null }, tB2: { value: null }, uReg: { value: new THREE.Vector4(320, 2, 321, 0) }, uPat: { value: new THREE.Vector4(0, 0, 40, 0.125) }, uPN: { value: 641 }, uC: { value: new V2() }, uNearR: { value: 80 }, tDet: { value: null }, tDetN: { value: null }, uWheel: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 1, 0)) } };
+  u: Record<string, { value: unknown }> = { tRH: { value: null }, tRC: { value: null }, tRN: { value: null }, tRR: { value: null }, tRS: { value: null }, tPH: { value: null }, tB1: { value: null }, tB2: { value: null }, uReg: { value: new THREE.Vector4(320, 2, 321, 0) }, uPat: { value: new THREE.Vector4(0, 0, 40, 0.125) }, uPN: { value: 641 }, uC: { value: new V2() }, uNearR: { value: 80 }, tDet: { value: null }, tDetN: { value: null }, tTS: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 14, 0) }, uWheel: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 1, 0)) } };
   private R!: Region; private P!: Patch; private epoch = -1; private pt: { t: THREE.DataTexture; d: () => Float32Array }[] = []; private rt: THREE.WebGLRenderTarget | null = null; private bq: { s: THREE.Scene; c: THREE.Camera; m: THREE.ShaderMaterial };
   private rings: THREE.Mesh[] = []; private lod: { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute }[] = []; private boxes: THREE.Box3[] = []; private rim: THREE.Mesh | null = null; private M = 0; private full = true; private cx = 1e9; private cz = 0;
   constructor(noise: { noise: THREE.Texture; normal: THREE.Texture }) {
@@ -41,7 +42,7 @@ export class Land {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + LAND_GLSL + 'varying vec3 vWP;\n' + (n ? NEARV : FARV)).replace('#include <beginnormal_vertex>', (n ? NEARP : FARP) + '\nvec3 objectNormal = vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vWP = transformed;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FPAR).replace('#include <map_fragment>', FCOL).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(gN, 0.)).xyz); vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(gN0, 0.)).xyz);')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO*gAO, 1., gPud); reflectedLight.directDiffuse *= mix(1., gAO, .55); reflectedLight.directSpecular *= gAO;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO*gAO, 1., gPud); reflectedLight.directDiffuse *= mix(1., gAO, .55) * (1. - gTS*.88); reflectedLight.directSpecular *= gAO;');
     };
     m.customProgramCacheKey = () => 'land' + def; return m;
   }
@@ -76,11 +77,27 @@ export class Land {
       const v = 0.9 + 0.2 * noise2(i * 0.9, k * 0.9); for (let c = 0; c < 3; c++) C[a + c] = Math.sqrt(clamp(lerp(under ? [0.13, 0.115, 0.085][c] : base[c], LITTER[c], dr ? 0 : lit * 0.9) * v)) * 255; C[a + 3] = g * 255;
       N[a] = (nx * l * 0.5 + 0.5) * 255; N[a + 1] = (nz * l * 0.5 + 0.5) * 255; N[a + 2] = 255 * (1 - s * 0.5) / (1 + conc * 1.4); N[a + 3] = clamp(R.mud[q] / 1.2) * 255; D[a] = rd[2][q] * 255; D[a + 1] = rd[1][q] * 255; D[a + 2] = rd[0][q] * 255; D[a + 3] = smooth(0.9, -0.05, dry) * 255;
     }
-    const B = THREE.UnsignedByteType, u = this.u; for (const t of ['tRH', 'tRC', 'tRN', 'tRR']) (u[t].value as THREE.Texture | null)?.dispose(); u.tRH.value = tex(H, n, THREE.RGFormat, THREE.FloatType, 'RG32F'); u.tRC.value = tex(C, n, THREE.RGBAFormat, B); u.tRN.value = tex(N, n, THREE.RGBAFormat, B); u.tRR.value = tex(D, n, THREE.RGBAFormat, B); (u.uReg.value as THREE.Vector4).set(half, R.cell, n, 0); this.grassMap = C; this.shade = sh;
+    const B = THREE.UnsignedByteType, u = this.u; u.tRS.value = this.lanes(R, rd); for (const t of ['tRH', 'tRC', 'tRN', 'tRR']) (u[t].value as THREE.Texture | null)?.dispose(); u.tRH.value = tex(H, n, THREE.RGFormat, THREE.FloatType, 'RG32F'); u.tRC.value = tex(C, n, THREE.RGBAFormat, B); u.tRN.value = tex(N, n, THREE.RGBAFormat, B); u.tRR.value = tex(D, n, THREE.RGBAFormat, B); (u.uReg.value as THREE.Vector4).set(half, R.cell, n, 0); this.grassMap = C; this.shade = sh;
     // patch textures straight from the simulation's arrays
     for (const p of this.pt) p.t.dispose(); this.rt?.dispose(); const pn = P.n, mk = (d: () => Float32Array) => ({ t: tex(d(), pn, THREE.RedFormat, THREE.FloatType, 'R32F'), d }); this.pt = [mk(() => P.height), mk(() => P.loose), mk(() => P.wet), mk(() => P.compact), mk(() => P.original)];
     this.rt = new THREE.WebGLRenderTarget(pn, pn, { count: 2, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); u.tPH.value = this.pt[0].t; u.tB1.value = this.rt.textures[0]; u.tB2.value = this.rt.textures[1]; u.uPN.value = pn; const bu = this.bq.m.uniforms; bu.tH.value = this.pt[0].t; bu.tL.value = this.pt[1].t; bu.tW.value = this.pt[2].t; bu.tK.value = this.pt[3].t; bu.tO.value = this.pt[4].t; bu.uCell.value = P.cell; this.full = true; this.epoch = -1; this.cx = 1e9;
     this.chunks(); this.horizon(); this.place();
+  }
+  private sd = new Uint8Array(0); private sn = 640;
+  /** Long soft tree shadows over the whole map, for everything outside the sharp shadow box. Redrawn when the sun has moved. */
+  shadows(sun: THREE.Vector3, k: number, fallen: ReadonlySet<number>) {
+    const R = this.R, n = this.sn, half = R.size / 2, px = n / R.size, F = new Float32Array(n * n), len = Math.min(5, Math.hypot(sun.x, sun.z) / Math.max(0.12, sun.y)), sx = -sun.x / (Math.hypot(sun.x, sun.z) || 1), sz = -sun.z / (Math.hypot(sun.x, sun.z) || 1);
+    if (k > 0.03) for (let t = 0, q = 0; t < R.trees.length; t += 5, q++) { if (fallen.has(q)) continue; const kd = R.trees[t + 4], h = R.trees[t + 3], w = h * (kd === 0 ? 0.17 : kd === 1 ? 0.2 : kd === 2 ? 0.7 : 0.07), L = h * len, x0 = R.trees[t], z0 = R.trees[t + 1], a0 = kd === 1 ? 0.3 : 0.05, x1 = x0 + sx * L, z1 = z0 + sz * L, i0 = Math.max(0, Math.floor((Math.min(x0, x1) - w + half) * px)), i1 = Math.min(n - 1, Math.ceil((Math.max(x0, x1) + w + half) * px)), k0 = Math.max(0, Math.floor((Math.min(z0, z1) - w + half) * px)), k1 = Math.min(n - 1, Math.ceil((Math.max(z0, z1) + w + half) * px));
+      for (let b = k0; b <= k1; b++) for (let a = i0; a <= i1; a++) { const dx = (a + 0.5) / px - half - x0, dz = (b + 0.5) / px - half - z0, f = (dx * sx + dz * sz) / Math.max(0.5, L), s = Math.abs(dx * sz - dz * sx); if (f < a0 - 0.1 || f > 1.05) continue; const ww = kd === 0 ? w * (1.15 - f) + 0.3 : w * Math.sqrt(Math.max(0.02, 1 - (f * 1.55 - 1) ** 2)) + 0.25, v = (1 - smooth(ww * 0.55, ww * 1.25, s)) * (kd === 3 ? 0.4 : 0.9), o = b * n + a; if (v > F[o]) F[o] = F[o] + v * (1 - F[o] * 0.5); } }
+    if (!this.sd.length) { this.sd = new Uint8Array(n * n); const t = new THREE.DataTexture(this.sd, n, n, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; this.u.tTS.value = t; } for (let i = 0; i < F.length; i++) this.sd[i] = Math.min(1, F[i]) * k * 255; (this.u.tTS.value as THREE.Texture).needsUpdate = true;
+  }
+  /** Signed distance to the middle of the nearest asphalt, gravel and dirt road, and metres along the asphalt. Smooth between grid points, so edges, wheel tracks and lines stay crisp however coarse the map. */
+  private lanes(R: Region, rd: Float32Array[]): THREE.DataTexture {
+    const n = R.n, N2 = n * n, F = new Float32Array(N2 * 4).fill(9), best = new Float32Array(N2 * 3).fill(1e9), h = R.size / 2, c = R.cell, mine = WAYS.length && R.id === 'first';
+    if (mine) for (const way of WAYS) { const ch = way.kind === 3 ? 0 : way.kind === 2 ? 1 : 2, L = way.line; let run = 0; for (let j = 0; j + 1 < L.length; j++) { const [ax, az] = L[j], ux = L[j + 1][0] - ax, uz = L[j + 1][1] - az, l2 = ux * ux + uz * uz, l = Math.sqrt(l2), q = (v: number) => clamp(Math.round((v + h) / c), 0, n - 1);
+      for (let k = q(Math.min(az, az + uz) - 11); k <= q(Math.max(az, az + uz) + 11); k++) for (let i = q(Math.min(ax, ax + ux) - 11); i <= q(Math.max(ax, ax + ux) + 11); i++) { const px = i * c - h - ax, pz = k * c - h - az, t = clamp((px * ux + pz * uz) / l2), ex = px - ux * t, ez = pz - uz * t, d = Math.hypot(ex, ez), v = k * n + i; if (d >= 10 || d >= best[v * 3 + ch]) continue; best[v * 3 + ch] = d; F[v * 4 + ch] = Math.min(9, d) * (ux * pz - uz * px < 0 ? -1 : 1); if (!ch) F[v * 4 + 3] = run + t * l; } run += l; } }
+    else for (let v = 0; v < N2; v++) { F[v * 4] = lerp(6, 0, rd[2][v]); F[v * 4 + 1] = lerp(6, 0, rd[1][v]); F[v * 4 + 2] = lerp(5, 0, rd[0][v]); }
+    const H = new Uint16Array(N2 * 4); for (let i = 0; i < H.length; i++) H[i] = THREE.DataUtils.toHalfFloat(F[i]); (this.u.tRS.value as THREE.Texture | null)?.dispose(); const t = tex(H, n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; return t;
   }
   level = new Float32Array(0); grassMap = new Uint8Array(0); shade = new Float32Array(0);
   private chunks() {
@@ -135,7 +152,7 @@ const FARP = `vec2 fg = position.xz + aO; vec2 fq = fg*uReg.y - uReg.x; vec3 tra
 #ifdef CUT
   if(max(abs(fq.x-uC.x), abs(fq.y-uC.y)) < uNearR - .5) transformed.y -= .5;
 #endif`;
-const FPAR = /* glsl */`varying vec3 vWP; uniform sampler2D tRC, tRN, tRR, tB1, tB2, tDet, tDetN; uniform vec4 uReg, uPat; uniform float uPN, uWet, uTime, uNearR, uNight; uniform vec2 uC; uniform vec4 uWheel[6]; float gR, gAO, gPud; vec3 gN, gN0;`;
+const FPAR = /* glsl */`varying vec3 vWP; uniform sampler2D tTS; uniform vec4 uBox; float gTS; uniform sampler2D tRC, tRN, tRR, tRS, tB1, tB2, tDet, tDetN; uniform vec4 uReg, uPat; uniform float uPN, uWet, uTime, uNearR, uNight; uniform vec2 uC; uniform vec4 uWheel[6]; float gR, gAO, gPud; vec3 gN, gN0;`;
 const FCOL = /* glsl */`
 #ifdef CUT
   if(max(abs(vWP.x-uC.x), abs(vWP.z-uC.y)) < uNearR - 2.5) discard;
@@ -147,7 +164,7 @@ const FCOL = /* glsl */`
   #endif
   N0.y = sqrt(max(.02, 1.-dot(N0.xz,N0.xz))); N0 = normalize(N0);
   // detail. Steep faces are textured from the side
-  float steep = 1.-smoothstep(.55,.8,N0.y); vec2 dq = steep > .5 ? (abs(N0.x) > abs(N0.z) ? P.zy : P.xy) : P.xz; vec4 m = texture2D(tDet, P.xz*.043), m2 = texture2D(tDet, P.zx*.0113+.2); dq += (vec2(m.b, m2.b)-.5)*2.6*(1.-step(.5,steep));
+  float steep = 1.-smoothstep(.55,.8,N0.y); vec2 dq = steep > .5 ? (abs(N0.x) > abs(N0.z) ? P.zy : P.xy) : P.xz; vec4 m = texture2D(tDet, P.xz*.043), m2 = texture2D(tDet, P.zx*.0113+.2); dq += (vec2(m.b, m2.b)-.5)*1.1*(1.-step(.5,steep));
   #ifdef NEAR
     float nk = smoothstep(26., 4., dist); vec4 a1 = mix(texture2D(tDet, dq*.52), m.garb, smoothstep(8., 26., dist)*.8), a2 = texture2D(tDet, dq*1.9+.37); a2 = mix(a1.brga, a2, smoothstep(18., 5., dist)*.95); vec3 dn = texture2D(tDetN, dq*.52).xyz*2.-1.;
     #ifndef LITE
@@ -158,15 +175,16 @@ const FCOL = /* glsl */`
   #endif
   vec3 base = rc.rgb*rc.rgb; float grass = rc.a, nz = a1.b*.5 + a2.g*.3 + a2.r*.2;
   // roads: blurred masks cut by a wobbling threshold give clean worn edges from a coarse map
-  float ed = (a1.b-.5)*.16 + (a2.r-.5)*.1, asph = smoothstep(.44,.52, rr.r + ed*.5), grav = smoothstep(.34,.56, rr.g + ed), trk = smoothstep(.22,.5, rr.b + ed);
-  vec3 c = base * (.6 + .5*(a1.r*.5+a2.r*.5) + .42*mix(a1.g,a2.g,.45)); c *= .84 + .32*m.b;
+  vec4 sd = texture2D(tRS, uv); vec3 ad = abs(sd.xyz); float ed = (a1.b-.5)*.9 + (a2.r-.5)*.35 + (m.b-.5)*.8, asph = smoothstep(.12,-.06, ad.x-3.75+ed*.35)*step(.1,rr.r), grav = smoothstep(.35,-.35, ad.y-3.15+ed)*step(.06,rr.g), trk = smoothstep(.5,-.5, ad.z-1.75+ed)*step(.06,rr.b);
+  float wr = max(grav*smoothstep(.55,.0,abs(ad.y-.95)), trk*smoothstep(.5,.0,abs(ad.z-.85)));
+  vec3 c = base * (.62 + .6*(a1.r*.5+a2.r*.5) + .22*mix(a1.g,a2.g,.45) + .2*a1.b); c *= .84 + .32*m.b;
   // grass and forest floor
   float gk = smoothstep(.3,.62, grass + (nz-.5)*.75) * (1.-steep); gk *= 1.-smoothstep(.02,.1, abs(rut)) ; gk *= 1.-smoothstep(.05,.35,loose); gk *= 1.-max(asph, grav);
-  float mid = smoothstep(.62,.9,rr.b); gk *= mix(1., mid*smoothstep(.35,.6,nz+.08), trk); // a strip of grass down the middle of a track
-  vec3 gc = mix(vec3(.070,.105,.022), vec3(.185,.18,.055), smoothstep(.15,.9,m.b*.5+m2.b*.5)); gc *= .45 + 1.05*mix(.5, a2.a*.5+a1.a*.5, .4+.6*nk); c = mix(c, gc, gk);
-  c = mix(c, mix(vec3(.13,.09,.052), base, .35)*(.6+.55*a2.r+.35*a1.g), trk*(1.-gk));
-  vec3 gv = mix(vec3(.20,.18,.145), vec3(.30,.275,.23), a2.r)*(.5+.75*a2.g+.2*m.b); float gv2 = smoothstep(.55,.8, rr.g)*.25; c = mix(c, gv*(1.-gv2), grav);
-  float crack = smoothstep(.014,.0,abs(m.b-.52+(a1.b-.5)*.07))*smoothstep(.42,.6,a1.b*.5+m2.b*.5), patchy = smoothstep(.56,.62,m2.b); vec3 as = vec3(.052,.053,.056)*(.75+.5*a2.r+.3*(m.b-.5))*(1.+.35*patchy)*(1.-.5*crack); float ln = smoothstep(.012,.0,abs(rr.r-.8))*smoothstep(.36,.5,a1.b*.6+a2.r*.5); as = mix(as, vec3(.5,.49,.45)*(.8+.3*a2.r), ln*.7); c = mix(c, as, asph);
+  gk *= mix(1., smoothstep(.5,.15,ad.z)*smoothstep(.32,.55,nz+.08), trk); gk *= 1.-.85*wr; // a strip of grass down the middle of a track
+  vec3 gc = mix(vec3(.066,.092,.022), vec3(.19,.17,.06), smoothstep(.2,.85,m.b*.45+m2.b*.55)); gc = mix(gc, vec3(.13,.095,.05), smoothstep(.66,.9,m2.b*.6+a1.b*.4)*.6); gc *= .5 + .95*mix(.5, a2.r*.45+a2.g*.25+a1.g*.3, .45+.55*nk); c = mix(c, gc, gk);
+  c = mix(c, mix(vec3(.13,.09,.052), base, .35)*(.6+.55*a2.r+.35*a1.g), trk*(1.-gk)); c *= 1.-.2*wr*trk;
+  vec3 gv = mix(vec3(.20,.18,.145), vec3(.30,.275,.23), a2.r)*(.5+.75*a2.g+.2*m.b); c = mix(c, gv*(1.-.24*wr), grav);
+  float crack = smoothstep(.014,.0,abs(m.b-.52+(a1.b-.5)*.07))*smoothstep(.42,.6,a1.b*.5+m2.b*.5), patchy = smoothstep(.56,.62,m2.b); vec3 as = vec3(.052,.053,.056)*(.75+.5*a2.r+.3*(m.b-.5))*(1.+.35*patchy)*(1.-.5*crack); float dash = step(.45, fract(sd.w/9.)), lw = .065+dist*.0006, ln = max(smoothstep(lw+.03,lw,abs(ad.x-3.35)), dash*smoothstep(lw+.03,lw,ad.x))*smoothstep(.3,.5,a1.b*.5+a2.r*.6)*step(.5,rr.r); as = mix(as, vec3(.5,.49,.45)*(.8+.3*a2.r), ln*.7); c = mix(c, as, asph);
   // rock shows where it is too steep to hold soil
   float rk = steep*(1.-asph); c = mix(c, vec3(.19,.175,.155)*(.45+.6*a1.b+.4*a2.r), rk*.85);
   // damp banks and river bed
@@ -174,12 +192,12 @@ const FCOL = /* glsl */`
   // mud
   float md = smoothstep(.05,.24, mud + (nz-.5)*.22 + max(0.,rut)*.25) * (1.-asph) * (1.-.6*rk); float churn = max(smoothstep(.03,.12,abs(rut)), comp*.7); md = max(md, churn*smoothstep(.02,.08,mud+uWet*.1)*(1.-asph));
   float w = clamp(max(wet*.8, uWet*.75)*(1.-.5*gk) + damp*.8 + md*(.55+.45*uWet), 0., 1.); c *= 1.-.3*comp*(1.-asph)*(1.-md);
-  vec3 mc = mix(vec3(.060,.040,.023), vec3(.030,.020,.012), smoothstep(.0,.3,rut+(a1.g-.4)*.1)) * (.65+.5*a1.b+.35*a2.r); mc = mix(mc, mc*1.9, smoothstep(-.02,-.14,rut)*.6); c = mix(c*mix(1.,.5,w*(1.-.3*asph)), mc, md);
+  vec3 mc = mix(vec3(.082,.054,.030), vec3(.040,.026,.015), smoothstep(.0,.3,rut+(a1.g-.4)*.1)) * (.65+.5*a1.b+.35*a2.r); mc = mix(mc, mc*1.9, smoothstep(-.02,-.14,rut)*.6); c = mix(c*mix(1.,.5,w*(1.-.3*asph)), mc, md);
   // standing water: in ruts, in hollows of wet mud, in dips of a wet road
-  float pud = md*smoothstep(.50,.60, (mud+.2*uWet)*.35 + max(0.,rut)*1.5 + (.5-m.b)*.55 + (.5-a1.b)*.28 + (1.-ao)*.25 + .24 + uWet*.1); pud = max(pud, smoothstep(.60,.68, uWet*.5 + (.5-m.b)*.55 + comp*.12 + asph*.05)*(1.-gk)*step(.5,uWet)); pud *= smoothstep(.93,.985,N0.y); gPud = pud;
-  gAO = ao; gR = mix(mix(.96,.8,asph), .55, w*.7*(1.-.8*gk)); gR = mix(gR, mix(.42,.25,a1.g), md*(.6+.4*uWet)); gR = mix(gR, .05, pud); c = mix(c, c*.35 + vec3(.030,.021,.012)*.8, pud);
+  float pud = md*smoothstep(.50,.60, (mud+.2*uWet)*.16 + max(0.,rut)*1.6 + (.5-m.b)*.6 + (.5-m2.b)*.3 + (.5-a1.b)*.3 + (1.-ao)*.25 + .27 + uWet*.1); pud = max(pud, smoothstep(.60,.68, uWet*.5 + (.5-m.b)*.55 + comp*.12 + asph*.05)*(1.-gk)*step(.5,uWet)); pud *= smoothstep(.93,.985,N0.y); gPud = pud;
+  gTS = texture2D(tTS, (P.xz + uReg.x)/(2.*uReg.x)).r; gTS *= max(smoothstep(uBox.z-4., uBox.z, length(P.xz - uBox.xy)), .0); gAO = ao; gR = mix(mix(.96,.8,asph), .55, w*.7*(1.-.8*gk)); gR = mix(gR, mix(.42,.25,a1.g), md*(.6+.4*uWet)); gR = mix(gR, .05, pud); c = mix(c, c*.35 + vec3(.030,.021,.012)*.8, pud);
   for(int i=0;i<6;i++){ vec2 wd = P.xz - uWheel[i].xy; gAO *= 1. - uWheel[i].w*exp(-dot(wd,wd)/uWheel[i].z); }
-  vec2 bn = dn.xy*(.62+1.2*md+.6*loose)*mix(1.,.2,asph)*(1.-.5*gk)*(1.-pud)*mix(.06,1.,nk); gN0 = N0;
+  vec2 bn = dn.xy*(.34+.85*md+.6*loose+.3*grav)*mix(1.,.2,asph)*(1.-.5*gk)*(1.-pud)*mix(.06,1.,nk); gN0 = N0;
   if(steep > .5) gN = normalize(N0 + (abs(N0.x) > abs(N0.z) ? vec3(0.,bn.y,bn.x) : vec3(bn.x,bn.y,0.))); else gN = normalize(N0 + vec3(bn.x,0.,bn.y));
   if(pud > .01){ float rp = uWet > .7 ? 1. : .15; vec3 pn = normalize(vec3((texture2D(tDet, P.xz*.9+uTime*.07).r-.5)*.09*rp, 1., (texture2D(tDet, P.zx*.9-uTime*.06).r-.5)*.09*rp)); gN = normalize(mix(gN, pn, pud)); }
   diffuseColor = vec4(c, 1.); }`;

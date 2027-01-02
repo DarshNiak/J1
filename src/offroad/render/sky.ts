@@ -10,7 +10,7 @@ export const skyU = { uTop: { value: C(0x2f6cb3) }, uHor: { value: C(0xaecbe0) }
 
 export class Sky {
   group = new THREE.Group(); sun = new THREE.DirectionalLight(0xffffff, 3); hemi = new THREE.HemisphereLight(0xffffff, 0x554433, 0.6); fog = new THREE.FogExp2(0xffffff, 0.002);
-  sunDir = new THREE.Vector3(0.4, 0.8, 0.3); night = 0; exposure = 1; raining = false; private sky: THREE.Mesh; private rain: THREE.LineSegments; private env: THREE.WebGLRenderTarget | null = null; private pm: THREE.PMREMGenerator | null = null;
+  sunDir = new THREE.Vector3(0.4, 0.8, 0.3); night = 0; /** light from the whole sky, for surfaces that do not read the reflection map */ amb = new THREE.Color(); exposure = 1; raining = false; private sky: THREE.Mesh; private rain: THREE.LineSegments; private env: THREE.WebGLRenderTarget | null = null; private pm: THREE.PMREMGenerator | null = null;
   private u = { uTop: skyU.uTop, uHor: skyU.uHor, uSunC: skyU.uSunC, uSunVis: skyU.uSunVis, uCloudC: { value: C(0) }, uCloudD: { value: C(0) }, uCover: { value: 0.4 }, uGround: { value: C(0x4a4232) }, ...shared }; private rainU = { uC: { value: new THREE.Vector3() }, uA: { value: 0.25 } };
   constructor() {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.u,
@@ -43,6 +43,7 @@ export class Sky {
     const el2 = Math.max(e, 5) * Math.PI / 180; if (N > 0.6) this.sunDir.set(-0.45, 0.75, 0.38).normalize(); else this.sunDir.set(Math.cos(az) * Math.cos(el2), Math.sin(el2), -Math.sin(az) * Math.cos(el2)).normalize(); shared.uSunDir.value.copy(this.sunDir);
     this.sun.shadow.intensity = W === 'fog' ? 0.35 : W === 'rain' ? 0.5 : W === 'cloudy' ? 0.8 : 1; this.sun.color.copy(N > 0.6 ? C(0x8fb0ea) : mix(C(0xffefd9), C(0xff9a4e), g2)); this.sun.intensity = N > 0.6 ? 0.75 * (1 - ov * 0.45) : 3.7 * smooth(-8, 10, e) * (W === 'clear' ? 1 : W === 'cloudy' ? 0.5 : 0.24);
     this.hemi.color.copy(mix(top, hor, 0.45)).lerp(C(0xfff4e4).multiplyScalar(lerp(0.1, 1, D)), 0.42); this.hemi.groundColor.copy(C(0x5c5a3c)).multiplyScalar(lerp(0.15, 0.9, D)); this.hemi.intensity = envLight ? 0.5 : 1.35; if (N > 0.5) this.hemi.color.lerp(C(0x3a5288), 0.55);
+    this.amb.copy(mix(top, hor, 0.55)).lerp(C(0xfff4e4).multiplyScalar(lerp(0.1, 1, D)), 0.25).multiplyScalar(envLight ? 1.25 : 0.35); if (N > 0.5) this.amb.lerp(C(0x1c2a48), 0.5);
     this.fog.color.copy(hor).multiplyScalar(W === 'clear' ? 0.9 : 0.97); this.fog.density = W === 'clear' ? 0.00135 + 0.0012 * G : W === 'cloudy' ? 0.0021 : W === 'rain' ? 0.0062 : 0.0165; skyU.uFogC.value.copy(this.fog.color); skyU.uFogD.value = this.fog.density;
     this.exposure = lerp(1.02, 1.6, N) * (W === 'clear' ? 1 : 1.16); shared.uNight.value = smooth(0.02, 0.6, this.night); shared.uWet.value = W === 'rain' ? 0.85 : W === 'fog' ? 0.4 : W === 'cloudy' ? 0.2 : 0.08; this.raining = this.rain.visible = W === 'rain'; this.rainU.uA.value = lerp(0.3, 0.16, N);
   }

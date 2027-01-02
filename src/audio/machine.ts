@@ -8,7 +8,7 @@ import { SPEC } from '../spec';
 
 const SURFACE: Record<Soil, 0 | 1 | 2> = { topsoil: 2, clay: 2, sand: 2, gravel: 1, rock: 1, asphalt: 0, concrete: 0, mud: 2 };
 /** Convolvers insist on the context's own rate. */
-function atRate(c: BaseAudioContext, b: AudioBuffer): AudioBuffer {
+export function atRate(c: BaseAudioContext, b: AudioBuffer): AudioBuffer {
   const x = b.getChannelData(0), k = b.sampleRate / c.sampleRate, out = c.createBuffer(1, Math.ceil(x.length / k) + 1, c.sampleRate), y = out.getChannelData(0);
   for (let i = 0; i < y.length; i++) { const p = i * k, j = Math.floor(p), f = p - j; y[i] = k * ((x[j] ?? 0) * (1 - f) + (x[j + 1] ?? 0) * f); }
   return out;

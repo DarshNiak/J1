@@ -1,0 +1,33 @@
+/** The job flow on the real physics: loading, unloading, changing trucks, and coming back from a save. The truck is set down at each goal; driving itself is tested elsewhere. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createBus } from '../src/bus';
+import type { OffBus, OffControls, OffSim } from '../src/offroad/contracts';
+import { createOffSim } from '../src/offroad/physics';
+import { buildRegion } from '../src/offroad/region';
+import { fresh, parse, pack, type OffSave } from '../src/offroad/game/save';
+import { MISSIONS } from '../src/offroad/game/story';
+import { Work } from '../src/offroad/game/work';
+
+const region = buildRegion(), still: OffControls = { throttle: 0, brake: 1, steer: 0, direction: 0, range: 'auto', awd: true, diffLock: false, handbrake: true, winch: 0, engineOn: true, horn: false, lights: false };
+let sim: OffSim; beforeAll(async () => { sim = await createOffSim(createBus(), createBus() as unknown as OffBus); });
+const run = (s: number) => { for (let t = 0; t < s; t += 1 / 30) sim.step(1 / 30, still); }, world = (save: OffSave = fresh()) => { const w = new Work(sim, save, { say() {}, done() {}, step() {}, sound() {} }); w.rebuild(undefined, region); run(1); return { w, save }; };
+const near = (x: number, z: number) => { sim.recover({ x: x + 3.4, z, yaw: 0 }); run(1.2); };
+describe('off-road jobs on real physics', () => {
+  it('can be finished in order', () => {
+    const { w, save } = world();
+    for (const m of MISSIONS) {
+      w.take(w.find(m.id)!);
+      for (let i = 0; i < 40 && save.job; i++) {
+        const s = m.steps[save.job.step], g = w.goal()!; if (s.do === 'free' && save.active !== s.vehicle) { near(g.x, g.z); expect(w.enter(s.vehicle)).toBe(true); } else if (s.do === 'free') sim.recover({ x: s.from.x, z: s.from.z - s.from.r - 8, yaw: 0 }); else near(g.x, g.z);
+        const p = w.prompt(); if (p && (p.id !== 'enter' || s.do === 'enter' || /Moose/.test(g.text))) { p.run(); run(0.3); } w.update();
+      }
+      expect(save.job, m.id).toBeNull(); if (m.id === 'sump') save.owned.push('moose'); if (save.active === 'osei') w.enter('moose');
+    }
+    expect(save.done.length).toBe(MISSIONS.length); expect(sim.props.length).toBe(region.props.length);
+  }, 60000);
+  it('keeps a loaded truck loaded through a save, with the player in the other one', () => {
+    const { w, save } = world(); save.owned.push('moose'); save.done.push('first', 'look', 'sump'); w.enter('moose'); w.take(w.find('mast')!); const g = w.goal()!; near(g.x, g.z); w.prompt()!.run(); run(0.5); expect(sim.state.cargo.length).toBe(1);
+    w.enter('pike'); run(0.5); w.collect(); const before = structuredClone(save.trucks.moose), b = world(parse(JSON.stringify({ ...save, fog: pack(save.fog) }))); expect(b.save.active).toBe('pike'); expect(sim.vehicles.find((v) => v.id === 'moose')!.cargo.length).toBe(1);
+    const at = b.w.where('moose')!.pos; expect(Math.hypot(at.x - before.x, at.z - before.z)).toBeLessThan(1);
+  }, 30000);
+});

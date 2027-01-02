@@ -235,7 +235,7 @@ B.m_shaker = () => { const r = rng(607), x = biquad(white(Math.round(0.09 * SR),
  */
 export function bakeSound(name: string): { rate: number; ch: Float32Array[] } {
   const d = B[name](), ch = Array.isArray(d) ? d : [d], n = ch[0].length;
-  if (/IR$|^noise$|^engine$/.test(name) || n % 2) return { rate: SR, ch };
+  if (ch.length > 1 || /IR$|^ir_|^noise$/.test(name) || n % 2) return { rate: SR, ch };
   const over = (f: number) => rmsOf(biquad(biquad(ch[0].slice(), 'hp', f, 0.54), 'hp', f, 1.3)) / (rmsOf(ch[0]) || 1);
   if (over(4000) > 0.06 || over(7000) > 0.012) return { rate: SR, ch };
   const x = ch[0], y = new Float32Array(n / 2), taps = 31, h = new Float32Array(taps); let sum = 0;

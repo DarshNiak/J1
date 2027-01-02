@@ -69,7 +69,7 @@ export class Mixer {
   cab(inside: boolean, t: number): void {
     this.cabLp.set(inside ? 950 : this.open, t); this.cabGain.set(inside ? 0.8 : 1, t); this.cabBoom.set(inside ? 4 : 0, t);
   }
-  loop(name: string, out: Out, tau = 0.05): Loop { const l = new Loop(this.ctx, name, this.bus[out], tau); this.loops.push(l); return l; }
+  loop(name: string, out: Out, tau = 0.05, plain = false): Loop { const l = new Loop(this.ctx, name, this.bus[out], tau, plain); this.loops.push(l); return l; }
   /**
    * Fire a one-shot. World sounds (spatial buses) use the 12 filtered strips, UI and music the 14 plain ones.
    * When a pool is full the least important, oldest voice is faded out in 8 ms and its strip reused.
@@ -104,16 +104,16 @@ function ceiling(): Float32Array<ArrayBuffer> {
   return c;
 }
 
-/** A looping texture. It only owns a source (and a place in the graph) while it is audible. */
+/** A looping texture. It only owns a source (and a place in the graph) while it is audible. A plain one is all around: no filter, no pan, half the cost. */
 export class Loop {
   private g: GainNode; private f: BiquadFilterNode; private p: StereoPannerNode;
   private pg: Param; private pf: Param; private pp: Param; private pr: Param | null = null;
   private src: AudioBufferSourceNode | null = null;
-  private quiet = 0;
+  private quiet = 0; private tail: AudioNode;
   get playing(): boolean { return !!this.src; }
-  constructor(private ctx: BaseAudioContext, readonly name: string, private out: AudioNode, tau: number) {
+  constructor(private ctx: BaseAudioContext, readonly name: string, private out: AudioNode, tau: number, private plain = false) {
     this.g = ctx.createGain(); this.g.gain.value = 0; this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; slow(this.f.frequency); this.f.Q.value = 0.5; this.f.frequency.value = Math.min(15000, ctx.sampleRate * 0.49); this.p = ctx.createStereoPanner();
-    this.g.connect(this.f).connect(this.p);
+    if (!plain) this.g.connect(this.f).connect(this.p); this.tail = plain ? this.g : this.p;
     this.pg = new Param(this.g.gain, tau, 0.03); this.pf = new Param(this.f.frequency, 0.06, 0.03); this.pp = new Param(this.p.pan, 0.06, 0.02, 0.01);
   }
   set(level: number, t: number, rate = 1, lp = 15000, pan = 0, tau?: number): void {
@@ -125,17 +125,18 @@ export class Loop {
         const s = (this.src = this.ctx.createBufferSource());
         s.buffer = b; s.loop = true; s.playbackRate.value = rate; s.connect(this.g);
         s.start(t, (this.name.length * 0.37 * b.duration) % b.duration);
-        this.p.connect(this.out); this.pr = new Param(s.playbackRate, 0.04, 0.003, 0.0005);
+        this.tail.connect(this.out); this.pr = new Param(s.playbackRate, 0.04, 0.003, 0.0005);
       }
     }
     if (!this.src) return;
-    this.pg.set(level, t, tau); this.pf.set(Math.min(lp, this.ctx.sampleRate * 0.49), t); this.pp.set(pan, t); this.pr!.set(rate, t);
+    this.pr!.set(rate, t); if (this.plain) { this.pg.set(level * Math.SQRT1_2, t, tau); return; } // a centred panner gives each side this much
+    this.pg.set(level, t, tau); this.pf.set(Math.min(lp, this.ctx.sampleRate * 0.49), t); this.pp.set(pan, t);
   }
   sweep(t: number): void {
     if (!this.src || t < this.quiet) return;
     this.pg.set(0, t);
     if (t < this.quiet + 0.6) return;
-    this.src.stop(); this.src.disconnect(); this.src = null; this.p.disconnect();
+    this.src.stop(); this.src.disconnect(); this.src = null; this.tail.disconnect();
   }
 }
 class Strip {

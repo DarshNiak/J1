@@ -35,12 +35,12 @@ function resonator(sec: number, direct: number, modes: number[][], echoes: numbe
 }
 const O: Record<string, () => Float32Array | Float32Array[]> = {
   // Pike: a small, even four that lives high in the revs. Short pipe, bright rasp, little knock.
-  eng_pike: () => excitation({ seed: 801, per: 480, cycles: 28, cyl: [1, 0.9, 1.05, 0.94], late: [0, 3, -2, 1], rise: 90, decay: 8, hp: 130, hpHeavy: 190, top: 3600, noise: 1.5, knock: 4200, tick: 7600 }),
+  eng_pike: () => excitation({ seed: 801, per: 480, cycles: 28, cyl: [1, 0.9, 1.05, 0.94], late: [0, 3, -2, 1], rise: 90, decay: 8, hp: 130, hpHeavy: 220, top: 3200, noise: 0.9, knock: 4200, tick: 7600 }),
   ir_pike_ex: () => resonator(0.05, 0.5, [[165, 0.03, 1.2], [290, 0.028, 1.7], [455, 0.024, 2], [690, 0.02, 2.1], [1020, 0.015, 1.7], [1540, 0.01, 1.2], [2300, 0.006, 0.7]], [[3.4, -0.3], [7.1, 0.16]], 803, 0.05, 2600),
   ir_pike_bl: () => resonator(0.03, 0.2, [[520, 0.018, 0.9], [890, 0.016, 1.1], [1420, 0.013, 1.2], [2150, 0.009, 0.9], [3100, 0.006, 0.5]], [], 804, 0.04, 3600),
   // Moose: a big slow six. Front and rear three feed one stack a little apart, so it strides rather than hums.
-  eng_moose: () => excitation({ seed: 811, per: 492, cycles: 22, cyl: [1, 0.8, 1.08, 0.86, 1.15, 0.9], late: [0, 16, -6, 10, -4, 18], rise: 70, decay: 9, hp: 78, hpHeavy: 112, top: 2100, noise: 1.15, knock: 4600, tick: 6000 }),
-  ir_moose_ex: () => resonator(0.1, 0.42, [[66, 0.06, 1.3], [108, 0.055, 1.9], [172, 0.05, 2.2], [262, 0.04, 2], [395, 0.03, 1.8], [600, 0.02, 1.4], [910, 0.013, 1]], [[8.3, -0.3], [17, 0.18], [27, -0.1]], 813, 0.05, 1300),
+  eng_moose: () => excitation({ seed: 811, per: 492, cycles: 22, cyl: [1, 0.8, 1.08, 0.86, 1.15, 0.9], late: [0, 16, -6, 10, -4, 18], rise: 70, decay: 9, hp: 95, hpHeavy: 210, top: 2600, noise: 1.0, knock: 4600, tick: 6000 }),
+  ir_moose_ex: () => resonator(0.1, 0.42, [[66, 0.05, 0.5], [108, 0.045, 0.75], [172, 0.045, 1.6], [262, 0.04, 2.2], [395, 0.032, 2.5], [600, 0.024, 2.3], [910, 0.016, 1.8], [1350, 0.01, 1.2]], [[8.3, -0.3], [17, 0.18], [27, -0.1]], 813, 0.05, 1300),
   ir_moose_bl: () => resonator(0.05, 0.22, [[230, 0.034, 1.1], [415, 0.03, 1.5], [690, 0.026, 1.7], [1080, 0.018, 1.4], [1600, 0.013, 0.9], [2300, 0.008, 0.5]], [], 814, 0.05, 2600),
 };
 const put = (name: string, n: number, f: (v: number) => Float32Array) => { FAMILIES[name] = n; for (let v = 0; v < n; v++) O[name + v] = () => f(v); };
@@ -98,7 +98,7 @@ O.shackle = () => { const r = rng(902), x = buf(0.7); for (const [t, g] of [[0.0
 
 // ---------- the valley ----------
 O.pines = () => { // the long sigh of needles: two soft bands breathing out of step
-  const { r, x, n } = loopBuf(9, 910); for (const [f, q, g, a, b] of [[520, 0.5, 0.06, 0.1, 0.5], [1450, 0.55, 0.05, 0.1, 0.7], [2700, 0.7, 0.014, 0.2, 1]]) { const w = biquad(white(n, r), 'bp', f, q, true); mix(x, mul(scale(w, g / rmsOf(w)), wobble(n, r, a, b), 0.12)); } return bed(x, 0.1); };
+  const { r, x, n } = loopBuf(9, 910); for (const [f, q, g, a, b] of [[520, 0.5, 0.06, 0.1, 0.5], [1450, 0.55, 0.05, 0.1, 0.7], [2700, 0.7, 0.014, 0.2, 1]]) { const w = biquad(white(n, r), 'bp', f, q, true); mix(x, mul(scale(w, g / rmsOf(w)), wobble(n, r, a * 2, b * 1.6), 0.62)); } return bed(x, 0.1); }; // kept even: the slow gusts are added live, so the loop never shows
 O.ridge = () => { // open hilltop: low buffeting and a faint hollow whistle that comes and goes
   const { r, x, n } = loopBuf(8, 911), w = biquad(white(n, r), 'bp', 120, 0.6, true); mix(x, mul(scale(w, 0.09 / rmsOf(w)), wobble(n, r, 0.3, 2.4), 0.1)); for (const [f, q, g] of [[430, 14, 0.022], [655, 18, 0.014]]) { const b = biquad(white(n, r), 'bp', f, q, true); mix(x, mul(scale(b, g / rmsOf(b)), wobble(n, r, 0.12, 0.6), 0)); } layer(x, r, 900, 0.5, 0.02, 0.2, 1.4, 0.1); return bed(x, 0.1); };
 O.insects = () => { const { r, x, n } = loopBuf(5, 912); for (const [f, g, rate] of [[3350, 0.5, 52], [3900, 0.35, 61]]) { const e = wobble(n, r, 0.2, 0.9); const R = Math.round(rate * 5) / 5; for (let i = 0; i < n; i++) x[i] += g * Math.sin((2 * Math.PI * f * i) / SR) * Math.max(0, Math.sin((2 * Math.PI * R * i) / SR)) ** 2 * Math.max(0, e[i] - 0.35); } scale(x, 0.1); layer(x, r, 3600, 2, 0.004, 0.3, 2, 0.1); return bed(x, 0.05); };

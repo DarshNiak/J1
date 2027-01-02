@@ -9,15 +9,15 @@ import { h, money } from './dom';
 import { section, sitePlan, staffSvg, starRow } from './drawings';
 import { lettering } from './lettering';
 
-const head = (s: string) => { const l = lettering(s); return h('h2', { class: 'sign', 'aria-label': s, style: `--ratio:${l.ratio.toFixed(3)}`, html: l.svg }); };
+export const head = (s: string) => { const l = lettering(s); return h('h2', { class: 'sign', 'aria-label': s, style: `--ratio:${l.ratio.toFixed(3)}`, html: l.svg }); };
 type Act = () => void;
 export const btn = (label: string, id: string, onclick: Act, cls = '', disabled = false) => h('button', { class: `b ${cls}`, testid: id, onclick, disabled, type: 'button' }, label);
-const back = (onclick: Act, label = 'Back') => h('button', { class: 'b-back', testid: 'btn-back', onclick, type: 'button' }, h('span', { 'aria-hidden': 'true', html: '<svg viewBox="0 0 20 20"><path d="M12 3l-7 7 7 7M5 10h13"/></svg>' }), label);
+export const back = (onclick: Act, label = 'Back') => h('button', { class: 'b-back', testid: 'btn-back', onclick, type: 'button' }, h('span', { 'aria-hidden': 'true', html: '<svg viewBox="0 0 20 20"><path d="M12 3l-7 7 7 7M5 10h13"/></svg>' }), label);
 const radioLog = (lines: Line[]) => h('div', { class: 'log' }, lines.map((l) => h('p', { style: `--tape:${CAST[l.who].tape}` }, h('b', {}, l.name ?? CAST[l.who].name), l.text)));
 const purse = (s: Save) => h('div', { class: 'purse' }, h('b', { testid: 'cash' }, money(s.cash)), h('span', { testid: 'reputation' }, tier(s.rep).name));
 
 // ---------- title ----------
-export function titleScreen(s: Save, a: { go: Act; fresh: Act; sandbox: Act; settings: Act }): HTMLElement {
+export function titleScreen(s: Save, a: { go: Act; fresh: Act; sandbox: Act; settings: Act; offroad: Act }): HTMLElement {
   const words = TITLE.split(' '), cols = words.map((w) => lettering(w));
   // every word is set to the same measure, like a painted sign
   const word = h('h1', { class: 'wordmark', 'aria-label': TITLE }, h('span', { class: 'wm-staff', html: staffSvg(cols.length * 6) }), h('span', { class: 'wm-words' }, cols.map((c) => h('span', { html: c.svg, style: `aspect-ratio:${c.ratio.toFixed(3)}` }))));
@@ -26,7 +26,7 @@ export function titleScreen(s: Save, a: { go: Act; fresh: Act; sandbox: Act; set
     word,
     h('nav', { class: 'title-nav' },
       h('button', { class: 'b go big', testid: 'btn-continue', onclick: a.go, type: 'button' }, s.started ? 'Carry on' : 'Start work', s.started ? h('small', {}, next ? next.title : 'All jobs done') : null),
-      btn('Free dig', 'btn-sandbox', a.sandbox), btn('Settings', 'btn-settings', a.settings), s.started ? btn('New career', 'btn-new', a.fresh, 'quiet') : null),
+      btn('Free dig', 'btn-sandbox', a.sandbox), btn('Settings', 'btn-settings', a.settings), btn('Off-road', 'btn-mode-road', a.offroad), s.started ? btn('New career', 'btn-new', a.fresh, 'quiet') : null),
     h('p', { class: 'studio', 'aria-label': STUDIO_LONG }, h('b', {}, STUDIO), STUDIO_LONG));
 }
 
@@ -126,7 +126,7 @@ export function garageScreen(s: Save, tab: GarageTab, a: { back: Act; tab: (t: G
 }
 
 // ---------- settings ----------
-export function settingsScreen(s: Settings, touch: boolean, a: { back: Act; change: () => void; test: Act | null; erase: Act }): HTMLElement {
+export function settingsScreen(s: Settings, touch: boolean, a: { back: Act; change: () => void; test: Act | null; erase: Act }, road = false): HTMLElement {
   const seg = <T extends string>(label: string, id: string, opts: [T, string][], get: () => T, set: (v: T) => void, note = '') => {
     const box = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label });
     const draw = () => box.replaceChildren(...opts.map(([v, n]) => h('button', { type: 'button', role: 'radio', testid: `set-${id}-${v}`, 'aria-checked': get() === v ? 'true' : 'false', onclick: () => { set(v); draw(); a.change(); } }, n)));
@@ -142,18 +142,18 @@ export function settingsScreen(s: Settings, touch: boolean, a: { back: Act; chan
     h('header', { class: 'bar' }, back(a.back), head('Settings')),
     h('div', { class: 'cols' },
       h('section', {}, h('h3', {}, 'Controls'),
-        seg('Backhoe sticks', 'pattern', [['excavator', 'Excavator'], ['backhoe', 'Backhoe']], () => i.pattern, (x) => { i.pattern = x; }, 'Which stick runs the boom'),
-        yes('Flip boom up and down', 'invert', () => i.invertBoom, (x) => { i.invertBoom = x; }),
+        road ? null : seg('Backhoe sticks', 'pattern', [['excavator', 'Excavator'], ['backhoe', 'Backhoe']], () => i.pattern, (x) => { i.pattern = x; }, 'Which stick runs the boom'),
+        road ? null : yes('Flip boom up and down', 'invert', () => i.invertBoom, (x) => { i.invertBoom = x; }),
         touch ? seg('Steering', 'steering', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], () => i.steering, (x) => { i.steering = x; }) : null,
         touch ? yes('Left handed', 'left', () => i.leftHanded, (x) => { i.leftHanded = x; }) : null,
         touch ? slide('Control size', 'size', 0.7, 1.4, () => i.size, (x) => { i.size = x; }) : null,
         touch ? yes('Vibration', 'haptics', () => i.haptics, (x) => { i.haptics = x; }) : null,
         yes('Coaching tips', 'tips', () => s.tips, (x) => { s.tips = x; })),
       h('section', {}, h('h3', {}, 'Sound'),
-        slide('Everything', 'master', 0, 1, () => v.master, (x) => { v.master = x; }), slide('Engine and hydraulics', 'machine', 0, 1, () => v.machine, (x) => { v.machine = x; }),
-        slide('Digging and knocks', 'effects', 0, 1, () => v.effects, (x) => { v.effects = x; }), slide('Birds and weather', 'ambience', 0, 1, () => v.ambience, (x) => { v.ambience = x; }), slide('Music', 'music', 0, 1, () => v.music, (x) => { v.music = x; }),
+        slide('Everything', 'master', 0, 1, () => v.master, (x) => { v.master = x; }), slide(road ? 'Engine' : 'Engine and hydraulics', 'machine', 0, 1, () => v.machine, (x) => { v.machine = x; }),
+        slide(road ? 'Mud, water and knocks' : 'Digging and knocks', 'effects', 0, 1, () => v.effects, (x) => { v.effects = x; }), slide('Birds and weather', 'ambience', 0, 1, () => v.ambience, (x) => { v.ambience = x; }), slide('Music', 'music', 0, 1, () => v.music, (x) => { v.music = x; }),
         h('h3', {}, 'Picture'), seg('Detail', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => s.quality, (x) => { s.quality = x; }, 'Lower it if the game stutters'),
-        h('div', { class: 'opt' }, h('div', {}, h('b', {}, 'Phone test'), h('span', {}, a.test ? 'Half a minute of heavy work, then a card to screenshot. Nothing is sent anywhere.' : 'Run it from the title screen, not in the middle of a job.')), a.test ? btn('Run it', 'btn-phonetest', a.test) : null),
+        road ? null : h('div', { class: 'opt' }, h('div', {}, h('b', {}, 'Phone test'), h('span', {}, a.test ? 'Half a minute of heavy work, then a card to screenshot. Nothing is sent anywhere.' : 'Run it from the title screen, not in the middle of a job.')), a.test ? btn('Run it', 'btn-phonetest', a.test) : null),
         h('h3', {}, 'Save'), h('div', { class: 'opt' }, h('div', {}, h('b', {}, 'Erase this career'), h('span', {}, 'Settings are kept')), btn('Erase', 'btn-erase', a.erase, 'bad')))));
 }
 

@@ -68,7 +68,7 @@ export function createGame(d: Deps): Game {
   }
   function title() {
     menuScene(() => show(titleScreen(save, {
-      go: () => { sound('open'); save.started = true; persist(); board(); }, sandbox: () => show(sandboxScreen({ back: title, go: startSandbox }), title), settings: () => settings(title),
+      go: () => { sound('open'); save.started = true; persist(); board(); }, sandbox: () => show(sandboxScreen({ back: title, go: startSandbox }), title), settings: () => settings(title), offroad: () => { persist(); location.hash = '#offroad'; location.reload(); },
       fresh: () => show(dialog('dialog-new', 'Start over?', ['Your money, stars and machine go back to day one. This cannot be undone.'], [btn('Start a new career', 'btn-confirm-new', () => { save = resetSave(save); save.started = true; applyMachine(); persist(); selected = ''; board(); }, 'bad'), btn('Keep this one', 'btn-cancel', title, '')]), title),
     })));
   }
