@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1d1a14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Backhoe Simulator</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#1d1a14;color:#fff;font-family:system-ui,sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#view{position:fixed;inset:0;width:100%;height:100%;display:block}#controls,#ui{position:fixed;inset:0;pointer-events:none}#controls{z-index:10}#ui{z-index:20}html.ios-full,html.ios-full body{height:var(--app-h)}html.ios-full :is(#view,#controls,#ui,#load){bottom:auto!important;height:var(--app-h)!important}#load{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#1d1a14;font-size:18px;text-align:center}#load i{width:180px;height:10px;background:repeating-linear-gradient(-45deg,#f5b301 0 12px,#1d1a14 12px 24px);background-size:33.94px 100%;animation:go 1s linear infinite}@keyframes go{to{background-position:33.94px 0}}@media (prefers-reduced-motion:reduce){#load i{animation-duration:6s}}</style>
+<script>addEventListener('error',function(e){var s=document.querySelector('#load span');if(s&&e.target.tagName==='SCRIPT')s.textContent='The game did not load. Check your connection and try again.'},true);
+// iPhone home-screen apps, as in Rooftop Acres: with the translucent status bar iOS can report the page one status bar shorter than the
+// screen and cut everything off there. So size the page and its layers to the real screen, and look again, because iOS settles late.
+(function(){if(navigator.standalone!==true)return;var de=document.documentElement,last=-1;
+function fit(){var a=screen.width,b=screen.height,full=innerHeight>innerWidth?Math.max(a,b):Math.min(a,b),gap=full-innerHeight,h=gap>=0&&gap<=80?full:0;de.classList.toggle('ios-full',h>0);if(h)de.style.setProperty('--app-h',h+'px');else de.style.removeProperty('--app-h');var tell=last>=0&&h!==last;last=h;if(tell)dispatchEvent(new Event('resize'))}
+fit();addEventListener('resize',fit);addEventListener('orientationchange',function(){setTimeout(fit,300)});addEventListener('pageshow',fit);document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(fit,100)});[250,1000,2500].forEach(function(t){setTimeout(fit,t)})})()</script>
+</head>
+<body><canvas id="view"></canvas><div id="controls"></div><div id="ui"></div><div id="load" role="status"><i></i><span>Loading the game</span></div>
+<script type="module" src="/src/main.ts"></script></body></html>
