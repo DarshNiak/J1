@@ -4,18 +4,18 @@ import { bakeCatch, bakeCrank, bakeEngine, bakeShutdown, blockIR, exhaustIR } fr
 
 type Recipe = () => Float32Array | Float32Array[];
 export const B: Record<string, Recipe> = {};
-const loopBuf = (sec: number, seed: number) => ({ r: rng(seed), x: buf(sec), n: Math.round(sec * SR) });
+export const loopBuf = (sec: number, seed: number) => ({ r: rng(seed), x: buf(sec), n: Math.round(sec * SR) });
 
 // ---------- granular soil textures ----------
 /** rate grains/s, f range Hz, decay s range, pow = how rare the big ones are */
-function grains(x: Float32Array, r: Rng, rate: number, f: [number, number], d: [number, number], pow: number, amp: number, noisy = 0.5, glide = 1): void {
+export function grains(x: Float32Array, r: Rng, rate: number, f: [number, number], d: [number, number], pow: number, amp: number, noisy = 0.5, glide = 1): void {
   const c = Math.round((x.length / SR) * rate);
   for (let i = 0; i < c; i++) {
     const at = Math.floor(r() * x.length), a = amp * r() ** pow, fr = logRange(r, f[0], f[1]), de = range(r, d[0], d[1]);
     if (r() < noisy) burst(x, at, de, a * 1.6, fr * 1.3, r, true, 0.0004); else ping(x, at, fr, de, a, true, glide);
   }
 }
-function layer(x: Float32Array, r: Rng, f: number, q: number, rms: number, lo = 0, hi = 0, floor = 0.3): void {
+export function layer(x: Float32Array, r: Rng, f: number, q: number, rms: number, lo = 0, hi = 0, floor = 0.3): void {
   const w = biquad(white(x.length, r), 'bp', f, q, true);
   if (hi) mul(w, wobble(x.length, r, lo, hi), floor);
   mix(x, scale(w, rms / rmsOf(w)));
@@ -68,7 +68,7 @@ B.crank = bakeCrank; B.catch = bakeCatch; B.shutdown = bakeShutdown; B.engine = 
 B.noise = () => bed(white(2 * SR, rng(9)), 0.2);
 
 // ---------- one-shots ----------
-function modal(sec: number, seed: number, modes: number[][], o: { thud?: number; click?: number; grit?: number; lp?: number; spread?: number } = {}): Float32Array {
+export function modal(sec: number, seed: number, modes: number[][], o: { thud?: number; click?: number; grit?: number; lp?: number; spread?: number } = {}): Float32Array {
   const r = rng(seed), x = buf(sec), at = 16;
   for (const [f, d, g] of modes) { const fr = f * range(r, 1 - (o.spread ?? 0.03), 1 + (o.spread ?? 0.03)); ping(x, at, fr, d * range(r, 0.85, 1.15), g * range(r, 0.8, 1.2)); }
   if (o.thud) { ping(x, at, 120, 0.16, o.thud, false, 0.45); ping(x, at, 215, 0.08, o.thud * 0.6, false, 0.6); burst(x, at, 0.09, o.thud * 1.3, 380, r, false, 0.001); }
@@ -80,7 +80,7 @@ function modal(sec: number, seed: number, modes: number[][], o: { thud?: number;
 const variants = (name: string, f: (v: number) => Float32Array, n = 2) => { for (let v = 0; v < n; v++) B[name + v] = () => f(v); };
 variants('hit_steel', (v) => modal(0.8, 200 + v, [[172, 0.3, 0.6], [318, 0.42, 0.55], [527, 0.5, 0.5], [874, 0.42, 0.4], [1432, 0.3, 0.3], [2260, 0.2, 0.2], [3350, 0.12, 0.12]], { thud: 0.35, click: 0.5 }), 3);
 /** Band of noise with its own attack and decay: the part of a hit a phone speaker can show. */
-function thwack(x: Float32Array, r: Rng, t: number, f: number, q: number, attack: number, decay: number, g: number): void {
+export function thwack(x: Float32Array, r: Rng, t: number, f: number, q: number, attack: number, decay: number, g: number): void {
   const n = Math.round((attack + decay) * SR), w = biquad(white(n, r), 'bp', f, q), at = Math.round(t * SR), k = g / (rmsOf(w) || 1) / 3;
   for (let i = 0; i < n && at + i < x.length; i++) { const u = i / SR; x[at + i] += w[i] * k * Math.min(1, u / attack) * Math.exp((-6.9 * Math.max(0, u - attack)) / decay); }
 }
@@ -157,7 +157,7 @@ B.rain = () => { const { r, x } = loopBuf(4, 406); layer(x, r, 3800, 0.4, 0.06);
 B.rain_roof = () => { const { r, x } = loopBuf(4, 407); layer(x, r, 700, 0.5, 0.03); grains(x, r, 170, [320, 1900], [0.008, 0.03], 2.5, 0.5, 0.35); return bed(x, 0.1); };
 B.quarry_hum = () => { const { r, x, n } = loopBuf(6, 408); layer(x, r, 110, 0.8, 0.08, 0.3, 2, 0.5); for (const f of [50, 100, 149, 201, 298]) for (let i = 0; i < n; i++) x[i] += 0.02 * Math.sin((2 * Math.PI * Math.round(f * 6) * i) / n); layer(x, r, 620, 0.7, 0.03, 4, 8, 0.1); return bed(x); };
 /** Chirp helper: notes of [start s, length s, f0, f1, amp], sine with soft envelope and optional trill depth/rate. */
-function chirps(sec: number, notes: number[][], h2 = 0.15): Float32Array {
+export function chirps(sec: number, notes: number[][], h2 = 0.15): Float32Array {
   const x = buf(sec);
   for (const [t, d, f0, f1, a, vd = 0, vr = 0] of notes) { const at = Math.round(t * SR), len = Math.round(d * SR); let p = 0; for (let i = 0; i < len && at + i < x.length; i++) { const u = i / len, f = f0 * (f1 / f0) ** u * (1 + vd * Math.sin(2 * Math.PI * vr * (i / SR))); p += (2 * Math.PI * f) / SR; x[at + i] += a * Math.sin(Math.PI * u) ** 0.7 * (Math.sin(p) + h2 * Math.sin(2 * p)); } }
   return shot(x, 0.8);
@@ -166,13 +166,13 @@ B.bird0 = () => chirps(1.5, [[0, 0.12, 3200, 2700, 0.8], [0.18, 0.1, 3600, 3000,
 B.bird1 = () => chirps(1.2, [0, 1, 2, 3, 4].map((i) => [i * 0.2, 0.09, 4400, 3300, 0.5 + i * 0.1]));
 B.bird2 = () => chirps(1.6, [[0, 0.28, 2350, 2300, 1], [0.38, 0.3, 1960, 1930, 0.9], [0.9, 0.2, 2600, 2400, 0.6], [1.15, 0.3, 2100, 2000, 0.6]], 0.08);
 B.bird3 = () => { const r = rng(415), a: number[][] = []; for (let i = 0; i < 16; i++) a.push([i * 0.11, range(r, 0.05, 0.1), logRange(r, 2600, 5200), logRange(r, 2600, 5200), range(r, 0.4, 1)]); return chirps(2, a); };
-function voice(sec: number, seed: number, f: (t: number) => number, env: (t: number) => number, form: number[][], rough = 0.1): Float32Array {
+export function voice(sec: number, seed: number, f: (t: number) => number, env: (t: number) => number, form: number[][], rough = 0.1): Float32Array {
   const r = rng(seed), src = buf(sec), x = buf(sec); let p = 0;
   for (let i = 0; i < src.length; i++) { const t = i / SR; p += f(t) / SR; p -= Math.floor(p); src[i] = ((1 - p) ** 2.2 - 0.3 + (r() - 0.5) * rough * 2) * env(t); }
   for (const [fr, q, g] of form) mix(x, biquad(src.slice(), 'bp', fr, q), g);
   return shot(x, 0.8, 0.05);
 }
-const hump = (a: number, b: number, c: number) => (t: number) => clamp(t / a) * (t > b ? Math.exp(-(t - b) * c) : 1);
+export const hump = (a: number, b: number, c: number) => (t: number) => clamp(t / a) * (t > b ? Math.exp(-(t - b) * c) : 1);
 B.gull = () => { const y = buf(1.9); for (const [t, l, g] of [[0, 0.42, 1], [0.5, 0.34, 0.9], [0.92, 0.3, 0.8], [1.3, 0.3, 0.6]]) mix(y, voice(l, 421, (s) => 820 + 560 * Math.sin(clamp(s / l) * 2.6) , hump(0.03, l - 0.1, 30), [[1500, 3, 1], [2600, 4, 0.8]], 0.15), g, Math.round(t * SR)); return shot(y, 0.8); };
 B.crow = () => { const y = buf(1.5); for (const t of [0, 0.42, 0.84]) mix(y, voice(0.3, 422, (s) => 410 - 190 * s, hump(0.02, 0.17, 28), [[1150, 3, 1], [1900, 4, 0.7]], 0.9), 1, Math.round(t * SR)); return shot(y, 0.8); };
 B.rooster = () => { const y = buf(2.2); for (const [t, l, f0, f1] of [[0, 0.2, 560, 680], [0.26, 0.16, 720, 760], [0.48, 0.26, 860, 940], [0.78, 1.15, 1000, 560]]) mix(y, voice(l, 423, (s) => f0 + (f1 - f0) * (s / l) ** 1.6, hump(0.03, l - 0.12, 25), [[1300, 2, 1], [2500, 3, 0.6]], 0.35), 1, Math.round(t * SR)); return shot(y, 0.8); };
@@ -187,7 +187,7 @@ B.breaker = () => { const r = rng(433), x = buf(2.6); for (let t = 0.05; t < 2.1
 B.drip = () => chirps(0.1, [[0, 0.05, 900, 1700, 1]], 0);
 
 // ---------- interface ----------
-function notes(sec: number, list: number[][], bright = 0.3): Float32Array {
+export function notes(sec: number, list: number[][], bright = 0.3): Float32Array {
   const x = buf(sec);
   for (const [t, f, d, g] of list) { const at = Math.round(t * SR); ping(x, at, f, d, g); ping(x, at, f * 2, d * 0.6, g * bright); ping(x, at, f * 3, d * 0.35, g * bright * 0.5); }
   return shot(x, 0.8, 0.03);
@@ -209,7 +209,7 @@ B.ui_radio = () => { // squelch tail, two-tone chirp, squelch
   return shot(biquad(x, 'hp', 400), 0.8, 0.02); };
 
 // ---------- instruments (root pitches in MUSIC_ROOT) ----------
-function string(f: number, sec: number, seed: number, damp: number, bright: number): Float32Array { // Karplus-Strong with fractional tuning
+export function string(f: number, sec: number, seed: number, damp: number, bright: number): Float32Array { // Karplus-Strong with fractional tuning
   const r = rng(seed), x = buf(sec), per = SR / f - 0.5, N = Math.floor(per), fr = per - N, d = new Float32Array(N + 1);
   const ex = biquad(white(N + 1, r), 'lp', bright, 0.6); for (let i = 0; i <= N; i++) d[i] = ex[i];
   const pick = Math.floor(N * 0.18); for (let i = N; i >= pick; i--) d[i] -= d[i - pick] * 0.7;

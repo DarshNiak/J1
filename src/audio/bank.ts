@@ -25,6 +25,9 @@ const RARE = ['water', 'buzz', 'crank'];
 /** Wanted on every site, in the order they are likely to be heard. */
 export const CORE_SET = SOUND_NAMES.filter((n) => !PLACE_SET.includes(n) && !SOIL_SET.includes(n) && !RARE.includes(n) && !TOOL_SETS.breaker.includes(n) && !TOOL_SETS.forks.includes(n)).sort((a, c) => +c.startsWith('ui_') - +a.startsWith('ui_'));
 const VARIANTS: Record<string, number> = {};
+let makeWorker = (): Worker => new Baker();
+/** Another mode brings its own recipes: they are already in B on this side, and its worker knows them too. `families` are the numbered variants. */
+export function extendBank(maker: () => Worker, families: Record<string, number>): void { makeWorker = maker; Object.assign(VARIANTS, families); }
 for (const k of SOUND_NAMES) { const m = /^(hit_\w+?|glass|clod|bed_boom|blow_\w+?|crack|timber_creak|setdown_wood|rack_clank)(\d)$/.exec(k); if (m) VARIANTS[m[1]] = Math.max(VARIANTS[m[1]] ?? 0, +m[2] + 1); }
 
 const done = new Map<string, AudioBuffer>();
@@ -55,7 +58,7 @@ export function prebake(names: string[]): void {
   if (typeof window === 'undefined') return;
   if (worker === undefined) {
     try {
-      const w = (worker = new Baker());
+      const w = (worker = makeWorker());
       w.onmessage = (e: MessageEvent<{ name: string; rate: number; ch: Float32Array[] }>) => { if (asked.has(e.data.name) && !done.has(e.data.name)) keep(e.data.name, e.data.rate, e.data.ch); };
       w.onerror = () => { if (worker !== w) return; worker = null; w.terminate(); for (const n of asked) if (!done.has(n)) queue.push(n); kick(); }; // no workers here: slices on the main thread
     } catch { worker = null; }

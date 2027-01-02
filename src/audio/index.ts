@@ -4,6 +4,7 @@ import { CORE_SET, prebake } from './bank';
 import { Machine } from './machine';
 import { DEFAULTS, Mixer, type Volumes } from './mixer';
 import { Music } from './music';
+import { Session } from './session';
 import { World } from './world';
 
 const UI_GAIN: Record<string, number> = { tap: 0.16, open: 0.17, close: 0.16, buy: 0.26, error: 0.24, success: 0.27, levelup: 0.32, star: 0.24, radio: 0.17, swap: 0.34 };
@@ -20,17 +21,12 @@ class Rig {
   drop(): void { for (const f of this.offs) f(); }
 }
 
-/** Phones get bigger audio blocks (fewer wake-ups) and, off iOS, a 32 kHz graph: the samples hold nothing above 16 kHz, and it saves a third of the work. */
-function contextOptions(): AudioContextOptions {
-  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  return { latencyHint: touch ? 'balanced' : 'interactive', ...(touch && !apple ? { sampleRate: 32000 } : {}) };
-}
 /** `offline` lets the tests drive the real graph through an OfflineAudioContext. */
 export function createAudio(bus: Bus, offline?: BaseAudioContext): AudioSys {
   const vol: Volumes = { ...DEFAULTS };
-  let scene: 'menu' | 'job' | 'paused' = 'menu', site: SiteDef | undefined, rig: Rig | null = null, live: AudioContext | null = null;
-  let place = '', acc = 0, grace = 0, fresh = false, lastSuccess = -9, clock = 0, stuckAt = 0, stuckSince = 0;
-  const playing = () => !!rig && (!!offline || live!.state === 'running');
+  let scene: 'menu' | 'job' | 'paused' = 'menu', site: SiteDef | undefined, rig: Rig | null = null;
+  let place = '', acc = 0, grace = 0, fresh = false, lastSuccess = -9, clock = 0;
+  const playing = () => !!rig && (!!offline || session!.running);
 
   function build(ctx: BaseAudioContext): void {
     rig?.drop(); rig = new Rig(ctx, bus); fresh = true;
@@ -53,34 +49,11 @@ export function createAudio(bus: Bus, offline?: BaseAudioContext): AudioSys {
   bus.on('jobStart', settle);
   prebake(FIRST);
 
-  function wake(): void {
-    if (!live || live.state === 'running' || live.state === 'closed') return;
-    live.resume().catch(() => { /* needs a gesture: the next tap calls unlock again */ }); // also covers iOS 'interrupted'
-  }
-  if (!offline && typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => { if (document.hidden) live?.suspend().catch(() => {}); else wake(); });
-    addEventListener('pageshow', wake); addEventListener('focus', wake);
-  }
+  const session = offline ? null : new Session((c) => { build(c); prebake(CORE_SET); }, () => { rig = null; });
   if (offline) build(offline);
 
   return {
-    unlock() {
-      if (offline) return;
-      if (live && live.state === 'running') { // after a call iOS can report 'running' with a frozen clock: start again
-        const now = performance.now();
-        if (live.currentTime !== stuckAt) { stuckAt = live.currentTime; stuckSince = now; return; }
-        if (now - stuckSince < 1500) return;
-        const dead = live; live = null; dead.close().catch(() => {});
-      }
-      if (!live || live.state === 'closed') {
-        const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!Ctx) return;
-        try { live = new Ctx(contextOptions()); build(live); } catch (e) { console.warn('audio unavailable', e); live = null; rig = null; return; }
-        const s = live.createBufferSource(); s.buffer = live.createBuffer(1, 1, 22050); s.connect(live.destination); s.start(); // the gesture-time sound older iOS wants
-        prebake(CORE_SET);
-      }
-      wake();
-    },
+    unlock() { session?.unlock(); },
     update(dt: number, sim: Sim, c: Controls, camera: CameraMode, listener?: Listener) {
       clock += dt; grace -= dt;
       if (!playing()) return;
