@@ -11,7 +11,11 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg">
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#1d1a14;color:#fff;font-family:system-ui,sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#view{position:fixed;inset:0;width:100%;height:100%;display:block}#controls,#ui{position:fixed;inset:0;pointer-events:none}#controls{z-index:10}#ui{z-index:20}#load{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#1d1a14;font-size:18px;text-align:center}#load i{width:180px;height:10px;background:repeating-linear-gradient(-45deg,#f5b301 0 12px,#1d1a14 12px 24px);background-size:33.94px 100%;animation:go 1s linear infinite}@keyframes go{to{background-position:33.94px 0}}@media (prefers-reduced-motion:reduce){#load i{animation-duration:6s}}</style>
-<script>addEventListener('error',function(e){var s=document.querySelector('#load span');if(s&&e.target.tagName==='SCRIPT')s.textContent='The game did not load. Check your connection and try again.'},true)</script>
+<script>addEventListener('error',function(e){var s=document.querySelector('#load span');if(s&&e.target.tagName==='SCRIPT')s.textContent='The game did not load. Check your connection and try again.'},true);
+// Home-screen apps on iPhone can report a page shorter than the screen by the height of the status bar. Let the picture fill the rest; the controls stay inside the reported page.
+(function(){var n=navigator,app=n.standalone||matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;if(!app||!/iPhone|iPad|Macintosh/.test(n.userAgent)||!n.maxTouchPoints)return;
+function fit(){var v=document.getElementById('view'),a=screen.width,b=screen.height,H=innerHeight>innerWidth?Math.max(a,b):Math.min(a,b),gap=H-innerHeight;if(v)v.style.height=gap>0&&gap<90?H+'px':''}
+addEventListener('resize',fit);addEventListener('orientationchange',function(){setTimeout(fit,200)});document.addEventListener('DOMContentLoaded',fit)})()</script>
 </head>
 <body><canvas id="view"></canvas><div id="controls"></div><div id="ui"></div><div id="load" role="status"><i></i><span>Loading the game</span></div>
 <script type="module" src="/src/main.ts"></script></body></html>

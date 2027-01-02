@@ -10,7 +10,7 @@ import type { Rig } from './trucks';
 
 const N = 260, WH = 6, C = 3, v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), s3 = new THREE.Vector3(), tc = new THREE.Color(), rnd = Math.random;
 /** Tread prints: a ribbon per wheel laid on the live ground, darker and sharper the softer it is. */
-class Treads {
+export class Treads {
   mesh: THREE.Mesh; private p = new Float32Array(N * C * WH * 3); private a = new Float32Array(N * C * WH * 4); private head = new Int32Array(WH); private last = Array.from({ length: WH }, () => new THREE.Vector3(1e9, 0, 0)); private dist = new Float32Array(WH); private live = new Uint8Array(WH);
   constructor(land: Land) {
     const ix: number[] = [], per = N * C; for (let k = 0; k < WH; k++) for (let s = 0; s < N; s++) for (let c = 0; c < C - 1; c++) { const a = k * per + s * C + c, b = k * per + ((s + 1) % N) * C + c; ix.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aT', new THREE.BufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage)); g.setIndex(ix);
@@ -21,8 +21,10 @@ class Treads {
   update(sim: OffSim, rig: Rig) {
     const s = sim.state; let ch = false; const P = this.mesh.geometry.attributes.position as THREE.BufferAttribute, A = this.mesh.geometry.attributes.aT as THREE.BufferAttribute; for (let i = 0; i < s.wheels.length; i++) {
       const W = s.wheels[i], p = rig.worldWheels[i], L = this.last[i], d = Math.hypot(p.x - L.x, p.z - L.z); if (d < 0.25) continue; if (d > 1.6) { L.copy(p); this.live[i] = 0; continue; } const ax = s.spec.axles[i >> 1], hard = W.surface === 'asphalt' || W.surface === 'concrete' || W.surface === 'rock'; this.dist[i] += d;
-      const on = !W.contact || W.water > 0.15 ? 0 : hard ? Math.max(0, s.mudOn - 0.25) * 0.9 : W.surface === 'gravel' ? 0.25 : clamp(0.5 + W.sink * 5 + Math.abs(W.slip) * 0.3); w.set(p.z - L.z, 0, -(p.x - L.x)).multiplyScalar(ax.width * 0.47 / d); const h = this.head[i], o0 = (i * N + h) * C;
-      for (let c = 0; c < C; c++) { const t = c - 1, o = o0 + c; this.p[o * 3] = p.x + w.x * t; this.p[o * 3 + 1] = 0; this.p[o * 3 + 2] = p.z + w.z * t; this.a[o * 4] = t; this.a[o * 4 + 1] = this.dist[i]; this.a[o * 4 + 2] = 3.2 / ax.radius; this.a[o * 4 + 3] = this.live[i] ? on : 0; const e = (i * N + (h + 1) % N) * C + c; this.a[e * 4 + 3] = 0; } this.live[i] = 1; L.copy(p); this.head[i] = (h + 1) % N; P.addUpdateRange(o0 * 3, C * 3); A.addUpdateRange(o0 * 4, C * 4); A.addUpdateRange((i * N + (h + 1) % N) * C * 4, C * 4); ch = true; }
+      const on = !W.contact || W.water > 0.15 ? 0 : hard ? Math.max(0, s.mudOn - 0.25) * 0.9 : W.surface === 'gravel' ? 0.25 : clamp(0.5 + W.sink * 5 + Math.abs(W.slip) * 0.3); w.set(p.z - L.z, 0, -(p.x - L.x)).multiplyScalar(ax.width * 0.47 / d); if (!this.live[i]) this.head[i] = (this.head[i] + 1) % N; // a new print: leave the closed end of the old one where it is
+      // The strip is a ring. Behind the newest point comes a clear copy of it, then a clear point before the oldest print: no visible piece ever spans the gap.
+      const h = this.head[i], o0 = (i * N + h) * C, e0 = (i * N + (h + 1) % N) * C, f0 = (i * N + (h + 2) % N) * C;
+      for (let c = 0; c < C; c++) { const t = c - 1, o = o0 + c; this.p[o * 3] = p.x + w.x * t; this.p[o * 3 + 1] = 0; this.p[o * 3 + 2] = p.z + w.z * t; this.a[o * 4] = t; this.a[o * 4 + 1] = this.dist[i]; this.a[o * 4 + 2] = 3.2 / ax.radius; this.a[o * 4 + 3] = this.live[i] ? on : 0; const e = e0 + c; for (let k = 0; k < 3; k++) { this.p[e * 3 + k] = this.p[o * 3 + k]; this.a[e * 4 + k] = this.a[o * 4 + k]; } this.a[e * 4 + 3] = 0; this.a[(f0 + c) * 4 + 3] = 0; } this.live[i] = 1; L.copy(p); this.head[i] = (h + 1) % N; for (const b of [o0, e0, f0]) { P.addUpdateRange(b * 3, C * 3); A.addUpdateRange(b * 4, C * 4); } ch = true; }
     if (ch) { P.needsUpdate = A.needsUpdate = true; }
   }
 }
