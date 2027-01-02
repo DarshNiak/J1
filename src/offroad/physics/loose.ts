@@ -7,13 +7,15 @@ import { TC, TM } from './patch';
 import type { Rig } from './rig';
 import { SLOTS } from './solver';
 
-const G = 9.81, HC = Math.SQRT1_2;
+/** Collision groups, member bits << 16 | bits it meets: 1 ground, 2 things, 4 vehicles. */
+const GROUND = 0x10002, THING = 0x20007, GHOST = 0x40002;
+const NT = TC / 2, G = 9.81, HC = Math.SQRT1_2;
 interface Item { s: PropState; rb: RAPIER.RigidBody; dyn: boolean; mass: number; r: number; rig: Rig | null; at: [number, number, number]; turn: boolean; lx: number; lz: number; live: boolean; cy: number }
 interface Ghost { rig: Rig; rb: RAPIER.RigidBody; cols: RAPIER.Collider[]; wheel: number[]; spec: unknown }
 const W = new Float64Array(3), U = new Float64Array(6);
 export class Loose {
   static ready(): Promise<void> { return RAPIER.init(); }
-  states: PropState[] = []; list: Item[] = []; private world!: RAPIER.World; private floor!: RAPIER.RigidBody; private tiles = new Map<number, RAPIER.Collider>(); private byCol = new Map<number, Item>(); private ghosts: Ghost[] = []; private buf = new Float32Array((TC + 1) ** 2);
+  states: PropState[] = []; list: Item[] = []; private world!: RAPIER.World; private floor!: RAPIER.RigidBody; private tiles = new Map<number, RAPIER.Collider>(); private byCol = new Map<number, Item>(); private ghosts: Ghost[] = []; private buf = new Float32Array((NT + 1) ** 2);
   strainNow = 0; private lv = new Float64Array(3); private felt = new Float64Array([0, G, 0]); private busy = false; private tick = 0; private tmp: V3 = { x: 0, y: 0, z: 0 }; private tq = { x: 0, y: 0, z: 0, w: 1 };
   constructor(private sim: OffSimImpl, private off: OffBus) {}
   load(r: Region): void {
@@ -24,8 +26,8 @@ export class Loose {
     if (y === undefined) { let hi = -1e9, sum = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const h = this.sim.patch.heightAt(def.x + c * hx * a + s * hz * b, def.z - s * hx * a + c * hz * b); hi = Math.max(hi, h); sum += h / 9; } y = dyn ? hi + 0.02 : sum; }
     const quat = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, st: PropState = { def, pos: { x: def.x, y, z: def.z }, quat, loadVolume: 0, loadMass: 0 };
     const rb = this.world.createRigidBody((dyn ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed()).setTranslation(def.x, y, def.z).setRotation(quat).setLinearDamping(0.05).setAngularDamping(k.shape === 'box' ? 0.2 : k.shape === 'cyl' ? 6 : 1.5));
-    const it: Item = { s: st, rb, dyn, mass: k.mass, r: Math.hypot(hx, hy, hz), rig: null, at: [0, 0, 0], turn: false, lx: 0, lz: 0, live: true, cy: hy }, put = (d: RAPIER.ColliderDesc) => { const q = this.world.createCollider(d.setFriction(0.6).setRestitution(0.02).setDensity(0), rb); this.byCol.set(q.handle, it); };
-    if (k.shape === 'cyl') { put(RAPIER.ColliderDesc.capsule(Math.max(0.01, hx - hy), hy).setRotation({ x: 0, y: 0, z: HC, w: HC }).setTranslation(0, hy, 0)); } else if (k.shape === 'ball') put(RAPIER.ColliderDesc.ball(hy).setTranslation(0, hy, 0)); else if (def.kind === 'sign') put(RAPIER.ColliderDesc.cuboid(0.06, hy, 0.05).setTranslation(0, hy, 0)); else put(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(0, hy, 0));
+    const it: Item = { s: st, rb, dyn, mass: k.mass, r: Math.hypot(hx, hy, hz), rig: null, at: [0, 0, 0], turn: false, lx: 0, lz: 0, live: true, cy: hy }, put = (d: RAPIER.ColliderDesc, grp = THING) => { const q = this.world.createCollider(d.setFriction(0.6).setRestitution(0.02).setDensity(0).setCollisionGroups(grp), rb); this.byCol.set(q.handle, it); };
+    if (k.shape === 'cyl') { put(RAPIER.ColliderDesc.capsule(Math.max(0.01, hx - hy), hy).setRotation({ x: 0, y: 0, z: HC, w: HC }).setTranslation(0, hy, 0), dyn ? 0x20006 : THING); if (dyn) for (let n = hx > 1 ? 5 : 3, i = 0; i < n; i++) put(RAPIER.ColliderDesc.ball(hy).setTranslation((hx - hy) * (i / (n - 1) * 2 - 1), hy, 0), 0x20001); } else if (k.shape === 'ball') put(RAPIER.ColliderDesc.ball(hy).setTranslation(0, hy, 0)); else if (def.kind === 'sign') put(RAPIER.ColliderDesc.cuboid(0.06, hy, 0.05).setTranslation(0, hy, 0)); else put(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(0, hy, 0));
     const m = k.mass; if (dyn) rb.setAdditionalMassProperties(m, { x: 0, y: hy * 0.9, z: 0 }, { x: m * (hy * hy + hz * hz) / 3, y: m * (hx * hx + hz * hz) / 3, z: m * (hx * hx + hy * hy) / 3 }, { x: 0, y: 0, z: 0, w: 1 }, true);
     this.list.push(it); this.states.push(st);
   }
@@ -52,7 +54,7 @@ export class Loose {
   /** Straps work loose when the load leans or is thrown about: 0 tight, 1 gone. */
   strain(dt: number): void {
     const g = this.sim.rig, v = this.sim.solver.v, f = this.felt, R = g.R, k = Math.min(1, dt / 0.12); for (let a = 0; a < 3; a++) { f[a] += ((v[g.o + a] - this.lv[a]) / dt + (a === 1 ? G : 0) - f[a]) * k; this.lv[a] = v[g.o + a]; } if (!g.loads.length) { this.strainNow = 0; return; }
-    const sx = R[0] * f[0] + R[3] * f[1] + R[6] * f[2], up = R[1] * f[0] + R[4] * f[1] + R[7] * f[2], sz = R[2] * f[0] + R[5] * f[1] + R[8] * f[2], lean = Math.hypot(sx, sz * 0.8) / Math.max(0.35 * G, up), over = lean - 0.5; this.strainNow = Math.max(0, this.strainNow + (over > 0 ? Math.min(over, 1.5) * 1.1 : -0.07) * dt); if (g.upright < 0.35) this.strainNow = 2;
+    const sx = R[0] * f[0] + R[3] * f[1] + R[6] * f[2], up = R[1] * f[0] + R[4] * f[1] + R[7] * f[2], sz = R[2] * f[0] + R[5] * f[1] + R[8] * f[2], lean = Math.hypot(sx, sz * 0.8) / Math.max(0.35 * G, up), over = lean - 0.53; this.strainNow = Math.max(0, this.strainNow + (over > 0 ? Math.min(over, 1.5) * 1.7 : -0.07) * dt); if (g.upright < 0.35) this.strainNow = 2;
     if (this.strainNow > 1) { this.strainNow = 0.55; this.unstrap(g.loads[g.loads.length - 1].id, true); }
   }
 
@@ -62,7 +64,7 @@ export class Loose {
   clear(x: number, z: number, r: number): void { for (const it of this.list) if (it.dyn && !it.rig) { const p = it.s.pos, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), m = r * 0.8 + it.r; if (d < m) { const k = m / (d || 1); p.x = x + (dx || 1) * k; p.z = z + dz * k; p.y = this.sim.patch.heightAt(p.x, p.z) + 0.15; it.rb.setTranslation(p, true); } } }
   private ghost(g: Rig): Ghost {
     let h = this.ghosts.find((q) => q.rig === g); if (h && h.spec === g.spec) return h; if (h) { this.world.removeRigidBody(h.rb); this.ghosts.splice(this.ghosts.indexOf(h), 1); }
-    const rb = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicVelocityBased()); h = { rig: g, rb, cols: [], wheel: [], spec: g.spec }; const put = (d: RAPIER.ColliderDesc, w: number) => { h!.cols.push(this.world.createCollider(d.setFriction(0.5).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL), rb)); h!.wheel.push(w); };
+    const rb = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicVelocityBased()); h = { rig: g, rb, cols: [], wheel: [], spec: g.spec }; const put = (d: RAPIER.ColliderDesc, w: number) => { h!.cols.push(this.world.createCollider(d.setFriction(0.5).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL).setCollisionGroups(GHOST), rb)); h!.wheel.push(w); };
     for (const b of g.spec.boxes) put(RAPIER.ColliderDesc.cuboid(b.h[0], b.h[1], b.h[2]).setTranslation(b.c[0], b.c[1], b.c[2]), -1); for (let w = 0; w < g.nw; w++) put(RAPIER.ColliderDesc.cylinder(g.ww[w] / 2, g.wr[w]).setRotation({ x: 0, y: 0, z: HC, w: HC }).setTranslation(g.spec.axles[w >> 1].halfTrack * (w & 1 ? -1 : 1), g.wr[w], g.wz[w]), w);
     this.ghosts.push(h); return h;
   }
@@ -82,7 +84,7 @@ export class Loose {
   private near(): boolean {
     const P = this.sim.patch, g = this.sim.rig; let any = false; this.tick++; if (this.tick % 8 !== 1) return this.busy; const t = P.tileDirty, T = P.tiles, S = T * TM / 2;
     for (const it of this.list) { if (it.rig) continue; const p = it.s.pos, d = Math.hypot(p.x - g.x[0], p.z - g.x[2]), live = P.inside(p.x, p.z, it.r + 1.5); if (it.dyn && live !== it.live) { it.live = live; it.rb.setEnabled(live); } if (!live) continue; if (d < g.reach + it.r + 3 || (it.dyn && !it.rb.isSleeping())) any = true;
-      if (it.dyn) { const a0 = Math.floor((p.x - it.r - 0.5 + S) / TM), a1 = Math.floor((p.x + it.r + 0.5 + S) / TM), b0 = Math.floor((p.z - it.r - 0.5 + S) / TM), b1 = Math.floor((p.z + it.r + 0.5 + S) / TM); for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { if (a < 0 || b < 0 || a >= T || b >= T || !P.hasTile(a, b)) continue; const k = b * T + a, c = this.tiles.get(k); if (c && !t[k]) continue; if (c && this.tick % 32 !== 1) continue; t[k] = 0; if (c) this.world.removeCollider(c, false); P.tileHeights(a, b, this.buf); const e = { x: TM, y: 1, z: TM }; this.tiles.set(k, this.world.createCollider(RAPIER.ColliderDesc.heightfield(TC, TC, this.buf, e).setFriction(0.8).setTranslation(a * TM - S + TM / 2, 0, b * TM - S + TM / 2), this.floor)); any = true; if (c) it.rb.wakeUp(); } } }
+      if (it.dyn) { const a0 = Math.floor((p.x - it.r - 0.5 + S) / TM), a1 = Math.floor((p.x + it.r + 0.5 + S) / TM), b0 = Math.floor((p.z - it.r - 0.5 + S) / TM), b1 = Math.floor((p.z + it.r + 0.5 + S) / TM); for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { if (a < 0 || b < 0 || a >= T || b >= T || !P.hasTile(a, b)) continue; const k = b * T + a, c = this.tiles.get(k); if (c && !t[k]) continue; if (c && this.tick % 32 !== 1) continue; t[k] = 0; if (c) this.world.removeCollider(c, false); P.tileHeights(a, b, this.buf); const e = { x: TM, y: 1, z: TM }; this.tiles.set(k, this.world.createCollider(RAPIER.ColliderDesc.heightfield(NT, NT, this.buf, e).setFriction(0.8).setCollisionGroups(GROUND).setTranslation(a * TM - S + TM / 2, 0, b * TM - S + TM / 2), this.floor)); any = true; if (c) it.rb.wakeUp(); } } }
     if (this.tick % 480 === 1) for (const [k, c] of this.tiles) if (!P.hasTile(k % T, (k / T) | 0)) { this.world.removeCollider(c, false); this.tiles.delete(k); } return any;
   }
   step(): void {

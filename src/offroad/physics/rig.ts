@@ -13,6 +13,8 @@ import type { Body, Solver } from './solver';
 const G = 9.81, INF = Infinity;
 export const MAXW = 8, DOFS = 6 + 2 * MAXW + 1, MAXP = 40, RSLOTS = 8 * MAXW + 16 + 3 * MAXP + 60;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+/** Trunks thinner than this break, at this push at bumper height. */
+export const SNAP = 0.07, snapForce = (r: number): number => 6.5e7 * r * r * r;
 /** One thing strapped on: mass and where it sits in the vehicle frame. */
 export interface Load { id: string; mass: number; p: [number, number, number] }
 const ANG = Array.from({ length: 9 }, (_, i) => (i - 4) * 0.33), SA = ANG.map(Math.sin), CA = ANG.map(Math.cos);
@@ -23,7 +25,7 @@ export class Rig implements Body {
   x = new Float64Array(3); q = new Float64Array([0, 0, 0, 1]); R = new Float64Array(9);
   com = new Float64Array(3); iM = 0; iU = 0; ux = 0; uy = 1; uz = 0; iI = new Float64Array(9); private ii = new Float64Array(3);
   mass = 1; private m0 = 1; loads: Load[] = [];
-  fuel = 0; damage = 0; rpmW = 0; engineOn = true; engineLoad = 0; gear = 0; private shiftT = 0; private holdT = 0; awake = true; quiet = 0;
+  fuel = 0; damage = 0; rpmW = 0; engineOn = true; engineLoad = 0; gear = 0; private shiftT = 0; private holdT = 0; awake = true; /** took part in this substep */ solved = false; quiet = 0;
   // per wheel: fixed
   private wl = new Float64Array(MAXW); wz = new Float64Array(MAXW); wr = new Float64Array(MAXW); ww = new Float64Array(MAXW); private p0 = new Float64Array(MAXW); private kt = new Float64Array(MAXW); private mate = new Int32Array(MAXW); private mw = new Float64Array(MAXW); private st0 = new Float64Array(MAXW); private ax = new Int32Array(MAXW); private drv = new Uint8Array(MAXW);
   // per wheel: moving
@@ -78,7 +80,7 @@ export class Rig implements Body {
     const a = [up[1] * f[2] - up[2] * f[1], up[2] * f[0] - up[0] * f[2], up[0] * f[1] - up[1] * f[0]], M = [a[0], up[0], f[0], a[1], up[1], f[1], a[2], up[2], f[2]], t = M[0] + M[4] + M[8], q = this.q;
     if (t > 0) { const s = 2 * Math.sqrt(t + 1); q.set([(M[7] - M[5]) / s, (M[2] - M[6]) / s, (M[3] - M[1]) / s, s / 4]); } else if (M[0] > M[4] && M[0] > M[8]) { const s = 2 * Math.sqrt(1 + M[0] - M[4] - M[8]); q.set([s / 4, (M[1] + M[3]) / s, (M[2] + M[6]) / s, (M[7] - M[5]) / s]); } else if (M[4] > M[8]) { const s = 2 * Math.sqrt(1 + M[4] - M[0] - M[8]); q.set([(M[1] + M[3]) / s, s / 4, (M[5] + M[7]) / s, (M[2] - M[6]) / s]); } else { const s = 2 * Math.sqrt(1 + M[8] - M[0] - M[4]); q.set([(M[2] + M[6]) / s, (M[5] + M[7]) / s, s / 4, (M[3] - M[1]) / s]); }
     this.basis(); const y = sh - pz * mz, c = this.com, R = this.R; for (let k = 0; k < 3; k++) this.x[k] = [x, y, z][k] + R[k * 3] * c[0] + R[k * 3 + 1] * c[1] + R[k * 3 + 2] * c[2];
-    S.v.fill(0, this.o, this.o + DOFS - 1); for (const a of [this.s, this.bx, this.by, this.slip, this.slipV, this.doze]) a.fill(0); this.steer = 0; this.steerA.fill(0); this.awake = true; this.quiet = 0; this.speed = 0; this.stuck = 0; this.hitV = 0; S.v[this.o + DOFS - 1] = this.engineOn ? this.spec.engine.idle * Math.PI / 30 : 0; this.hubs();
+    S.v.fill(0, this.o, this.o + DOFS - 1); for (const a of [this.s, this.bx, this.by, this.load, this.slip, this.slipV, this.doze]) a.fill(0); this.steer = 0; this.steerA.fill(0); this.awake = true; this.quiet = 0; this.speed = 0; this.stuck = 0; this.hitV = 0; S.v[this.o + DOFS - 1] = this.engineOn ? this.spec.engine.idle * Math.PI / 30 : 0; this.hubs();
   }
   private hubs(): void { const R = this.R, c = this.com; for (let w = 0; w < this.nw; w++) { const a = this.wl[w] - c[0], b = this.wr[w] + this.s[w] - c[1], d = this.wz[w] - c[2]; for (let k = 0; k < 3; k++) this.hub[w * 3 + k] = this.x[k] + R[k * 3] * a + R[k * 3 + 1] * b + R[k * 3 + 2] * d; } }
   get upright(): number { return this.R[4]; }
@@ -170,7 +172,7 @@ export class Rig implements Body {
     const org = g.p.inside(bx0, bz0, 0.2) ? g.p.original[g.p.idx(bx0, bz0)] : hc; this.sink[w] = clamp(org - (hy - r * Math.max(0.2, this.uy)), 0, 1.5);
     { const t = kd === MUD ? clamp((org - (hc - cover) - 0.6) / 0.4, 0, 1) : 0; this.bog[w] = t * t * (3 - 2 * t); }
     // brakes and rolling resistance
-    const soil = SP[kd], N = this.load[w], wrong = c.dir * this.speed < -1.5 ? c.throttle : 0; let br = Math.max(c.brake, wrong) * 1.25 * this.st0[w] * r; if (c.hand && !a.steer) br += 1.05 * this.st0[w] * r; if (c.parked) br += 0.35 * (N || this.st0[w]) * r;
+    const soil = SP[kd], N = this.load[w], wrong = c.dir * this.speed < -1.5 ? c.throttle : 0; let br = Math.max(c.brake, wrong) * 1.25 * this.st0[w] * r; if (c.hand) br += (a.steer ? 0.7 : 1.05) * this.st0[w] * r; if (c.parked) br += 0.35 * (N || this.st0[w]) * r;
     q = S.row(s0 + 2, 0, 0, -(br + soil.rr * 0.35 * N * r) * dt, (br + soil.rr * 0.35 * N * r) * dt); S.dof(q, ss, 1);
     this.con[w] = wt > 0 ? 1 : 0; if (wt <= 0) { this.bx[w] = this.by[w] = 0; this.doze[w] = 0; this.slip[w] = clamp(v[ss] * r / 3, -1, 1); this.slipV[w] = v[ss] * r - this.speed; return; }
     let l = Math.hypot(nx, ny, nz); if (l < 1e-9) { nx = this.ux; ny = this.uy; nz = this.uz; l = 1; } nx /= l; ny /= l; nz /= l; px /= wt; py /= wt; pz /= wt; const pen = 0.5 * deep + 0.5 * dd / wt;
@@ -230,8 +232,8 @@ export class Rig implements Body {
         if (pen <= best) return; best = pen; L[0] = cx + qx; L[1] = cy; L[2] = cz + qz; this.world(L, TMP4); bx = TMP4[0]; by = TMP4[1]; bz = TMP4[2]; nx = R[0] * ox + R[2] * oz; nz = R[6] * ox + R[8] * oz;
       };
       for (const b of sp.boxes) test(b.c[0], b.c[1], b.c[2], b.h[0], b.h[1], b.h[2]); for (let w = 0; w < this.nw; w++) test(this.wl[w], this.wr[w] + this.s[w], this.wz[w], this.ww[w] / 2, this.wr[w], this.wr[w] * 0.92);
-      if (best <= 0) continue; const l = Math.hypot(nx, nz) || 1; nx /= -l; nz /= -l; this.contact(s1 + this.tn * 3, dt, nx, 0, nz, bx, by, bz, Math.min(best, 0.2), 0.35); const n = this.tn++; this.tree[n] = g.nearT[q]; this.trow[n] = this.S.n - 3; this.tpos[n * 3] = bx; this.tpos[n * 3 + 1] = by; this.tpos[n * 3 + 2] = bz;
-      this.velAt(bx, by, bz, this.ve); const vn = -(this.ve[0] * nx + this.ve[2] * nz); if (vn > this.hitV && vn > 0.8) { this.hitV = vn; this.hitWhat = 0; this.hitP.x = bx; this.hitP.y = by; this.hitP.z = bz; }
+      if (best <= 0) continue; const l = Math.hypot(nx, nz) || 1; nx /= -l; nz /= -l; this.contact(s1 + this.tn * 3, dt, nx, 0, nz, bx, by, bz, Math.min(best, 0.2), 0.35); const thin = rad < SNAP; if (thin) this.S.hi[this.S.n - 3] = snapForce(rad) * 1.05 * dt; const n = this.tn++; this.tree[n] = g.nearT[q]; this.trow[n] = this.S.n - 3; this.tpos[n * 3] = bx; this.tpos[n * 3 + 1] = by; this.tpos[n * 3 + 2] = bz;
+      this.velAt(bx, by, bz, this.ve); const vn = -(this.ve[0] * nx + this.ve[2] * nz) * (thin ? 0.3 : 1); if (vn > this.hitV && vn > 0.8) { this.hitV = vn; this.hitWhat = 0; this.hitP.x = bx; this.hitP.y = by; this.hitP.z = bz; }
     }
   }
   /** Firm contact pushing this body along n at p, with friction. */
@@ -265,7 +267,7 @@ export class Rig implements Body {
     this.slipMax = worst; for (let k = 0; k < 3; k++) this.x[k] += v[o + k] * dt;
     const q = this.q, a = v[o + 3] * dt / 2, b = v[o + 4] * dt / 2, c = v[o + 5] * dt / 2, [x, y, z, w] = q; q[0] = x + a * w + b * z - c * y; q[1] = y + b * w + c * x - a * z; q[2] = z + c * w + a * y - b * x; q[3] = w - a * x - b * y - c * z; const l = 1 / Math.hypot(q[0], q[1], q[2], q[3]); q[0] *= l; q[1] *= l; q[2] *= l; q[3] *= l;
   }
-  finite(): boolean { let s = 0; for (let i = 0; i < DOFS; i++) s += this.S.v[this.o + i]; for (let k = 0; k < 3; k++) s += this.x[k]; for (let w = 0; w < this.nw; w++) s += this.s[w]; return Number.isFinite(s); }
+  finite(): boolean { let s = 0; for (let i = 0; i < DOFS; i++) s += this.S.v[this.o + i]; for (let k = 0; k < 3; k++) s += this.x[k]; for (let w = 0; w < this.nw; w++) s += this.s[w] + this.load[w] + this.bx[w]; return Number.isFinite(s); }
   pose(p: V3, q: Quat): void { const R = this.R, c = this.com; qmat(this.q[0], this.q[1], this.q[2], this.q[3], R, 0); p.x = this.x[0] - R[0] * c[0] - R[1] * c[1] - R[2] * c[2]; p.y = this.x[1] - R[3] * c[0] - R[4] * c[1] - R[5] * c[2]; p.z = this.x[2] - R[6] * c[0] - R[7] * c[1] - R[8] * c[2]; q.x = this.q[0]; q.y = this.q[1]; q.z = this.q[2]; q.w = this.q[3]; }
   publish(s: RigState): void {
     s.spec = this.spec; this.pose(s.pos, s.quat); const v = this.S.v, o = this.o, R = this.R; s.vel.x = v[o]; s.vel.y = v[o + 1]; s.vel.z = v[o + 2]; s.speed = v[o] * R[2] + v[o + 1] * R[5] + v[o + 2] * R[8];

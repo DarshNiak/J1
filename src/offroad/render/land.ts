@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SOILS } from '../../contracts';
 import { clamp, fbm, lerp, noise2, smooth } from '../../render/geo';
-import { SOIL_HEX, shared } from '../../render/materials';
+import { LAMP_GLSL, SOIL_HEX, shared } from '../../render/materials';
 import type { Patch, Region } from '../contracts';
 import { WAYS } from '../region';
 
@@ -40,9 +40,9 @@ export class Land {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u, shared); const n = def === 'NEAR';
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + LAND_GLSL + 'varying vec3 vWP;\n' + (n ? NEARV : FARV)).replace('#include <beginnormal_vertex>', (n ? NEARP : FARP) + '\nvec3 objectNormal = vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vWP = transformed;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FPAR).replace('#include <map_fragment>', FCOL).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FPAR + LAMP_GLSL).replace('#include <map_fragment>', FCOL).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(gN, 0.)).xyz); vec3 nonPerturbedNormal = normalize((viewMatrix * vec4(gN0, 0.)).xyz);')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO*gAO, 1., gPud); reflectedLight.directDiffuse *= mix(1., gAO, .55) * (1. - gTS*.88); reflectedLight.directSpecular *= gAO;');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectDiffuse += lampLight(vWP, gN)*diffuseColor.rgb; reflectedLight.indirectSpecular *= mix(gAO*gAO, 1., gPud); reflectedLight.directDiffuse *= mix(1., gAO, .55) * (1. - gTS*.88); reflectedLight.directSpecular *= gAO;');
     };
     m.customProgramCacheKey = () => 'land' + def; return m;
   }
@@ -152,7 +152,7 @@ const FARP = `vec2 fg = position.xz + aO; vec2 fq = fg*uReg.y - uReg.x; vec3 tra
 #ifdef CUT
   if(max(abs(fq.x-uC.x), abs(fq.y-uC.y)) < uNearR - .5) transformed.y -= .5;
 #endif`;
-const FPAR = /* glsl */`varying vec3 vWP; uniform sampler2D tTS; uniform vec4 uBox; float gTS; uniform sampler2D tRC, tRN, tRR, tRS, tB1, tB2, tDet, tDetN; uniform vec4 uReg, uPat; uniform float uPN, uWet, uTime, uNearR, uNight; uniform vec2 uC; uniform vec4 uWheel[6]; float gR, gAO, gPud; vec3 gN, gN0;`;
+const FPAR = /* glsl */`varying vec3 vWP; uniform sampler2D tTS; uniform vec4 uBox; float gTS; uniform sampler2D tRC, tRN, tRR, tRS, tB1, tB2, tDet, tDetN; uniform vec4 uReg, uPat; uniform float uPN, uWet, uTime, uNearR; uniform vec2 uC; uniform vec4 uWheel[6]; float gR, gAO, gPud; vec3 gN, gN0;`;
 const FCOL = /* glsl */`
 #ifdef CUT
   if(max(abs(vWP.x-uC.x), abs(vWP.z-uC.y)) < uNearR - 2.5) discard;
@@ -194,10 +194,10 @@ const FCOL = /* glsl */`
   float w = clamp(max(wet*.8, uWet*.75)*(1.-.5*gk) + damp*.8 + md*(.55+.45*uWet), 0., 1.); c *= 1.-.3*comp*(1.-asph)*(1.-md);
   vec3 mc = mix(vec3(.082,.054,.030), vec3(.040,.026,.015), smoothstep(.0,.3,rut+(a1.g-.4)*.1)) * (.65+.5*a1.b+.35*a2.r); mc = mix(mc, mc*1.9, smoothstep(-.02,-.14,rut)*.6); c = mix(c*mix(1.,.5,w*(1.-.3*asph)), mc, md);
   // standing water: in ruts, in hollows of wet mud, in dips of a wet road
-  float pud = md*smoothstep(.50,.60, (mud+.2*uWet)*.16 + max(0.,rut)*1.6 + (.5-m.b)*.6 + (.5-m2.b)*.3 + (.5-a1.b)*.3 + (1.-ao)*.25 + .27 + uWet*.1); pud = max(pud, smoothstep(.60,.68, uWet*.5 + (.5-m.b)*.55 + comp*.12 + asph*.05)*(1.-gk)*step(.5,uWet)); pud *= smoothstep(.93,.985,N0.y); gPud = pud;
+  float pud = md*smoothstep(.50,.60, (mud+.2*uWet)*.16 + max(0.,rut)*1.6 + (.5-m.b)*.6 + (.5-m2.b)*.3 + (.5-a1.b)*.3 + (1.-ao)*.25 + (.5-a2.b)*.22 + .215 + uWet*.1); pud = max(pud, smoothstep(.60,.68, uWet*.5 + (.5-m.b)*.55 + comp*.12 + asph*.05)*(1.-gk)*step(.5,uWet)); pud *= smoothstep(.93,.985,N0.y); gPud = pud;
   gTS = texture2D(tTS, (P.xz + uReg.x)/(2.*uReg.x)).r; gTS *= max(smoothstep(uBox.z-4., uBox.z, length(P.xz - uBox.xy)), .0); gAO = ao; gR = mix(mix(.96,.8,asph), .55, w*.7*(1.-.8*gk)); gR = mix(gR, mix(.42,.25,a1.g), md*(.6+.4*uWet)); gR = mix(gR, .05, pud); c = mix(c, c*.35 + vec3(.030,.021,.012)*.8, pud);
   for(int i=0;i<6;i++){ vec2 wd = P.xz - uWheel[i].xy; gAO *= 1. - uWheel[i].w*exp(-dot(wd,wd)/uWheel[i].z); }
-  vec2 bn = dn.xy*(.34+.85*md+.6*loose+.3*grav)*mix(1.,.2,asph)*(1.-.5*gk)*(1.-pud)*mix(.06,1.,nk); gN0 = N0;
+  vec2 bn = dn.xy*(.34+md*(.12+1.1*smoothstep(.3,.72,m.b*.7+a1.b*.3)+.5*churn)+.5*loose*(1.-md)+.3*grav)*mix(1.,.2,asph)*(1.-.5*gk)*(1.-pud)*mix(.06,1.,nk); gN0 = N0;
   if(steep > .5) gN = normalize(N0 + (abs(N0.x) > abs(N0.z) ? vec3(0.,bn.y,bn.x) : vec3(bn.x,bn.y,0.))); else gN = normalize(N0 + vec3(bn.x,0.,bn.y));
   if(pud > .01){ float rp = uWet > .7 ? 1. : .15; vec3 pn = normalize(vec3((texture2D(tDet, P.xz*.9+uTime*.07).r-.5)*.09*rp, 1., (texture2D(tDet, P.zx*.9-uTime*.06).r-.5)*.09*rp)); gN = normalize(mix(gN, pn, pud)); }
   diffuseColor = vec4(c, 1.); }`;

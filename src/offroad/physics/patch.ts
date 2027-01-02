@@ -37,7 +37,7 @@ export class PatchImpl implements Patch {
   private cx = 0; private cz = 0;                 // chunk at the patch corner
   private memo = new Map<number, Memo>(); private stamp = 1;
   private touched = new Uint8Array(SPAN * SPAN);  // chunks changed since they were last stored
-  private late = new Uint8Array(SPAN * SPAN);     // chunks changed since they were copied to the back buffer
+  private late = { i0: 0, k0: 0, i1: -1, k1: 0 }; // changed since the back buffer was begun
   private job: { cx: number; cz: number; i: number; row: number } | null = null;
   private rects: { i0: number; k0: number; i1: number; k1: number }[] = [];
   /** Collider tiles whose ground moved, by world tile index. */
@@ -68,26 +68,23 @@ export class PatchImpl implements Patch {
   private seat(): void { this.ox = this.cx * CHM - this.rh + HALF; this.oz = this.cz * CHM - this.rh + HALF; }
   /** One frame's share of moving towards the truck. `ms` is the time it may take; more when the truck is close to the edge. */
   follow(x: number, z: number, ms: number): void {
-    if (!this.job) { if (!this.outside(x, this.cx) && !this.outside(z, this.cz)) return; this.job = { cx: this.want(x), cz: this.want(z), i: 0, row: 0 }; this.late.fill(0); }
-    const j = this.job, edge = HALF - Math.max(Math.abs(x - this.ox), Math.abs(z - this.oz)); if (edge < 24) ms *= edge < 8 ? 40 : edge < 16 ? 6 : 2.5;
+    if (!this.job) { if (!this.outside(x, this.cx) && !this.outside(z, this.cz)) return; this.job = { cx: this.want(x), cz: this.want(z), i: 0, row: 0 }; this.late.i1 = -1; }
+    const j = this.job, edge = HALF - Math.max(Math.abs(x - this.ox), Math.abs(z - this.oz)); if (edge < 22) ms *= edge < 6 ? 40 : edge < 14 ? 5 : 2;
     const end = performance.now() + ms, dx = j.cx - this.cx, dz = j.cz - this.cz;
-    while (j.i < SPAN * SPAN) {
-      const a = j.i % SPAN + dx, b = ((j.i / SPAN) | 0) + dz, here = a >= 0 && b >= 0 && a < SPAN && b < SPAN;
-      if (here && !(a === SPAN - 1 && j.i % SPAN !== SPAN - 1) && !(b === SPAN - 1 && ((j.i / SPAN) | 0) !== SPAN - 1)) { this.copy(a, b, j.i); j.i++; j.row = 0; }
-      else if (here) { this.copy(a, b, j.i); j.i++; j.row = 0; }
-      else { for (let k = 0; k < 8 && j.row <= CH; k++) this.make(this.b, j.cx, j.cz, j.i, j.row++); if (j.row > CH) { j.i++; j.row = 0; } }
-      if (performance.now() > end) break;
+    while (j.i < SPAN * SPAN) { // bring the back buffer together: old chunks are copied, new ones made
+      const a = j.i % SPAN + dx, b = ((j.i / SPAN) | 0) + dz, here = a >= 0 && b >= 0 && a < SPAN && b < SPAN, n = here ? 16 : 4, e = Math.min(CH + 1, j.row + n);
+      if (here) this.copy(a * CH, b * CH + j.row, CH + 1, e - j.row, dx, dz); else for (let k = j.row; k < e; k++) this.make(this.b, j.cx, j.cz, j.i, k);
+      j.row = e; if (j.row > CH) { j.i++; j.row = 0; } if (performance.now() > end) return;
     }
-    if (j.i < SPAN * SPAN) return;
-    for (let i = 0; i < SPAN * SPAN; i++) { const a = i % SPAN + dx, b = ((i / SPAN) | 0) + dz; if (a >= 0 && b >= 0 && a < SPAN && b < SPAN && this.late[b * SPAN + a]) this.copy(a, b, i); }
-    const was = this.touched.slice(), t = this.touched; for (let i = 0; i < SPAN * SPAN; i++) { const a = i % SPAN - dx, b = ((i / SPAN) | 0) - dz; if (was[i] && (a < 0 || b < 0 || a >= SPAN || b >= SPAN)) this.store(i); }
-    t.fill(0); for (let i = 0; i < SPAN * SPAN; i++) { const a = i % SPAN + dx, b = ((i / SPAN) | 0) + dz; if (a >= 0 && b >= 0 && a < SPAN && b < SPAN) t[i] = was[b * SPAN + a]; }
+    for (let i = 0; i < SPAN * SPAN; i++) { const a = i % SPAN - dx, b = ((i / SPAN) | 0) - dz; if (this.touched[i] && (a < 0 || b < 0 || a >= SPAN || b >= SPAN)) { this.store(i); if (performance.now() > end) return; } }
+    // what was dug meanwhile; when that is a lot, catch up now and swap next frame
+    const l = this.late, area = (l.i1 - l.i0 + 1) * (l.k1 - l.k0 + 1); if (l.i1 >= 0) { const i0 = Math.max(l.i0, dx * CH, 0), k0 = Math.max(l.k0, dz * CH, 0), i1 = Math.min(l.i1, N - 1 + Math.min(0, dx * CH)), k1 = Math.min(l.k1, N - 1 + Math.min(0, dz * CH)); if (i1 >= i0 && k1 >= k0) this.copy(i0, k0, i1 - i0 + 1, k1 - k0 + 1, dx, dz); l.i1 = -1; if (area > 9000 && edge > 6) return; }
+    const was = this.touched.slice(), t = this.touched; t.fill(0); for (let i = 0; i < SPAN * SPAN; i++) { const a = i % SPAN + dx, b = ((i / SPAN) | 0) + dz; if (a >= 0 && b >= 0 && a < SPAN && b < SPAN) t[i] = was[b * SPAN + a]; }
     const s = this.a; this.a = this.b; this.b = s; this.cx = j.cx; this.cz = j.cz; this.seat(); this.job = null; this.epoch++; this.rects.length = 0;
   }
-  /** Copy a whole chunk (with its far edge) from the live buffers to slot `to` of the back ones. */
-  private copy(a: number, b: number, to: number): void {
-    const A = this.a, B = this.b, o = b * CH * N + a * CH, d = ((to / SPAN) | 0) * CH * N + (to % SPAN) * CH;
-    for (const k of KEYS) { const s = A[k], t = B[k]; for (let r = 0; r <= CH; r++) { const q = o + r * N; t.set(s.subarray(q, q + CH + 1) as never, d + r * N); } }
+  /** Copy a block of the live buffers to its place in the back ones. */
+  private copy(i0: number, k0: number, w: number, h: number, dx: number, dz: number): void {
+    const A = this.a, B = this.b, o = k0 * N + i0, d = o - dz * CH * N - dx * CH; for (const k of KEYS) { const s = A[k], t = B[k]; for (let r = 0; r < h; r++) { const q = o + r * N; t.set(s.subarray(q, q + w) as never, d + r * N); } }
   }
 
   // ---------- making ground ----------
@@ -172,15 +169,16 @@ export class PatchImpl implements Patch {
     i0 = Math.max(0, i0); k0 = Math.max(0, k0); i1 = Math.min(N - 1, i1); k1 = Math.min(N - 1, k1); if (i0 > i1 || k0 > k1) return; const r = this.rects; let hit = false;
     for (const q of r) if (i0 <= q.i1 + 6 && i1 >= q.i0 - 6 && k0 <= q.k1 + 6 && k1 >= q.k0 - 6) { q.i0 = Math.min(q.i0, i0); q.k0 = Math.min(q.k0, k0); q.i1 = Math.max(q.i1, i1); q.k1 = Math.max(q.k1, k1); hit = true; break; }
     if (!hit) { if (r.length < 12) r.push({ i0, k0, i1, k1 }); else { const q = r[0]; q.i0 = Math.min(q.i0, i0); q.k0 = Math.min(q.k0, k0); q.i1 = Math.max(q.i1, i1); q.k1 = Math.max(q.k1, k1); } }
-    for (let b = Math.max(0, k0 - 1) / CH | 0; b <= Math.min(SPAN - 1, k1 / CH | 0); b++) for (let a = Math.max(0, i0 - 1) / CH | 0; a <= Math.min(SPAN - 1, i1 / CH | 0); a++) this.touched[b * SPAN + a] = this.late[b * SPAN + a] = 1;
+    for (let b = Math.max(0, k0 - 1) / CH | 0; b <= Math.min(SPAN - 1, k1 / CH | 0); b++) for (let a = Math.max(0, i0 - 1) / CH | 0; a <= Math.min(SPAN - 1, i1 / CH | 0); a++) this.touched[b * SPAN + a] = 1;
+    const l = this.late; if (l.i1 < 0) { l.i0 = i0; l.k0 = k0; l.i1 = i1; l.k1 = k1; } else { l.i0 = Math.min(l.i0, i0); l.k0 = Math.min(l.k0, k0); l.i1 = Math.max(l.i1, i1); l.k1 = Math.max(l.k1, k1); }
     const tx = this.cx * 4, tz = this.cz * 4, t = this.tiles; for (let b = Math.max(0, k0 - 1) >> 5; b <= Math.min(SPAN * 4 - 1, k1 >> 5); b++) for (let a = Math.max(0, i0 - 1) >> 5; a <= Math.min(SPAN * 4 - 1, i1 >> 5); a++) this.tileDirty[(tz + b) * t + tx + a] = 1;
   }
   drainDirty() { const r = this.rects; this.rects = []; return r; }
   /** Raise (+) or lower (-) one vertex. Callers flag the area with touch(). */
   move(v: number, dh: number): void { const A = this.a; A.height[v] += dh; if (A.kind[v] === MUD) A.loose[v] = Math.max(0, A.height[v] - A.floor[v]); }
   mark(v: number, c: number): void { const C = this.a.compact; if (C[v] < c) C[v] = c; }
-  /** Heights of a collider tile (by world tile index), x-major as Rapier wants them. */
-  tileHeights(a: number, b: number, out: Float32Array): void { const H = this.a.height, i0 = (a - this.cx * 4) * TC, k0 = (b - this.cz * 4) * TC; let o = 0; for (let i = 0; i <= TC; i++) for (let k = 0; k <= TC; k++) out[o++] = H[(k0 + k) * N + i0 + i]; }
+  /** Heights of a collider tile (by world tile index), every second vertex, x-major as Rapier wants them. */
+  tileHeights(a: number, b: number, out: Float32Array): void { const H = this.a.height, i0 = (a - this.cx * 4) * TC, k0 = (b - this.cz * 4) * TC; let o = 0; for (let i = 0; i <= TC; i += 2) for (let k = 0; k <= TC; k += 2) out[o++] = H[(k0 + k) * N + i0 + i]; }
   hasTile(a: number, b: number): boolean { const x = a - this.cx * 4, z = b - this.cz * 4; return x >= 0 && z >= 0 && x < SPAN * 4 && z < SPAN * 4; }
 }
 const KEYS = ['height', 'original', 'floor', 'loose', 'wet', 'compact', 'kind'] as const;

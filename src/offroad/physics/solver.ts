@@ -12,6 +12,7 @@ export class Solver {
   private sn = new Int32Array(R); private si = new Int32Array(R * SC); private sj = new Float64Array(R * SC);
   private kind = new Uint8Array(R); private ref = new Int32Array(R); private mu = new Float64Array(R); private add = new Float64Array(R); private side = new Float64Array(R);
   private slot = new Int32Array(R); private warm = new Float64Array(SLOTS); private seen = new Int32Array(SLOTS).fill(-9); private tick = 0;
+  forget(): void { this.warm.fill(0); this.seen.fill(-9); }
   begin(): void { this.n = 0; this.tick++; }
   /** A row pushing its velocity towards -bias. gam is softness, lo/hi limit the impulse. slot < 0: no memory. */
   row(slot: number, bias: number, gam: number, lo: number, hi: number): number {

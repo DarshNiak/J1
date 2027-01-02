@@ -45,7 +45,7 @@ class Tone {
 export class Truck {
   rpm = 0; /** 0..1, wheels spinning free */ spin = 0;
   private v: Voice = VOICES.pike; private id = ''; private c: BaseAudioContext;
-  private on = false; private crank = 0; private fire = 0; private cut = 1; private load = 0; private turbo = 0; private hunt = 0; private huntTo = 0; private t = 0; private shift = 0; private miss = 0; private missTo = 0; private limT = 0;
+  private on = false; private crank = 0; private turning = 0; private fire = 0; private cut = 1; private load = 0; private turbo = 0; private hunt = 0; private huntTo = 0; private t = 0; private shift = 0; private miss = 0; private missTo = 0; private limT = 0;
   private gearNow = 0; private brakeWas = 0; private air = 1; private purge = 30; private hand = false; private low = false; private awd = false; private lock = false; private lights = false; private drowned = -9;
   private rate: Param | null = null; private eng: AudioBufferSourceNode | null = null; private noiseOn = false; private ready = false;
   private split: ChannelSplitterNode; private exCv: ConvolverNode; private blCv: ConvolverNode; private noise: GainNode;
@@ -85,7 +85,7 @@ export class Truck {
   }
   /** As it stands: an engine already running does not start again. */
   sync(s: RigState, c: OffControls): void {
-    this.on = s.engineOn; this.fire = s.engineOn ? 1 : 0; this.rpm = s.engineOn ? s.rpm : 0; this.crank = 0; this.gearNow = s.gear; this.load = this.turbo = 0;
+    this.on = s.engineOn; this.fire = s.engineOn ? 1 : 0; this.rpm = s.engineOn ? s.rpm : 0; this.crank = this.turning = 0; this.gearNow = s.gear; this.load = this.turbo = 0;
     this.hand = c.handbrake; this.low = c.range === 'low'; this.awd = c.awd; this.lock = c.diffLock; this.lights = c.lights; this.brakeWas = c.brake;
   }
   private attach(): void {
@@ -103,7 +103,7 @@ export class Truck {
     if (v.air && g) this.m.play('air_off', 'machine', 0.1, 0.1, 1.25, 9000, 1, this.c.currentTime + 0.16);
   }
   stall(why: 'water' | 'fuel' | 'damage'): void {
-    this.drowned = this.t; this.fire = 0; this.on = false; this.crank = 0;
+    this.drowned = this.t; this.fire = 0; this.on = false; this.crank = this.turning = 0;
     if (why === 'water') this.m.play('drown', 'machine', 0.7, 0, this.v.air ? 0.84 : 1.08, 20000, 5); else { this.m.play('sputter', 'machine', 0.5, 0, this.v.air ? 0.8 : 1.15, 20000, 5); if (why === 'damage') this.m.play('susp_stop', 'machine', 0.5, 0, 0.8, 20000, 4); }
   }
   update(dt: number, s: RigState, c: OffControls, t: number, near: { pan: number; lp: number; gain: number }): void {
@@ -111,11 +111,14 @@ export class Truck {
     if (!this.ready) this.attach();
     this.t += dt; const m = this.m, v = this.v, e = s.spec.engine, speed = Math.abs(s.speed);
     // ---- start, stop
-    if (s.engineOn && !this.on) { this.on = true; if (this.rpm < e.idle * 0.5) { this.crank = v.air ? 1.25 : 0.7; this.fire = 0; } }
-    if (!s.engineOn && this.on) { this.on = false; this.crank = 0; }
-    if (this.crank > 0) {
-      this.crank -= dt; this.rpm = e.idle * 0.28;
-      if (this.crank <= 0) { m.play('catch', 'machine', v.air ? 0.44 : 0.3, 0, v.air ? 0.8 : 1.35, 20000, 4); this.rpm = e.idle * 0.5; this.fire = 0.25; }
+    let slip = 0, deep = 0; for (const w of s.wheels) { if (w.contact || w.sink > 0.02) slip = Math.max(slip, Math.abs(w.slip)); deep = Math.max(deep, w.water); }
+    const belly = s.spec.boxes[0], sunk = clamp(Math.max(deep, s.water > 0 ? s.water + belly.c[1] - belly.h[1] : 0) / s.spec.intake); // state.water counts from the underside of the hull
+    // the Sim takes about a second to start; the starter is heard from the key turning until it catches, or gives up and tries again
+    const asked = c.engineOn && !s.engineOn && s.fuel > 0 && s.damage < 1 && sunk < 0.97 && this.t - this.drowned > 1.6;
+    this.turning = asked ? this.turning + dt : 0; this.crank = asked && this.turning % 4 < 2 ? 1 : 0;
+    if (s.engineOn && !this.on) { this.on = true; this.fire = 0.2; this.rpm = Math.max(this.rpm, e.idle * 0.5); m.play('catch', 'machine', v.air ? 0.44 : 0.3, 0, v.air ? 0.8 : 1.35, 20000, 4); }
+    if (!s.engineOn) this.on = false;
+    if (this.crank) { this.rpm = e.idle * 0.28;
     } else if (this.on) { this.rpm += clamp(Math.max(s.rpm, e.idle * 0.6) - this.rpm, -e.max * 1.9 * dt, (this.fire < 1 ? 1.1 : 3) * e.max * dt); this.fire = Math.min(1, this.fire + dt * 2.2); }
     else {
       const was = this.rpm, edge = e.idle * 0.5; this.rpm = Math.max(0, Math.min(was, was - e.max * 0.75 * dt, Math.max(s.rpm, was - e.max * 0.75 * dt)));
@@ -124,18 +127,17 @@ export class Truck {
     this.crankL.set(this.crank > 0 ? 0.5 : 0, t, v.crank);
     this.cut += ((this.on ? 1 : 0.45) - this.cut) * Math.min(1, dt * 6);
     // ---- what the engine is going through
-    const r = clamp((this.rpm - e.idle) / (e.max - e.idle)); let want = this.on ? clamp(s.engineLoad) : 0;
+    const r = clamp((this.rpm - e.idle) / (e.max - e.idle)); let want = this.on ? clamp(s.engineLoad) * (1 - 0.4 * smooth(0.99, 1.04, this.rpm / e.max)) : 0; // on the governor the fuel is already cut back
     this.shift = Math.max(0, this.shift - dt); if (this.shift > 0) want *= 0.08;
     const lastL = this.load; this.load += (want - this.load) * Math.min(1, dt * (this.shift > 0 ? 20 : 9)); const L = this.load;
     const lug = smooth(0.55, 0.95, L) * (1 - smooth(0.14, 0.42, r));
-    let slip = 0, deep = 0; for (const w of s.wheels) { if (w.contact || w.sink > 0.02) slip = Math.max(slip, Math.abs(w.slip)); deep = Math.max(deep, w.water); }
     const loose = smooth(0.3, 0.9, slip) * smooth(0.02, 0.25, slip * 0.3 + speed); this.spin += (loose - this.spin) * Math.min(1, dt * 7);
     const over = this.spin * smooth(0.55, 0.92, r); // wheels let go, engine runs away
     // water at the intake: it coughs before it dies
-    const sunk = clamp(s.water / s.spec.intake), choke = smooth(0.78, 1, sunk) * (this.on ? 1 : 0), pipe = smooth(0.3, 0.6, sunk);
+    const choke = smooth(0.78, 1, sunk) * (this.on ? 1 : 0), pipe = smooth(0.3, 0.6, sunk) * (v.air ? 0.45 : 1); // the Moose breathes out of a stack
     if (choke > 0 && this.t > this.missTo) { this.miss = this.miss > 0.5 ? 0 : 1; this.missTo = this.t + (this.miss ? 0.05 + 0.1 * Math.random() * choke : (0.1 + 0.5 * Math.random()) * (1.3 - choke)); } else if (!choke) this.miss = 0;
-    // against the limiter the fuel chops in and out
-    this.limT = this.rpm > e.max * 0.985 && this.on ? this.limT + dt : 0; const limit = this.limT > 0.05 ? 0.66 + 0.34 * Math.sign(Math.sin(this.t * 74)) : 1;
+    // wheels off the leash against the limiter: fuel chops in and out. Just holding top revs in low range stays smooth
+    this.limT = this.rpm > e.max * 0.985 && this.on ? this.limT + dt : 0; const limit = this.limT > 0.05 ? 1 - 0.34 * this.spin * (v.air ? 0.5 : 1) * (Math.sin(this.t * 74) > 0 ? 0 : 1) : 1;
     const run = smooth(0.14 * e.idle, 0.6 * e.idle, this.rpm) * (this.on ? this.fire : this.cut) * (this.crank > 0 ? 0 : 1) * (1 - 0.75 * this.miss * choke);
     if (this.t > this.huntTo) { this.huntTo = this.t + 0.25 + Math.random() * 0.7; this.hunt = (Math.random() - 0.5) * (v.air ? 0.02 : 0.012) * (1 - 0.7 * r); }
     this.rate?.set((this.rpm * (1 + this.hunt) * (1 - 0.05 * this.miss * choke)) / v.base, t);
@@ -171,7 +173,7 @@ export class Truck {
   }
   private tyres(dt: number, s: RigState, t: number, speed: number, slip: number, near: { pan: number; lp: number; gain: number }): void {
     const w5 = this.w5, m = this.m, big = this.v.air ? 1 : 0, lug = 0.6 + 0.7 * s.spec.tyre.mud; w5.fill(0); let n = 0, sink = 0, mudSlip = 0, hardSlip = 0;
-    for (const w of s.wheels) { if (!w.contact && w.sink < 0.02) continue; n++; const k = w.sink > 0.06 && w.surface !== 'asphalt' ? 4 : GROUND[w.surface]; w5[k] += 1 - 0.7 * smooth(0.1, 0.4, w.water); const a = Math.abs(w.slip); if (k === 4) { mudSlip = Math.max(mudSlip, a); sink = Math.max(sink, w.sink); } else if (k === 3 || k === 0) hardSlip = Math.max(hardSlip, a); }
+    for (const w of s.wheels) { if (!w.contact && w.sink < 0.02) continue; n++; const k = w.sink > 0.14 && w.surface !== 'asphalt' ? 4 : GROUND[w.surface]; w5[k] += 1 - 0.7 * smooth(0.1, 0.4, w.water); const a = Math.abs(w.slip); if (k === 4) { mudSlip = Math.max(mudSlip, a); sink = Math.max(sink, w.sink); } else if (k === 3 || k === 0) hardSlip = Math.max(hardSlip, a); }
     const inv = n ? 1 / n : 0, roll = smooth(0.05, 5, speed) ** 0.8, turn = speed + slip * 2.5, size = big ? 0.82 : 1.15, lp = near.lp, pan = near.pan, heft = (0.8 + 0.3 * big) * near.gain;
     const g = this.ground, spin = this.spin;
     g[0].set(w5[0] * inv * heft * lug * 0.3 * smooth(1, 17, speed) ** 0.8, t, clamp((speed / 9) * size + 0.2, 0.25, 2.6), Math.min(lp, 900 + 260 * speed), pan); // tread hum climbs with the road
@@ -185,6 +187,6 @@ export class Truck {
     this.scrub.set((w5[3] + w5[0]) * inv * near.gain * 0.3 * smooth(0.2, 0.8, hardSlip) * smooth(0.1, 0.6, hardSlip + speed * 0.2), t, (0.85 + 0.25 * hardSlip) * size, 4500, pan);
     // pulling out of the hole each wheel has made, and gobs landing in the arches
     if (w5[4] && wet > 0.25 && turn > 0.15 && (this.suckT -= dt * (0.5 + turn)) < 0) { this.suckT = 1.8 + 5 * Math.random() ** 1.5; m.play('mud_suck', 'fx', (0.06 + 0.2 * wet * (0.4 + 0.6 * Math.random())) * heft, pan + (Math.random() - 0.5) * 0.4, (0.72 + 0.5 * Math.random()) * size, lp, 2); }
-    if (w5[4] && mudSlip > 0.25 && (this.slapT -= dt * (1 + 3 * mudSlip)) < 0) { this.slapT = 0.25 + 0.6 * Math.random(); m.play('mud_spat', 'fx', (0.1 + 0.2 * Math.random()) * heft * mudSlip ** 0.5, pan + (Math.random() - 0.5) * 0.7, (0.85 + 0.35 * Math.random()) * size, lp, 1); }
+    if (w5[4] && mudSlip > 0.25 && (this.slapT -= dt * (0.5 + mudSlip)) < 0) { this.slapT = 0.25 + 0.6 * Math.random(); m.play('mud_spat', 'fx', (0.1 + 0.2 * Math.random()) * heft * mudSlip ** 0.5, pan + (Math.random() - 0.5) * 0.7, (0.85 + 0.35 * Math.random()) * size, lp, 1); }
   }
 }

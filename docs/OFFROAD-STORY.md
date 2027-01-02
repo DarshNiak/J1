@@ -28,7 +28,7 @@ On the radio: **Nora Quill** (now Quill Haulage), **Dev Rastogi** (fixes and rec
 | Farm Lane / Meadow Line | dirt | To High Farm: round and firm, or quick and soft |
 | Tower Track | dirt | First mud, first climb |
 
-**Rules a player can learn:** birches stand on firm ground, dead trees stand in bog. Pale water is shallow. Every bog has a firm side, and big trees stand where a winch will want them.
+**Rules a player can learn:** birches stand on firm ground, dead trees stand in bog. Pale water is shallow. Every bog has a firm side, and big trees stand where a winch will want them. Every bog that lies across a track has a clear, firm way round it (`FIRM` in `region.ts`), never marked on the map.
 
 **Stone Ford:** the road runs straight into water over a metre deep, which stalls a stock Pike. A gravel bar, 35 cm deep, starts to the right of the road (going south) and bends back to it.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOILS } from '../src/contracts';
-import { BAR, BOGS, CELL, N, SIZE, WAYS, buildRegion } from '../src/offroad/region';
+import { BAR, BOGS, CELL, FIRM, N, SIZE, WAYS, buildRegion } from '../src/offroad/region';
 
 const r = buildRegion(), H = SIZE / 2, at = (x: number, z: number) => Math.round((z + H) / CELL) * N + Math.round((x + H) / CELL);
 const place = (id: string) => r.places.find((p) => p.id === id)!;
@@ -49,6 +49,9 @@ describe('off-road region', () => {
       let n = 0; for (let i = 0; i < r.trees.length; i += 5) if (r.trees[i + 2] > 0.15 && Math.hypot(r.trees[i] - b.x, r.trees[i + 1] - b.z) < 24) n++; expect(n, b.id).toBeGreaterThan(1);
     }
     for (const p of ['ford', 'deepford']) { const q = place(p); let n = 0; for (let i = 0; i < r.trees.length; i += 5) if (r.trees[i + 2] > 0.15 && Math.hypot(r.trees[i] - q.x, r.trees[i + 1] - q.z) < 24) n++; expect(n, p).toBeGreaterThan(0); }
+  });
+  it('leaves a firm, clear way round every bog that crosses a track', () => {
+    for (const f of FIRM) walk(f.line, (x, z) => { expect(r.mud[at(x, z)], `${f.bog} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBeLessThan(0.3); expect(depth(at(x, z))).toBe(0); for (let i = 0; i < r.trees.length; i += 5) if (r.trees[i + 2] >= 0.07) expect(Math.hypot(r.trees[i] - x, r.trees[i + 1] - z), `${f.bog} tree`).toBeGreaterThan(2); });
   });
   it('offers a short hard way and a long easy way to the camp', () => {
     const l = (id: string) => len(WAYS.find((w) => w.id === id)!.line); expect(l('low') + 0).toBeLessThan(l('east') + 130);

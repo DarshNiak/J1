@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { PROPS } from '../../contracts';
 import type { OffControls, OffSim, ParkedVehicle, RigState, VehicleSpec } from '../contracts';
 import { clamp, lerp } from '../../render/geo';
-import { castInstanced, castPlain, shared, surfMaterial, type SurfMat } from '../../render/materials';
+import { castInstanced, castPlain, surfMaterial, type SurfMat } from '../../render/materials';
 import { buildModel, offDecals, type Model } from './models';
 
 const V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), eu = new THREE.Euler(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
@@ -26,7 +26,7 @@ export class Rig {
   pose(pos: { x: number; y: number; z: number }, quat: { x: number; y: number; z: number; w: number }, wheels: RigState['wheels'] | null, mud: number, dt: number, cab: boolean, far: boolean) {
     const sp = this.spec; q.set(quat.x, quat.y, quat.z, quat.w); this.root.position.set(pos.x, pos.y, pos.z); this.root.quaternion.copy(q); this.driver.visible = !cab && !!wheels; this.mat.u.uBaseY.value = pos.y - (sp.class === 'scout' ? 0.1 : -0.1); this.mat.u.uDirt.value = lerp(0.12, 1.25, mud); this.glassMat.opacity = cab ? 0.1 : 0.42; this.helm.visible = cab || !far;
     for (let a = 0; a < sp.axles.length; a++) { const A = sp.axles[a], y = [0, 0];
-      for (let s = 0; s < 2; s++) { const i = a * 2 + s, W = wheels?.[i], sg = s ? -1 : 1; if (W) { v.set(W.pos.x, W.pos.y, W.pos.z); if (Math.abs(v.x) < 2.5 && Math.abs(v.z) < 6 && Math.abs(v.y) < 2.6 && Math.abs(pos.y) > 3) v.applyQuaternion(q).add(pos as THREE.Vector3); } else v.set(A.halfTrack * sg, A.radius, A.z).applyQuaternion(q).add(pos as THREE.Vector3); // hub centre, in either frame
+      for (let s = 0; s < 2; s++) { const i = a * 2 + s, W = wheels?.[i], sg = s ? -1 : 1; if (W) v.set(W.pos.x, W.pos.y, W.pos.z); else v.set(A.halfTrack * sg, A.radius, A.z); v.applyQuaternion(q).add(pos as THREE.Vector3); // hubs come in the truck's own frame
         if (this.worldWheels[i]) this.worldWheels[i].copy(v); w.copy(v).sub(pos as THREE.Vector3).applyQuaternion(q2.copy(q).invert()); y[s] = w.y; q2.copy(q).multiply(tq.setFromAxisAngle(Y, W?.steer ?? 0)).multiply(tq.setFromAxisAngle(X, W?.spin ?? i * 1.3)); if (s) q2.multiply(tq.setFromAxisAngle(Y, Math.PI)); m4.compose(v, q2, one); this.wheels.setMatrixAt(i, m4); }
       eu.set(0, 0, Math.atan2(y[0] - y[1], A.halfTrack * 2)); q2.setFromEuler(eu).premultiply(q); v.set(0, (y[0] + y[1]) / 2, A.z).applyQuaternion(q).add(pos as THREE.Vector3); m4.compose(v, q2, one); this.axles.setMatrixAt(a, m4); }
     this.wheels.instanceMatrix.needsUpdate = this.axles.instanceMatrix.needsUpdate = true; const st = wheels?.[0]?.steer ?? 0; this.steer += (st - this.steer) * Math.min(1, dt * 12); eu.set(this.md.helmTilt, Math.PI, this.steer * 9, 'YXZ'); this.helm.quaternion.setFromEuler(eu); this.helm.rotateX(0);
@@ -60,4 +60,3 @@ export class Trucks {
     for (let i = 0; i <= n; i++) { const t = i / n, k = 4 * t * (1 - t), x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t); let y = lerp(a.y, b.y, t) - k * sag + k * hum; if (sag > 0.15) y = Math.max(y, sim.patch.heightAt(x, z) + 0.02); for (let j = 0; j < sd; j++) { const g = j / sd * 6.2832, c = Math.cos(g) * r, o = (i * sd + j) * 3; this.rp[o] = x + sx / sl * c; this.rp[o + 1] = y + Math.sin(g) * r; this.rp[o + 2] = z + sz / sl * c; } } this.rope.geometry.attributes.position.needsUpdate = true;
   }
 }
-void shared;

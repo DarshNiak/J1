@@ -5,7 +5,7 @@ import { Clods } from './clods';
 import { Ground, MUD } from './ground';
 import { Loose } from './loose';
 import { PatchImpl } from './patch';
-import { DOFS, MAXW, RSLOTS, Rig, type Drive } from './rig';
+import { DOFS, MAXW, RSLOTS, Rig, SNAP, snapForce, type Drive } from './rig';
 import { NV, SLOTS, Solver } from './solver';
 import { Winch } from './winch';
 
@@ -79,9 +79,9 @@ export class OffSimImpl implements OffSim {
   }
   private sub(d: Drive, c: OffControls): void {
     const S = this.solver, g = this.rig; this.time += H; S.begin(); let many = 0; for (const q of this.rigs) if (q.awake) many++;
-    for (const q of this.rigs) if (q.awake) { if (many > 1 || this.solverTick++ % 4 === 0) this.ground.gather(q.x[0], q.x[2], q.reach + 0.6); q.pre(H, q === g ? d : PARK); }
+    for (const q of this.rigs) if ((q.solved = q.awake)) { if (many > 1 || this.solverTick++ % 4 === 0) this.ground.gather(q.x[0], q.x[2], q.reach + 0.6); q.pre(H, q === g ? d : PARK); }
     if (this.rigs.length > 1) this.bump(); this.winch.pre(H, c); this.loose.pre(H); S.solve(12);
-    for (const q of this.rigs) if (q.awake) { q.post(H); this.snapTrees(q); if (!q.finite()) { for (let k = 0; k < DOFS; k++) S.v[q.o + k] = 0; q.place(q === g ? this.safe.x : this.patch.ox, q === g ? this.safe.z : this.patch.oz, this.safe.yaw); continue; } if (q !== g) this.rest(q); }
+    for (const q of this.rigs) if (q.solved) { q.post(H); this.snapTrees(q); if (!q.finite()) { S.forget(); for (let k = 0; k < DOFS; k++) S.v[q.o + k] = 0; q.place(q === g ? this.safe.x : this.patch.ox, q === g ? this.safe.z : this.patch.oz, this.safe.yaw); continue; } if (q !== g) this.rest(q); }
     this.winch.post(H); this.loose.step(); this.dirt.step(H, this.patch);
   }
   private solverTick = 0;
@@ -106,7 +106,7 @@ export class OffSimImpl implements OffSim {
     }
   }
   private snapTrees(q: Rig): void {
-    for (let i = 0; i < q.tn; i++) { const t = q.tree[i], r = this.region.trees[t * 5 + 2], F = this.solver.lam[q.trow[i]] / H; if (r < 0.07 && F > 6.5e7 * r * r * r) this.fell(t, { x: q.tpos[i * 3], y: q.tpos[i * 3 + 1], z: q.tpos[i * 3 + 2] }); }
+    for (let i = 0; i < q.tn; i++) { const t = q.tree[i], r = this.region.trees[t * 5 + 2], F = this.solver.lam[q.trow[i]] / H; if (r < SNAP && F >= snapForce(Math.max(r, 0.04))) this.fell(t, { x: q.tpos[i * 3], y: q.tpos[i * 3 + 1], z: q.tpos[i * 3 + 2] }); }
   }
   fell(t: number, pos: V3): void { if (this.ground.fallen.has(t)) return; this.ground.fallen.add(t); this.solverTick = 0; this.off.emit('off:treeSnap', { pos, index: t }); }
 

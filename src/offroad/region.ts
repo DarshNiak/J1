@@ -50,6 +50,11 @@ export const BOGS: { id: string; x: number; z: number; rx: number; rz: number; d
   { id: 'millbend', x: -134, z: -112, rx: 9, rz: 12, depth: 0.3 }, // Mill Road: the first mud anyone meets
   { id: 'lane', x: -226, z: 186, rx: 13, rz: 13, depth: 0.45 },
 ];
+/** The firm way round each bog that lies across a track: kept clear of trunks, never marked. Finding them is the player's reward. */
+export const FIRM: { bog: string; line: [number, number][] }[] = [
+  { bog: 'sump', line: smooth([[-50, -84], [-32, -90], [0, -93], [30, -91], [48, -87]], 2) }, { bog: 'meadow', line: smooth([[-108, 81], [-135, 98], [-165, 106], [-195, 99], [-214, 101]], 2) }, { bog: 'alder', line: smooth([[122, -132], [104, -112], [93, -88], [85, -60]], 2) },
+  { bog: 'reeds', line: smooth([[85, -44], [108, -28], [112, -4], [100, 18]], 2) }, { bog: 'back', line: smooth([[74, 264], [50, 256], [25, 254], [0, 256], [-22, 262]], 2) },
+];
 /** Gravel bar across the Stone Ford: 0.35 m on it, over a metre off it. It starts left of the road and crosses at a slant. */
 export const BAR: P[] = [[-92, 22], [-103, 34], [-107, 48], [-102, 62], [-94, 78]];
 /** Winch trees someone had the sense to leave standing, by the places that need them. */
@@ -149,11 +154,12 @@ export function buildRegion(): Region {
     if (pad[v] < 0 || road[v] === 3) mud[v] = bog[v] > 0.3 && road[v] !== 3 && pad[v] > -3 ? mud[v] : 0; if (mud[v] > 0.06) soil[v] = MUD; else mud[v] = 0;
   }
   // 7. trees and rocks
+  const firmD = new Float32Array(M).fill(99); for (const f of FIRM) { field(f.line, 6, d, s); for (let v = 0; v < M; v++) if (d[v] < firmD[v]) firmD[v] = d[v]; }
   const trees: number[] = [], rocks: number[] = [], G = 110, big = new Set<number>();
-  for (const [x, z] of ANCHORS) { const v = at(x, z); if (clear[v] < 1.6 || !Number.isNaN(water[v])) continue; trees.push(x, z, 0.3, 17, 1 - (hash(x, z) > 0.6 ? 1 : 0)); big.add(v); }
+  for (const [x, z] of ANCHORS) { const v = at(x, z); if (clear[v] < 1.6 || firmD[v] < 3 || !Number.isNaN(water[v])) continue; trees.push(x, z, 0.3, 17, 1 - (hash(x, z) > 0.6 ? 1 : 0)); big.add(v); }
   for (let k = 0; k < G; k++) for (let i = 0; i < G; i++) {
     const x = -H + (i + hash(i, k)) * SIZE / G, z = -H + (k + hash(k + 500, i)) * SIZE / G, v = at(x, z), q = hash(i + 900, k + 77); if (q > 0.9 && q < 0.985) continue;
-    if (!Number.isNaN(water[v]) || pad[v] < 3 || clear[v] < 2.2 || Math.abs(x) > H - 2 || Math.abs(z) > H - 2) continue;
+    if (!Number.isNaN(water[v]) || pad[v] < 3 || clear[v] < 2.2 || firmD[v] < 4 || Math.abs(x) > H - 2 || Math.abs(z) > H - 2) continue;
     if (big.size && ANCHORS.some((a) => Math.abs(a[0] - x) < 2.5 && Math.abs(a[1] - z) < 2.5)) continue;
     if (bog[v] > 0.25) { if (q < 0.16) trees.push(x, z, 0.08 + 0.07 * hash(i, k + 333), 5 + 4 * hash(i + 3, k), 3); continue; }
     const firm = BOGS.some((b) => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1.9), f = fbm(x / 60 + 11, z / 60 + 5, 2), view = Math.hypot(x - 12, z - 146) < 26;
