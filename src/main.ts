@@ -6,8 +6,12 @@ import { createView } from './render';
 import { createAudio } from './audio';
 import { createGame } from './career';
 
+const offroad = () => location.hash.startsWith('#offroad'), mode = offroad();
+addEventListener('hashchange', () => { if (offroad() !== mode) location.reload(); }); // the browser's Back button changes games too
+const ready = () => document.getElementById('load')?.remove();
+
 async function boot() {
-  if (location.hash.startsWith('#offroad')) return (await import('./offroad/boot')).bootOffroad(document.getElementById('view') as HTMLCanvasElement, document.getElementById('controls')!, document.getElementById('ui')!);
+  if (mode) return (await import('./offroad/boot')).bootOffroad(document.getElementById('view') as HTMLCanvasElement, document.getElementById('controls')!, document.getElementById('ui')!);
   const bus = createBus();
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const sim = await createSim(bus);
@@ -37,7 +41,8 @@ async function boot() {
   requestAnimationFrame(frame);
   (window as unknown as Record<string, unknown>).__game = { bus, sim, input, view, audio, game, perf }; // for tests
 }
-boot().catch((e) => {
+boot().then(() => requestAnimationFrame(() => requestAnimationFrame(ready))).catch((e) => {
+  ready();
   console.error(e);
   const p = document.createElement('pre'); p.style.cssText = 'padding:24px;white-space:pre-wrap;position:fixed;inset:0;z-index:99';
   p.textContent = 'The game could not start.\n' + (e?.message ?? e); document.body.append(p);
