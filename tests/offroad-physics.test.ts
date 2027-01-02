@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBus } from '../src/bus';
 import type { OffBus, OffControls, Region } from '../src/offroad/contracts';
 import { createOffSim, type OffSimImpl } from '../src/offroad/physics';
+import { even } from '../src/offroad/even';
 import { EDGE } from '../src/offroad/physics/edge';
 import { BAR, buildRegion, WAYS } from '../src/offroad/region';
 import { placeFrame } from '../src/offroad/render/layout';
@@ -41,6 +42,20 @@ describe('the tyres drive the truck', () => {
     const idle = await rolled(k, 3, C({ throttle: 1, direction: 0 })); expect(Math.abs(idle.m)).toBeLessThan(0.05); for (const r of idle.r) expect(Math.abs(r)).toBeLessThan(0.05); // no drive, no turning, no moving
     // no tyre on the ground, no push: wheels race and the truck does not gain speed
     const { s } = await make(k, 0, -200, 0, field()); run(s, 1, C({ brake: 1 })); s.rig.x[1] += 3; let air = true, v = 0; run(s, 0.4, C({ throttle: 1 }), () => { if (s.state.wheels.some((w) => w.contact)) air = false; else v = s.state.speed; }); expect(air).toBe(true); expect(Math.abs(v)).toBeLessThan(0.1); expect(Math.max(...s.state.wheels.map((w) => w.spin))).toBeGreaterThan(3);
+  }, 30000);
+});
+describe('steady at speed', () => {
+  const slide = (s: OffSimImpl) => { const q = s.state.quat, v = s.state.vel, y = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), b = Math.atan2(v.x, v.z) - y; return Math.abs(s.state.speed) < 3 ? 0 : Math.abs(Math.atan2(Math.sin(b), Math.cos(b))) * 57.3; };
+  for (const k of ['pike', 'moose'] as const) for (const [ground, soil] of [['asphalt', 5], ['dirt', 0]] as const) it(`${k} on ${ground}: full wheel, then a sudden swerve, without spinning round`, async () => {
+    for (const kmh of k === 'pike' ? [50, 80, 105] : [50, 78]) {
+      const v = kmh / 3.6;
+      const t = await make(k, -250, -290, 0.35, field(0, soil)), d = C({ awd: false }); for (let i = 0; i < 1500 && t.s.state.speed < v; i++) { d.throttle = 1; t.s.step(1 / 60, d); }
+      let worst = 0; const go = (sec: number, steer: number) => { d.steer = steer; hold(t.s, v, sec, d); worst = Math.max(worst, slide(t.s)); };
+      for (const st of [1, -1, 1, 0]) for (let i = 0; i < 5; i++) go(0.2, st); expect(worst).toBeLessThan(15); go(1, 0); expect(slide(t.s)).toBeLessThan(3);
+    }
+  }, 30000);
+  it('moves the same distance every frame, however unevenly the screen reports its time', async () => {
+    for (const hz of [[16, 17, 17], [8, 9, 8], [33, 34, 33]]) { const { s } = await make('pike', -250, -290, 0.35, field()); run(s, 9, C({ throttle: 1 })); const c = C({ throttle: 0.3 }); let z = s.state.pos.z, lo = 1e9, hi = 0; for (let i = 0; i < 60; i++) { s.step(even(hz[i % 3] / 1000), c); const m = s.state.pos.z - z; z = s.state.pos.z; lo = Math.min(lo, m); hi = Math.max(hi, m); } expect(hi / lo).toBeLessThan(1.1); }
   }, 30000);
 });
 describe('driving', () => {

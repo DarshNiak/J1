@@ -98,8 +98,11 @@ export class Rig implements Body {
     this.speed = v[o] * R[2] + v[o + 1] * R[5] + v[o + 2] * R[8];
     const vv = Math.hypot(v[o], v[o + 1], v[o + 2]), air = 0.6 * (sp.class === 'scout' ? 1.1 : 5.2) * vv * dt * this.iM; for (let k = 0; k < 3; k++) v[o + k] *= 1 - Math.min(0.1, air);
     this.edge(dt, c); this.water(dt); this.engine(dt, c);
-    // steering: slower and smaller at speed
-    const lim = 1 / (1 + (this.speed / 13) ** 2); this.steer += clamp(c.steer * lim - this.steer, -1.9 * dt, 1.9 * dt);
+    // steering: full wheel asks for about what the tyres can hold at this speed, and takes about half a second to get there. In a slide
+    // the front wheels may also turn as far as the truck is sliding, so steering into it can catch it.
+    const f = sp.axles[0], most = f.steer, base0 = Math.abs(f.z - this.zc) || 1, ay = sp.class === 'scout' ? 6.4 : 4.6, lim = 1 / (1 + this.speed * this.speed * most / (base0 * ay));
+    const side = v[o] * R[0] + v[o + 1] * R[3] + v[o + 2] * R[6], skid = this.speed > 4 ? Math.atan2(side, this.speed) : 0, into = c.steer * skid > 0 ? Math.min(1 - lim, Math.abs(skid) / most) : 0;
+    const aim = c.steer * (lim + into), back = Math.abs(aim) < Math.abs(this.steer) ? 1.6 : 1, rate = (1.9 * (lim + into) + 0.05) * back * dt; this.steer += clamp(aim - this.steer, -rate, rate);
     for (let w = 0; w < n; w++) { const a = sp.axles[this.ax[w]]; if (!a.steer) continue; const base = Math.tan(this.steer * a.steer), L = Math.abs(a.z - this.zc) || 1; this.steerA[w] = Math.atan(base / (1 - base * this.wl[w] / L)); }
     for (let w = 0; w < n; w++) this.wheel(w, dt, c);
     // diffs: open unless locked; the centre clutch ties the front axles to the rear ones
@@ -192,7 +195,8 @@ export class Rig implements Body {
     const mud = this.spec.tyre.mud, sv = Math.abs(this.slipV[w]), firm = kd === MUD ? clamp(1 - cover / 0.12, 0, 1) : 1; let mu: number;
     if (kd === MUD) mu = (0.3 + 0.2 * mud) * (1 - firm) + (0.4 + 0.17 * mud) * firm; else mu = soil.mu * (kd < 3 ? 0.93 + 0.14 * mud : 1.03 - 0.1 * mud); mu *= 1 - 0.25 * this.bog[w]; if (this.wet[w] > 0.05) mu *= 0.85; if (rockU) mu = 0.72;
     mu *= this.spec.tyre.grip * (1 - (kd === MUD ? 0.3 : 0.2) * Math.min(1, sv / 5));
-    const k0 = Math.max(this.load[w], 0.4 * this.st0[w]), kx = this.kx[w] = 11 * k0 / 0.25, ky = this.ky[w] = 6.5 * k0 / 0.3, dec = 1 / (1 + Math.abs(v[ss] * r) * dt / 0.28);
+    mu *= this.ax[w] ? 1 + 0.07 * clamp((Math.abs(this.speed) - 7) / 7, 0, 1) : 1; // the rear holds on a little longer at speed, so it runs wide rather than round
+    const k0 = Math.max(this.load[w], 0.4 * this.st0[w]), kx = this.kx[w] = 11 * k0 / 0.25, fast = clamp((Math.abs(this.speed) - 7) / 7, 0, 1), ky = this.ky[w] = 6.5 * (this.ax[w] ? 1 + 0.3 * fast : 1 - 0.1 * fast) * k0 / 0.3, dec = 1 / (1 + Math.abs(v[ss] * r) * dt / 0.28);
     q = S.spring(s0 + 4, dt, kx, kx * 0.012, this.bx[w] * dec, -INF, INF); plan(q, tx, ty, tz, px, py, pz); S.dof(q, ss, -r);
     const q2 = S.spring(s0 + 5, dt, ky, ky * 0.02, this.by[w] * dec, -INF, INF); plan(q2, sx, sy, sz, px, py, pz);
     const z = this.sink[w], walls = kd === MUD ? 9e3 * r * Math.min(z, 0.6) : 0; S.pair(q, rn, mu, 0, walls * dt);
