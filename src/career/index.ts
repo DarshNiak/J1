@@ -49,7 +49,7 @@ export function createGame(d: Deps): Game {
   function inset() {
     const r = stageEl.querySelector('[data-testid=screen-garage] .sheet')?.getBoundingClientRect();
     const wide = !!r && r.width > innerWidth * 0.9;
-    view.setMenuInset?.(r && wide ? (innerHeight - r.top) / innerHeight : 0, r && !wide ? r.width / innerWidth : 0);
+    const H = ui.clientHeight || innerHeight; view.setMenuInset?.(r && wide ? (H - r.top) / H : 0, r && !wide ? r.width / innerWidth : 0);
   }
   addEventListener('resize', inset);
   const applySettings = () => { input.setOptions(save.settings.input); audio.setVolumes(save.settings.volumes); };

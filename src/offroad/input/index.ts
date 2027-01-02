@@ -29,6 +29,7 @@ const fresh = (): OffControls => ({ throttle: 0, brake: 0, steer: 0, direction: 
 type Act = 'winch' | 'map' | 'pause' | 'action';
 
 export function createOffInput(root: HTMLElement, off: OffBus): OffInput {
+  const high = () => root.clientHeight || innerHeight; // in an iPhone home-screen app the layer is taller than innerHeight says
   const c = fresh(), opt: InputOptions = { pattern: 'excavator', invertBoom: false, leftHanded: false, size: 1, haptics: true, steering: 'wheel' }, ctl = new AbortController(), signal = ctl.signal, offs: (() => void)[] = [];
   const el = (tag: string, cls: string, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
   const style = document.createElement('style'); style.textContent = CSS; const ui = el('div', 'ofc off'), lookEl = el('div', 'ofc-look'), probe = el('div', ''); ui.append(lookEl, probe); root.append(style, ui);
@@ -73,7 +74,7 @@ export function createOffInput(root: HTMLElement, off: OffBus): OffInput {
   // ---------- layout and looks ----------
   let W = 0, H = 0, inKey = ''; const inset = (): Insets => { const p = getComputedStyle(probe); return { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, b: parseFloat(p.paddingBottom) || 0, l: parseFloat(p.paddingLeft) || 0 }; }, keyOf = (i: Insets) => `${i.t},${i.r},${i.b},${i.l}`;
   function place(): void {
-    W = innerWidth; H = innerHeight; const ins = inset(); inKey = keyOf(ins); const L = layout(W, H, ins, opt.size, opt.leftHanded, opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, cable);
+    W = innerWidth; H = high(); const ins = inset(); inKey = keyOf(ins); const L = layout(W, H, ins, opt.size, opt.leftHanded, opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, cable);
     for (const k of Object.keys(spots) as Spot[]) { const e = spots[k]!, r = L[k]; e.classList.toggle('on', !!r); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`; } ui.classList.toggle('touch', touch); ui.classList.toggle('desk', !touch); paint();
   }
   let seen = ''; const now = () => `${c.direction}${c.range}${c.awd}${c.diffLock}${parked}${cable}${call}`;
@@ -123,7 +124,7 @@ export function createOffInput(root: HTMLElement, off: OffBus): OffInput {
   return {
     controls: c,
     update(dt: number, s: RigState): void {
-      if ((checkT += dt) > 0.5) { checkT = 0; if (innerWidth !== W || innerHeight !== H || inKey !== keyOf(inset())) place(); } if (!enabled) return; pad(dt); speed = s.speed;
+      if ((checkT += dt) > 0.5) { checkT = 0; if (innerWidth !== W || high() !== H || inKey !== keyOf(inset())) place(); } if (!enabled) return; pad(dt); speed = s.speed;
       if (s.winch.on !== cable) { cable = s.winch.on; T.rin = T.rout = false; place(); } call = s.stuck > (call ? 0.3 : 0.7);
       if (!held) turn -= clamp(turn, -5 * dt, 5 * dt); const ks = opt.steering === 'buttons' ? (T.left ? 1 : 0) - (T.right ? 1 : 0) : 0, want = clamp(kd('KeyA', 'ArrowLeft') - kd('KeyD', 'ArrowRight') + ks, -1, 1), r = (want === 0 || want * K.steer < 0 ? 5 : 2.4) * dt; K.steer += clamp(want - K.steer, -r, r);
       const w = turn / 1.9; c.steer = clamp(big(-Math.sign(w) * Math.pow(Math.abs(w), 1.2), K.steer, G.steer, tiltOn && touch && opt.steering === 'tilt' ? tiltV : 0), -1, 1);

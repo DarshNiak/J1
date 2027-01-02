@@ -38,6 +38,7 @@ const fresh = (): Controls => ({ seat: 'drive', throttle: 0, brake: 0, steer: 0,
 type Toggle = 'fourWheelDrive' | 'diffLock' | 'parkBrake' | 'lights' | 'beacon' | 'engineOn';
 
 export function createInput(root: HTMLElement, bus: Bus): Input {
+  const high = () => root.clientHeight || innerHeight; // in an iPhone home-screen app the layer is taller than innerHeight says
   const c = fresh(), opt: InputOptions = { pattern: 'excavator', invertBoom: false, leftHanded: false, size: 1, haptics: true, steering: 'wheel' };
   const el = (tag: string, cls: string, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
   const style = document.createElement('style'); style.textContent = CSS; root.append(style);
@@ -113,7 +114,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   // ---------- layout and looks ----------
   let map: { left: StickMap; right: StickMap } = sticks(opt), W = 0, H = 0, inKey = '';
   function place(): void {
-    W = innerWidth; H = innerHeight; const p = getComputedStyle(probe), ins: Insets = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, b: parseFloat(p.paddingBottom) || 0, l: parseFloat(p.paddingLeft) || 0 }; inKey = `${ins.t},${ins.r},${ins.b},${ins.l}`;
+    W = innerWidth; H = high(); const p = getComputedStyle(probe), ins: Insets = { t: parseFloat(p.paddingTop) || 0, r: parseFloat(p.paddingRight) || 0, b: parseFloat(p.paddingBottom) || 0, l: parseFloat(p.paddingLeft) || 0 }; inKey = `${ins.t},${ins.r},${ins.b},${ins.l}`;
     const steering = opt.steering === 'tilt' && !tiltOn ? 'wheel' : opt.steering, L = layout(W, H, ins, opt.size, opt.leftHanded, c.seat, steering, fit.breaker);
     for (const k of Object.keys(spots) as Spot[]) { const e = spots[k]!, r = L[k]; e.classList.toggle('on', !!r); if (r) e.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px${/^(loader|stick.)$/.test(k) ? `;font-size:${clamp(r.w * 0.095, 11, 14)}px` : ''}`; }
     const r = L.tray!; trayEl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;grid-template-columns:repeat(${W > H ? 8 : 4},1fr)`; trayEl.classList.toggle('on', tray); moreB.setAttribute('aria-expanded', String(tray));
@@ -188,7 +189,7 @@ export function createInput(root: HTMLElement, bus: Bus): Input {
   const api: Input = {
     controls: c,
     update(dt: number, s: MachineState): void {
-      if ((checkT += dt) > 0.5) { checkT = 0; const p = getComputedStyle(probe); if (innerWidth !== W || innerHeight !== H || inKey !== `${parseFloat(p.paddingTop) || 0},${parseFloat(p.paddingRight) || 0},${parseFloat(p.paddingBottom) || 0},${parseFloat(p.paddingLeft) || 0}`) place(); }
+      if ((checkT += dt) > 0.5) { checkT = 0; const p = getComputedStyle(probe); if (innerWidth !== W || high() !== H || inKey !== `${parseFloat(p.paddingTop) || 0},${parseFloat(p.paddingRight) || 0},${parseFloat(p.paddingBottom) || 0},${parseFloat(p.paddingLeft) || 0}`) place(); }
       if (!enabled) return;
       if (used !== (c.seat === 'dig' ? 1 : 2)) { used = c.seat === 'dig' ? 1 : 2; place(); } // the career may set the seat itself
       if (!!s.hammer !== fit.breaker || !!s.forks !== fit.forks) { fit.breaker = !!s.hammer; fit.forks = !!s.forks; T.hammer = false; place(); } // tools change in the garage or from the pause menu
