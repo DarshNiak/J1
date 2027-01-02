@@ -166,7 +166,7 @@ const FCOL = /* glsl */`
   // detail. Steep faces are textured from the side
   float steep = 1.-smoothstep(.55,.8,N0.y); vec2 dq = steep > .5 ? (abs(N0.x) > abs(N0.z) ? P.zy : P.xy) : P.xz; vec4 m = texture2D(tDet, P.xz*.043), m2 = texture2D(tDet, P.zx*.0113+.2); dq += (vec2(m.b, m2.b)-.5)*1.1*(1.-step(.5,steep));
   #ifdef NEAR
-    float nk = smoothstep(26., 4., dist); vec4 a1 = mix(texture2D(tDet, dq*.52), m.garb, smoothstep(8., 26., dist)*.8), a2 = texture2D(tDet, dq*1.9+.37); a2 = mix(a1.brga, a2, smoothstep(18., 5., dist)*.95); vec3 dn = texture2D(tDetN, dq*.52).xyz*2.-1.;
+    float nk = smoothstep(26., 4., dist); vec4 a1 = mix(texture2D(tDet, dq*.52), m.barg, smoothstep(8., 26., dist)*.8), a2 = texture2D(tDet, dq*1.9+.37); a2 = mix(a1.brga, a2, smoothstep(18., 5., dist)*.95); vec3 dn = texture2D(tDetN, dq*.52).xyz*2.-1.;
     #ifndef LITE
       dn.xy += (texture2D(tDetN, dq*1.9+.37).xy*2.-1.)*.8;
     #endif
@@ -192,10 +192,10 @@ const FCOL = /* glsl */`
   // mud
   float md = smoothstep(.05,.24, mud + (nz-.5)*.22 + max(0.,rut)*.25) * (1.-asph) * (1.-.6*rk); float churn = max(smoothstep(.03,.12,abs(rut)), comp*.7); md = max(md, churn*smoothstep(.02,.08,mud+uWet*.1)*(1.-asph));
   float w = clamp(max(wet*.8, uWet*.75)*(1.-.5*gk) + damp*.8 + md*(.55+.45*uWet), 0., 1.); c *= 1.-.3*comp*(1.-asph)*(1.-md);
-  vec3 mc = mix(vec3(.082,.054,.030), vec3(.040,.026,.015), smoothstep(.0,.3,rut+(a1.g-.4)*.1)) * (.65+.5*a1.b+.35*a2.r); mc = mix(mc, mc*1.9, smoothstep(-.02,-.14,rut)*.6); c = mix(c*mix(1.,.5,w*(1.-.3*asph)), mc, md);
+  vec3 mc = mix(vec3(.082,.054,.030), vec3(.040,.026,.015), smoothstep(.0,.3,rut+(a1.g-.4)*.1)) * (.55+.45*a1.b+.35*a2.r) * (1.-.3*uWet); mc = mix(mc, mc*1.9, smoothstep(-.02,-.14,rut)*.6); c = mix(c*mix(1.,.5,w*(1.-.3*asph)), mc, md);
   // standing water: in ruts, in hollows of wet mud, in dips of a wet road
-  float pud = md*smoothstep(.50,.60, (mud+.2*uWet)*.16 + max(0.,rut)*1.6 + (.5-m.b)*.6 + (.5-m2.b)*.3 + (.5-a1.b)*.3 + (1.-ao)*.25 + (.5-a2.b)*.22 + .215 + uWet*.1); pud = max(pud, smoothstep(.60,.68, uWet*.5 + (.5-m.b)*.55 + comp*.12 + asph*.05)*(1.-gk)*step(.5,uWet)); pud *= smoothstep(.93,.985,N0.y); gPud = pud;
-  gTS = texture2D(tTS, (P.xz + uReg.x)/(2.*uReg.x)).r; gTS *= max(smoothstep(uBox.z-4., uBox.z, length(P.xz - uBox.xy)), .0); gAO = ao; gR = mix(mix(.96,.8,asph), .55, w*.7*(1.-.8*gk)); gR = mix(gR, mix(.42,.25,a1.g), md*(.6+.4*uWet)); gR = mix(gR, .05, pud); c = mix(c, c*.35 + vec3(.030,.021,.012)*.8, pud);
+  float pud = md*smoothstep(.50,.60, (mud+.2*uWet)*.16 + max(0.,rut)*1.6 + (.5-m.b)*.6 + (.5-m2.b)*.3 + (.5-a1.b)*.3 + (1.-ao)*.25 + (.5-a2.b)*.22 + .215 + uWet*.13); pud = max(pud, smoothstep(.60,.68, uWet*.5 + (.5-m.b)*.55 + comp*.12 + asph*.05)*(1.-gk)*step(.5,uWet)); pud *= smoothstep(.93,.985,N0.y); gPud = pud;
+  gTS = texture2D(tTS, (P.xz + uReg.x)/(2.*uReg.x)).r; gTS *= max(smoothstep(uBox.z-4., uBox.z, length(P.xz - uBox.xy)), .0); gAO = ao; gR = mix(mix(.96,.8,asph), .55, w*.7*(1.-.8*gk)); gR = mix(gR, mix(.36,.20,a1.g), md*(.8+.2*uWet)); gR = mix(gR, .05, pud); c = mix(c, c*.35 + vec3(.030,.021,.012)*.8, pud);
   for(int i=0;i<6;i++){ vec2 wd = P.xz - uWheel[i].xy; gAO *= 1. - uWheel[i].w*exp(-dot(wd,wd)/uWheel[i].z); }
   vec2 bn = dn.xy*(.34+md*(.12+1.1*smoothstep(.3,.72,m.b*.7+a1.b*.3)+.5*churn)+.5*loose*(1.-md)+.3*grav)*mix(1.,.2,asph)*(1.-.5*gk)*(1.-pud)*mix(.06,1.,nk); gN0 = N0;
   if(steep > .5) gN = normalize(N0 + (abs(N0.x) > abs(N0.z) ? vec3(0.,bn.y,bn.x) : vec3(bn.x,bn.y,0.))); else gN = normalize(N0 + vec3(bn.x,0.,bn.y));

@@ -25,7 +25,7 @@ export class Rig implements Body {
   x = new Float64Array(3); q = new Float64Array([0, 0, 0, 1]); R = new Float64Array(9);
   com = new Float64Array(3); iM = 0; iU = 0; ux = 0; uy = 1; uz = 0; iI = new Float64Array(9); private ii = new Float64Array(3);
   mass = 1; private m0 = 1; loads: Load[] = [];
-  fuel = 0; damage = 0; rpmW = 0; engineOn = true; engineLoad = 0; gear = 0; private shiftT = 0; private holdT = 0; awake = true; /** took part in this substep */ solved = false; quiet = 0;
+  fuel = 0; damage = 0; rpmW = 0; engineOn = true; engineLoad = 0; gear = 0; private shiftT = 0; private holdT = 0; private foot = 0; awake = true; /** took part in this substep */ solved = false; quiet = 0;
   // per wheel: fixed
   private wl = new Float64Array(MAXW); wz = new Float64Array(MAXW); wr = new Float64Array(MAXW); ww = new Float64Array(MAXW); private p0 = new Float64Array(MAXW); private kt = new Float64Array(MAXW); private mate = new Int32Array(MAXW); private mw = new Float64Array(MAXW); private st0 = new Float64Array(MAXW); private ax = new Int32Array(MAXW); private drv = new Uint8Array(MAXW);
   // per wheel: moving
@@ -112,17 +112,17 @@ export class Rig implements Body {
   private engine(dt: number, c: Drive): void {
     const S = this.S, E = this.o + DOFS - 1, e = this.spec.engine, k = Math.PI / 30, mx = e.max * k, idle = e.idle * k; let we = S.v[E]; const n = this.spec.gears.length, sp = this.speed;
     // gears: L is for the low range, the rest shift by themselves
-    this.shiftT -= dt; this.holdT -= dt; let g = this.gear; const want = c.dir; let thr = this.engineOn ? c.throttle : 0;
+    this.shiftT -= dt; this.holdT -= dt; let g = this.gear; const want = c.dir; let thr = this.engineOn ? c.throttle : 0; this.foot += (thr - this.foot) * Math.min(1, dt / 0.5);
     if (want === 0) g = 0; else if (want < 0) { g = sp < 1.5 ? -1 : 0; } else if (g < 1) g = sp > -1.5 ? (c.low ? 1 : Math.min(2, n)) : 0;
     if (want > 0 && g > 0) {
       if (c.low) { if (g > 1 && sp < this.spec.gears[0] / 3.6 * 1.05) g = 1; else if (g > 1 && this.holdT < 0 && sp < this.spec.gears[g - 2] / 3.6 * 0.95) g--; }
       else if (g === 1) g = 2; else if (this.holdT < 0) {
-        const at = (q: number) => sp / (this.spec.gears[q - 1] / 3.6), turn = we / mx;
-        if (g < n && turn > 0.62 + 0.28 * thr && at(g) > 0.5 + 0.3 * thr && Math.abs(this.slipMax) < 2.5) g++; else if (g > 2 && at(g) < 0.34 + 0.22 * thr && at(g - 1) < 0.86) g--;
+        // both decisions look at the lower gear of the pair, with a gap between them that no throttle setting closes
+        const at = (q: number) => sp / (this.spec.gears[q - 1] / 3.6), t = this.foot; if (g < n && at(g) > 0.58 + 0.32 * t && Math.abs(this.slipMax) < 2.5) g++; else if (g > 2 && at(g - 1) < 0.34 + 0.22 * t) g--;
       }
     }
     if (want * sp < -1.5) thr = 0; // rolling the wrong way: the pedal brakes instead, see wheel()
-    if (g !== this.gear) { if (g > 1 && this.gear > 0) this.shiftT = 0.22; this.holdT = 0.9; this.gear = g; }
+    if (g !== this.gear) { if (g > 1 && this.gear > 0) this.shiftT = 0.22; this.holdT = g < this.gear ? 2 : 1; this.gear = g; }
     const r = we / mx; let T = 0;
     if (this.engineOn) {
       const full = Math.min(e.torque * Math.min(1, 0.62 + 1.3 * Math.max(0, r - 0.18)), e.power / Math.max(we, 10)) * clamp((1.05 - r) / 0.06, 0, 1) * (1 - 0.45 * this.damage);

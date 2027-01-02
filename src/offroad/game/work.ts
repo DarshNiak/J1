@@ -31,11 +31,14 @@ export class Work {
   }
   /** Puts the whole valley as the save has it. Loaded trucks come back loaded. */
   rebuild(ground?: Uint8Array, region: Region = this.sim.region) {
-    const s = this.save, fleet = Object.keys(s.trucks).map((id) => { const t = s.trucks[id]; return { id, spec: specOf(id, t), x: t.x, z: t.z, yaw: t.yaw, fuel: t.fuel, damage: t.damage }; }), crates = s.job?.crates ?? [], laden = crates.find((c) => c.on)?.on, want = s.active;
-    this.sim.load(region, fleet, laden ?? want, ground); this.mission = s.job ? this.find(s.job.id) : null;
-    for (const c of crates) { const t = c.on && c.on === laden ? s.trucks[c.on] : null, side = crates.indexOf(c) % 2 ? -2.3 : 2.3, back = -1.5; this.sim.addProp({ id: c.id, kind: c.kind, x: t ? t.x + Math.cos(t.yaw) * side + Math.sin(t.yaw) * back : c.x, z: t ? t.z - Math.sin(t.yaw) * side + Math.cos(t.yaw) * back : c.z, yaw: t ? t.yaw : c.yaw }); if (t && !this.sim.strap(c.id)) c.on = null; }
-    if (laden && laden !== want && !this.sim.enter(want)) s.active = laden;
+    const s = this.save, fleet = Object.keys(s.trucks).map((id) => { const t = s.trucks[id]; return { id, spec: specOf(id, t), x: t.x, z: t.z, yaw: t.yaw, fuel: t.fuel, damage: t.damage }; }), crates = s.job?.crates ?? [];
+    this.sim.load(region, fleet, s.active, ground); this.mission = s.job ? this.find(s.job.id) : null;
+    for (const c of crates) { this.sim.addProp({ id: c.id, kind: c.kind, x: c.x, z: c.z, yaw: c.yaw }); if (c.on && !this.sim.strap(c.id, c.on)) c.on = null; }
   }
+  /** Sets a truck down somewhere else, load and all, whoever is driving it. */
+  put(id: string, at: { x: number; z: number; yaw: number }) { this.sim.moveVehicle(id, at); }
+  /** Fuel and damage can only be set from the driving seat: hop in, do it, hop back. */
+  tend(id: string, f: () => void) { const me = this.save.active; if (id !== me) this.sim.enter(id); f(); if (id !== me) this.sim.enter(me); this.collect(); }
   mayDrive(id: string) { if (this.save.owned.includes(id)) return true; const m = this.mission, st = m && this.save.job ? m.steps[this.save.job.step] : null; return !!st && 'vehicle' in st && st.vehicle === id; }
 
   // ---------- jobs ----------

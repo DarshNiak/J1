@@ -35,8 +35,6 @@ export function createOffGame(d: OffDeps): OffGame {
   const applySettings = () => { input.setOptions(save.settings.input); audio.setVolumes(save.settings.volumes); };
   const sky = () => { const w = work.mission?.weather ?? 'clear'; view.setTime(save.hour); view.setWeather(w); audio.setSky(save.hour, w); };
   const behindVeil = (f: () => void) => { veil.classList.add('on'); setTimeout(() => { if (dead) return; f(); setTimeout(() => veil.classList.remove('on'), 120); }, 60); };
-  /** Puts trucks where the save now says, keeping every rut. */
-  const replace = (moved = true) => { const g = sim.packGround(); work.rebuild(g); if (moved) view.load(sim.region, sim); sky(); wasGoal = ''; };
   const show = (el: HTMLElement | null, esc: (() => void) | null = null) => {
     const keep = stage.querySelector('[data-keep]'), top = keep?.scrollTop ?? 0, key = keep?.getAttribute('data-keep'); map?.dispose(); map = null;
     stage.replaceChildren(...(el ? [el] : [])); escape = esc; const now = stage.querySelector('[data-keep]'); if (now && now.getAttribute('data-keep') === key) now.scrollTop = top;
@@ -83,10 +81,9 @@ export function createOffGame(d: OffDeps): OffGame {
   function sheet(m: Mission) { sound('open'); hold(); show(brief(save, m, name, { back: board, drop: () => { work.drop(); persist(); board(); }, take: () => { if (save.job?.id !== m.id) { work.take(m); hud.hush(); persist(); sky(); } drive(); } }), board); }
   function finished(m: Mission, _pay: number) {
     persist(); sound('levelup'); hud.hush(); if (m.id === 'sump' || m.id === 'osei') {
-      behindVeil(() => {
-        work.collect(); if (m.id === 'sump') { if (!save.owned.includes('moose')) save.owned.push('moose'); Object.assign(save.trucks.pike, YARD[0], { yaw: 0 }); }
-      else { const camp = work.place('camp'); if (save.active === 'osei') { const mine = save.owned.includes('moose') ? 'moose' : 'pike'; Object.assign(save.trucks[mine], { x: camp.x - 4, z: camp.z + 2, yaw: 0 }); save.active = mine; } Object.assign(save.trucks.osei, { x: camp.x + 6, z: camp.z - 4, yaw: 0 }); }
-        replace(); persist(); });
+      if (m.id === 'sump') { if (!save.owned.includes('moose')) save.owned.push('moose'); work.put('pike', { ...YARD[0], yaw: 0 }); }
+      else { const camp = work.place('camp'); if (save.active === 'osei') { const mine = save.owned.includes('moose') ? 'moose' : 'pike'; work.put(mine, { x: camp.x - 4, z: camp.z + 2, yaw: 0 }); sim.enter(mine); save.active = mine; } work.put('osei', { x: camp.x + 6, z: camp.z - 4, yaw: 0 }); }
+      wasGoal = ''; persist();
     }
     wait = 1.2; after = () => { hold(); show(result(save, m, work.next, { go: drive, next: () => sheet(work.next!) }), drive); };
   }
@@ -101,10 +98,10 @@ export function createOffGame(d: OffDeps): OffGame {
   const refuel = () => { const q = fill(save.cash, sim.state.fuel, sim.state.spec.tank); save.cash -= q.cost; sim.setFuel(sim.state.fuel + q.litres); sound('buy'); persist(); };
   function yard(sel = save.active) {
     hold(); work.collect(); const t = save.trucks[sel], again = () => { persist(); yard(sel); }, fit = () => { sim.setSpec(sel, specOf(sel, t)); };
-    const fuelTo = (l: number) => { if (sel === save.active) sim.setFuel(l); else { t.fuel = l; replace(false); } }, hurt = (x: number) => { if (sel === save.active) sim.setDamage(x); else { t.damage = x; replace(false); } };
+    const fuelTo = (l: number) => work.tend(sel, () => sim.setFuel(l)), hurt = (x: number) => work.tend(sel, () => sim.setDamage(x));
     show(garage(save, sel, inYard, {
       back: drive, pick: (id) => yard(id), towFee: TOW_FEE,
-      drive: () => { behindVeil(() => { work.collect(); save.active = sel; replace(); drive(); persist(); }); }, tow: () => { work.collect(); Object.assign(t, bay(sel), { yaw: 0 }); charge(TOW_FEE, 2); t.fuel = Math.max(t.fuel, 15); replace(); sound('buy'); again(); },
+      drive: () => { behindVeil(() => { if (sim.enter(sel)) save.active = sel; drive(); persist(); }); }, tow: () => { work.put(sel, { ...bay(sel), yaw: 0 }); charge(TOW_FEE, 2); if (t.fuel < 15) fuelTo(15); sky(); sound('buy'); again(); },
       repair: () => { const c = repairCost(sel, t.damage); if (save.cash >= c) { save.cash -= c; hurt(0); } else if (save.cash > 0) { hurt(t.damage * (1 - save.cash / c)); save.cash = 0; } else { hurt(Math.min(t.damage, 0.4)); save.hour = (save.hour + 2) % 24; } sound('buy'); again(); },
       fuel: () => { const q = fill(save.cash, t.fuel, specOf(sel, t).tank); save.cash -= q.cost; fuelTo(t.fuel + q.litres); sound('buy'); again(); },
       tyre: (id) => { const own = t.tyresOwned.includes(id); pay(own ? 0 : priceOf(sel, TYRES.find((y) => y.id === id)!.price), () => { if (!own) t.tyresOwned.push(id); t.tyres = id; fit(); }); again(); },
@@ -149,6 +146,12 @@ export function createOffGame(d: OffDeps): OffGame {
     if (idea('ease', c.throttle > 0.8, STUCK.ease) || idea('awd', !c.awd, STUCK.awd, 9) || idea('low', c.range !== 'low', STUCK.low, 9) || idea('lock', !c.diffLock, STUCK.lock, 9) || idea('back', c.direction >= 0, STUCK.back)) return;
     const a = st.winch.on ? null : sim.anchors(1)[0]; if (st.winch.on) return; if (a) idea('winch', true, STUCK.winch(a.kind === 'vehicle' ? 'a truck' : `a ${a.kind}`), 9); else idea('tow', true, STUCK.tow, 9);
   }
+  /** A load lets go slowly enough to save it: say so while there is still time. */
+  let slipping = false;
+  function straps() {
+    const x = sim.state.cargoStrain ?? 0, was = slipping; slipping = sim.state.cargo.length > 0 && x > (slipping ? 0.12 : 0.25); if (!slipping || was) return;
+    once('strain', 4, () => sound('error')); if (save.settings.tips && (save.hints.strain ?? 0) < 3) once('strain-say', 30, () => { save.hints.strain = (save.hints.strain ?? 0) + 1; tell('The straps are stretching. Slow down and get her standing straight.', 'wilk'); });
+  }
   let acc = 0, saveAt = 0, wasGoal = '', goal: Goal | null = null, offer: Prompt | null = null, tipped = 0;
   const mudAt = () => { const r = sim.region, p = sim.state.pos, v = Math.round((p.z + r.size / 2) / r.cell) * r.n + Math.round((p.x + r.size / 2) / r.cell); return r.mud[v] ?? 0; };
 
@@ -161,7 +164,7 @@ export function createOffGame(d: OffDeps): OffGame {
     get paused() { return !loaded || (paused && settle <= 0); },
     update(dt) {
       if (!loaded) return; if (settle > 0) settle -= dt; if (after && (wait -= dt) <= 0) { const f = after; after = null; f(); } if (paused || !driving) return;
-      save.seconds += dt; save.hour = (save.hour + dt / 240) % 24; acc += dt; coach(dt);
+      save.seconds += dt; save.hour = (save.hour + dt / 240) % 24; acc += dt; coach(dt); straps();
       const st = sim.state, over = Math.abs(st.tilt.roll) > 1.15 || Math.abs(st.tilt.pitch) > 1.3; tipped = over && Math.abs(st.speed) < 1 ? tipped + dt : 0; if (tipped > 3) { tipped = -20; recover('She is on her side. Nobody saw. Dev can have her on her wheels again.'); return; }
       if (acc >= 0.2) {
         acc = 0; work.update(); if (paused) return; offer = prompt(); goal = work.goal(); S.reveal(save.fog, st.pos.x, st.pos.z, 34);
@@ -169,7 +172,7 @@ export function createOffGame(d: OffDeps): OffGame {
         const key = goal ? `${goal.x.toFixed(0)},${goal.z.toFixed(0)},${goal.title}` : ''; if (key !== wasGoal) { wasGoal = key; view.setGoal(goal ? { x: goal.x, z: goal.z, label: goal.title } : null); }
         if (save.seconds - saveAt > 20) { saveAt = save.seconds; sky(); persist(); }
       }
-      const s: HudState = { rig: st, goal, prompt: offer, mud: mudAt(), low: input.controls.range === 'low', awd: input.controls.awd, lock: input.controls.diffLock }; hud.update(dt, s);
+      const s: HudState = { rig: st, goal, prompt: offer, mud: mudAt(), low: input.controls.range === 'low', awd: input.controls.awd, lock: input.controls.diffLock, strain: slipping ? st.cargoStrain ?? 0 : 0 }; hud.update(dt, s);
     },
     dispose() { dead = true; for (const f of cleanup) if (typeof f === 'function') f(); map?.dispose(); ui.remove(); },
   };

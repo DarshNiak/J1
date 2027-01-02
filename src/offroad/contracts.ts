@@ -56,6 +56,7 @@ export interface RigState {
   stuck: number; // 0..1: wheels turning, truck not
   winch: { on: boolean; from: V3; to: V3; length: number; tension: number /* N */; snapped: boolean };
   cargo: string[]; // ids of cargo props strapped on the bed
+  cargoStrain?: number; // 0 tight .. 1 a strap lets go
 }
 export interface Anchor { id: string; kind: 'tree' | 'rock' | 'prop' | 'vehicle'; pos: V3; dist: number; strength: number /* N before it gives */ }
 
@@ -78,8 +79,9 @@ export interface OffSim {
   step(dt: number, c: OffControls): void;
   enter(id: string): boolean; recover(at: { x: number; z: number; yaw: number }): void;
   setSpec(id: string, s: VehicleSpec): void; setFuel(l: number): void; setDamage(d: number): void;
+  /** The active one works too, same as recover. */ moveVehicle(id: string, at: { x: number; z: number; yaw: number }): boolean;
   addProp(p: PropDef): void; removeProp(id: string): void;
-  /** Put a cargo prop on the active vehicle's bed and strap it; false if full or out of reach. */ strap(id: string): boolean; unstrap(id: string): void;
+  /** Put a cargo prop on the active vehicle's bed and strap it; false if full or out of reach. With a vehicle id: straps to that one wherever the two are, for restoring saves. */ strap(id: string, vehicle?: string): boolean; unstrap(id: string): void;
   anchors(max?: number): Anchor[]; // in winch reach, best first
   attachWinch(id: string): boolean; releaseWinch(): void;
 }

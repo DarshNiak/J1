@@ -36,10 +36,10 @@ export class Loose {
   onBed(id: string): boolean { return !!this.item(id)?.rig; }
 
   // ---------- cargo ----------
-  strap(g: Rig, id: string): boolean {
-    const it = this.item(id), bed = g.spec.bed; if (!it || it.rig || !bed || !it.dyn || g.loads.length >= bed.slots) return false; const k = PROPS[it.s.def.kind].half; g.world(bed.c, W); if (Math.hypot(W[0] - it.s.pos.x, W[2] - it.s.pos.z) > 7.5) return false;
+  strap(g: Rig, id: string, far = false): boolean {
+    const it = this.item(id), bed = g.spec.bed; if (!it || it.rig || !bed || !it.dyn || g.loads.length >= bed.slots) return false; const k = PROPS[it.s.def.kind].half; g.world(bed.c, W); if (Math.hypot(W[0] - it.s.pos.x, W[2] - it.s.pos.z) > 7.5 && !far) return false;
     const on = this.list.filter((q) => q.rig === g), turn = k[0] > bed.h[0] * 0.9, hl = turn ? k[0] : k[2], long = hl > bed.h[2] / bed.slots * 1.15; let slot = 0; while (on.some((q) => q.at[2] === this.place(bed, slot, long)[2] && q.at[0] === this.place(bed, slot, long)[0])) slot++; if (slot >= bed.slots) return false;
-    it.at = this.place(bed, slot, long); it.turn = turn; it.rig = g; it.rb.setEnabled(false); g.loads.push({ id, mass: it.mass, p: [it.at[0], it.at[1] + k[1], it.at[2]] }); g.weigh(); g.awake = true; g.quiet = 0; this.strainNow = 0; this.ride(it); return true;
+    it.at = this.place(bed, slot, long); it.turn = turn; it.rig = g; it.rb.setEnabled(false); g.loads.push({ id, mass: it.mass, p: [it.at[0], it.at[1] + k[1], it.at[2]] }); g.weigh(); if (!far) { g.awake = true; g.quiet = 0; this.strainNow = 0; } this.ride(it); return true;
   }
   private place(b: NonNullable<Rig['spec']['bed']>, i: number, long: boolean): [number, number, number] { return long ? [(i - (b.slots - 1) / 2) * Math.min(1, 2 * b.h[0] / b.slots) * 0.8, b.c[1] + b.h[1], b.c[2]] : [0, b.c[1] + b.h[1], b.c[2] + b.h[2] * ((2 * i + 1) / b.slots - 1) * -1]; }
   private ride(it: Item): void { const g = it.rig!, p = it.s.pos, q = it.s.quat, [x, y, z, w] = g.q, c = it.turn ? HC : 1, s = it.turn ? HC : 0; g.world(it.at, W); p.x = W[0]; p.y = W[1]; p.z = W[2]; q.x = x * c - z * s; q.y = y * c + w * s; q.z = z * c + x * s; q.w = w * c - y * s; }
@@ -54,7 +54,7 @@ export class Loose {
   /** Straps work loose when the load leans or is thrown about: 0 tight, 1 gone. */
   strain(dt: number): void {
     const g = this.sim.rig, v = this.sim.solver.v, f = this.felt, R = g.R, k = Math.min(1, dt / 0.12); for (let a = 0; a < 3; a++) { f[a] += ((v[g.o + a] - this.lv[a]) / dt + (a === 1 ? G : 0) - f[a]) * k; this.lv[a] = v[g.o + a]; } if (!g.loads.length) { this.strainNow = 0; return; }
-    const sx = R[0] * f[0] + R[3] * f[1] + R[6] * f[2], up = R[1] * f[0] + R[4] * f[1] + R[7] * f[2], sz = R[2] * f[0] + R[5] * f[1] + R[8] * f[2], lean = Math.hypot(sx, sz * 0.8) / Math.max(0.35 * G, up), over = lean - 0.53; this.strainNow = Math.max(0, this.strainNow + (over > 0 ? Math.min(over, 1.5) * 1.7 : -0.07) * dt); if (g.upright < 0.35) this.strainNow = 2;
+    const sx = R[0] * f[0] + R[3] * f[1] + R[6] * f[2], up = R[1] * f[0] + R[4] * f[1] + R[7] * f[2], sz = R[2] * f[0] + R[5] * f[1] + R[8] * f[2], lean = Math.max(Math.hypot(sx, sz * 0.8) / Math.max(0.35 * G, up), 0.85 * Math.hypot(R[3], R[5] * 0.8) / Math.max(0.2, R[4])), over = lean - 0.53; this.strainNow = Math.max(0, this.strainNow + (over > 0 ? Math.min(over, 1.5) * 1.7 : -0.07) * dt); if (g.upright < 0.35) this.strainNow = 2;
     if (this.strainNow > 1) { this.strainNow = 0.55; this.unstrap(g.loads[g.loads.length - 1].id, true); }
   }
 

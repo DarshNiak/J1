@@ -28,6 +28,7 @@ describe('off-road jobs on real physics', () => {
   it('keeps a loaded truck loaded through a save, with the player in the other one', () => {
     const { w, save } = world(); save.owned.push('moose'); save.done.push('first', 'look', 'sump'); w.enter('moose'); w.take(w.find('mast')!); const g = w.goal()!; near(g.x, g.z); w.prompt()!.run(); run(0.5); expect(sim.state.cargo.length).toBe(1);
     w.enter('pike'); run(0.5); w.collect(); const before = structuredClone(save.trucks.moose), b = world(parse(JSON.stringify({ ...save, fog: pack(save.fog) }))); expect(b.save.active).toBe('pike'); expect(sim.vehicles.find((v) => v.id === 'moose')!.cargo.length).toBe(1);
+    b.w.put('moose', { x: -214, z: -251, yaw: 0 }); b.w.tend('moose', () => { sim.setFuel(99); sim.setDamage(0); }); run(0.5); const m = sim.vehicles.find((v) => v.id === 'moose')!; expect(m.cargo.length).toBe(1); expect(m.fuel).toBeCloseTo(99, 0); expect(m.damage).toBe(0); expect(b.save.trucks.moose.x).toBeCloseTo(-214, 0); expect(b.save.active).toBe('pike'); expect(sim.state.spec.id).toBe('pike'); b.w.put('moose', { x: before.x, z: before.z, yaw: before.yaw });
     const at = b.w.where('moose')!.pos; expect(Math.hypot(at.x - before.x, at.z - before.z)).toBeLessThan(1);
   }, 30000);
 });

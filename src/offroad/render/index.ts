@@ -16,9 +16,9 @@ import { Trucks } from './trucks';
 
 type Tier = 'low' | 'medium' | 'high';
 const TIERS: Record<Tier, { pr: number; shadow: number; range: number; grid: number; far: number; env: boolean; lite: boolean; fx: number; forest: ForestTier }> = {
-  low: { pr: 1, shadow: 1024, range: 11, grid: 32, far: 0.6, env: false, lite: true, fx: 0.5, forest: { near: 18, mid: 55, tufts: 450, tuftR: 15, ferns: 120, shadow: 15 } },
+  low: { pr: 1, shadow: 1024, range: 11, grid: 32, far: 0.6, env: true, lite: true, fx: 0.5, forest: { near: 18, mid: 55, tufts: 450, tuftR: 15, ferns: 120, shadow: 15 } },
   medium: { pr: 1.5, shadow: 1536, range: 14, grid: 40, far: 1, env: true, lite: true, fx: 0.8, forest: { near: 28, mid: 85, tufts: 1700, tuftR: 20, ferns: 420, shadow: 20 } },
-  high: { pr: 2, shadow: 2048, range: 20, grid: 72, far: 1.6, env: true, lite: false, fx: 1, forest: { near: 42, mid: 130, tufts: 6000, tuftR: 30, ferns: 1100, shadow: 30 } },
+  high: { pr: 2, shadow: 2048, range: 20, grid: 52, far: 1.6, env: true, lite: false, fx: 1, forest: { near: 42, mid: 130, tufts: 4500, tuftR: 30, ferns: 1100, shadow: 30 } },
 };
 
 export function createOffView(canvas: HTMLCanvasElement, off: OffBus): OffView {
@@ -26,16 +26,17 @@ export function createOffView(canvas: HTMLCanvasElement, off: OffBus): OffView {
   const R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false }); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false; R.debug.checkShaderErrors = !!(globalThis as { DEBUG_GL?: boolean }).DEBUG_GL;
   const scene = new THREE.Scene(), noise = makeNoise(); shared.uNoise.value = noise.noise; for (const l of shared.uLamp.value) l.set(0, -100, 0, 0);
   const land = new Land(noise), sky = new Sky(), trucks = new Trucks(), cams = new OffCams(), forest = new Forest(land), river = new River(land), places = new Places(land), marks = new Marks(land), fx = new Fx(off, land), props = new Props(makeDecals(), new Foliage(), () => new THREE.MeshStandardMaterial({ color: 0x5d4329, roughness: 1 })); scene.add(sky.group, land.group, forest.group, places.group, marks.group, fx.group, props.group, trucks.group); scene.fog = sky.fog;
-  const head = new THREE.SpotLight(0xfff0d8, 0, 75, 0.62, 0.7, 0.9); head.visible = false; trucks.main.root.add(head, head.target);
+  const head = new THREE.SpotLight(0xfff0d8, 0, 75, 0.62, 0.7, 0.9); head.visible = false; scene.add(head, head.target); const tip = new THREE.Vector3();
   let region: Region | null = null, tier: Tier = mobile ? 'medium' : 'high', auto = true, scale = 1, time = 0, W = 0, H = 0, lost = false, fallen: ReadonlySet<number> = new Set(), calls = 0, tris = 0, hour = 9, weather: Region['weather'] = 'clear', envDue = false, lastV = 1, propSig = '', lastOn = false;
   const focus = new THREE.Vector3(), fwd = new THREE.Vector3(), eye = new THREE.Vector3(), mid = new THREE.Vector3(), q = new THREE.Quaternion(), fr = new THREE.Frustum(), pm = new THREE.Matrix4();
 
   function size(force = false) { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; if (!force && w === W && h === H) return; W = w; H = h; R.setPixelRatio(Math.min(devicePixelRatio || 1, TIERS[tier].pr) * scale); R.setSize(w, h, false); cams.resize(w, h); }
   function light() { sky.set(hour, weather, TIERS[tier].env); R.toneMappingExposure = sky.exposure; envDue = true; if (region) { land.shadows(sky.sunDir, sky.sun.shadow.intensity * (sky.night > 0.6 ? 0.6 : 1), fallen); } forest.u.uAmb.value.copy(sky.amb); river.u.uLight.value.copy(sky.amb); river.u.uSunL.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity); river.u.uRain.value = weather === 'rain' ? 1 : 0; forest.u.uSunL.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity); places.night(); forest.u.uWind.value = weather === 'rain' ? 1.7 : weather === 'fog' ? 0.4 : 1; }
   function bake() { envDue = false; scene.environment = TIERS[tier].env ? sky.bakeEnv(R, TIERS[tier].lite ? 128 : 256) : null; scene.environmentIntensity = 0.55; }
-  function applyTier() {
+  /** soft = a step taken while driving: nothing that recompiles shaders or stops the picture, and the forest eases over instead of jumping. */
+  function applyTier(soft = false) {
     const t = TIERS[tier], s = sky.sun.shadow; if (s.mapSize.x !== t.shadow) { s.mapSize.set(t.shadow, t.shadow); s.map?.dispose(); s.map = null; } const c = s.camera; c.left = c.bottom = -t.range; c.right = c.top = t.range; c.near = 5; c.far = 100; c.updateProjectionMatrix();
-    land.setLite(t.lite); land.setDetail(t.grid); forest.setTier(t.forest); fx.rate = t.fx; size(true); if (region) { light(); bake(); forest.prepare(R); warm(); } hist.length = 0; cool = 2;
+    if (!soft) land.setLite(t.lite); land.setDetail(t.grid); forest.setTier(t.forest, soft); fx.rate = t.fx; size(true); shadowAge = 99; if (region && !soft) { light(); bake(); forest.prepare(R); warm(); } hist.length = 0; span = 0; cool = soft ? 0.6 : 1.5;
   }
   // ---- shader warm-up: where the browser compiles in the background, hold the picture until the programs are ready
   const parallel = !!R.getContext().getExtension('KHR_parallel_shader_compile'); let holding = false, holdT = 0, turn = 0, lampsDue = false, frames = 0;
@@ -44,12 +45,15 @@ export function createOffView(canvas: HTMLCanvasElement, off: OffBus): OffView {
   // ---- shadows on demand
   let shadowAge = 99, sig = 0;
   function shadowDue(sim: OffSim, changed: boolean) { const s = sim.state, n = s.pos.x * 1.7 + s.pos.y * 29 + s.pos.z * 2.3 + s.quat.x * 90 + s.quat.z * 90, moved = changed || Math.abs(n - sig) > 0.004; shadowAge++; if (!TIERS[tier].lite || Math.abs(s.speed) > 0.5 || shadowAge >= (moved ? 2 : 15)) { sig = n; shadowAge = 0; return true; } return false; }
-  // ---- automatic quality: resolution first, then the tier; climb back only after a long calm spell
-  const hist: number[] = []; let cool = 3, good = 0, downs = 0;
+  // ---- automatic quality: looks every 0.7 s. Far off the mark goes straight to the low tier; a little off trims resolution first. If trimming changes nothing the screen itself is capped (battery saver), so the picture is put back.
+  const hist: number[] = []; let cool = 1.5, span = 0, good = 0, downs = 0, before = 0, capped = 0; const was = { scale: 1, tier: tier as Tier };
   function tune(dt: number) {
-    if (!auto || document.hidden) return; if (cool > 0) { cool -= dt; return; } hist.push(dt); if (hist.length < 75) return; hist.sort((a, b) => a - b); const med = hist[37]; hist.length = 0;
-    if (med > 1 / 45) { good = 0; if (scale > 0.72) { scale = Math.max(0.7, scale - 0.15); size(true); cool = 1; } else if (tier !== 'low') { tier = tier === 'high' ? 'medium' : 'low'; scale = 1; applyTier(); downs++; } else if (scale > 0.56) { scale = 0.55; size(true); } }
-    else if (med < 1 / 57) { if (++good > 8) { good = 0; if (scale < 1) { scale = Math.min(1, scale + 0.1); size(true); cool = 1; } else if (!downs && tier === 'medium' && !mobile) { tier = 'high'; applyTier(); } } } else good = 0;
+    if (!auto || document.hidden) return; if (cool > 0) { cool -= dt; return; } hist.push(dt); span += dt; if (span < 0.7 || hist.length < 10) return; hist.sort((a, b) => a - b); const med = hist[hist.length >> 1]; hist.length = 0; span = 0;
+    if (capped) { if (med < capped * 1.15 && med > capped * 0.87) return; capped = 0; }
+    if (med > 1 / 48) {
+      good = 0; if (!before) { before = med; was.scale = scale; was.tier = tier; } else if (downs >= 3 && med > before * 0.94 && med < 1 / 27) { capped = med; scale = was.scale; if (tier !== was.tier) { tier = was.tier; applyTier(true); } else size(true); before = downs = 0; return; }
+      if (med > 1 / 27 && tier !== 'low') { tier = 'low'; scale = 0.85; downs++; applyTier(true); } else if (scale > 0.72) { scale = Math.max(0.7, scale - (med > 1 / 34 ? 0.3 : 0.15)); downs++; size(true); cool = 0.4; } else if (tier !== 'low') { tier = tier === 'high' ? 'medium' : 'low'; scale = Math.min(1, scale + 0.15); downs++; applyTier(true); } else if (scale > 0.56) { scale = 0.55; size(true); cool = 0.4; }
+    } else { before = 0; if (med < 1 / 57) { if (++good > 14) { good = 0; if (scale < 1) { scale = Math.min(1, scale + 0.1); size(true); cool = 1; } else if (!downs && tier === 'medium' && !mobile) { tier = 'high'; applyTier(true); } } } else good = 0; }
   }
   const onLost = (e: Event) => { e.preventDefault(); lost = true; }, onBack = () => { lost = false; sky.lost(); forest.lost(); forest.prepare(R); land.reupload(); sky.sun.shadow.map?.dispose(); sky.sun.shadow.map = null; bake(); size(true); }, onSize = () => size(), onTurn = () => setTimeout(() => size(true), 250);
   canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack); addEventListener('resize', onSize); addEventListener('orientationchange', onTurn);
@@ -72,7 +76,7 @@ export function createOffView(canvas: HTMLCanvasElement, off: OffBus): OffView {
       trucks.update(dt, sim, c, cam.position, inCab, sky.night); cams.update(dt, sim, trucks.main.md.hood, look); const me = cam.matrixWorld.elements; listener.pos.x = me[12]; listener.pos.y = me[13]; listener.pos.z = me[14]; listener.right.x = me[0]; listener.right.y = me[1]; listener.right.z = me[2];
       { let k = ''; for (const p of sim.props) k += p.def.id + ' '; if (k !== propSig) { propSig = k; props.load(sim.props, 'forest', sim.patch); } } const nudged = props.update(sim.props, dt, sim.patch); places.update(dt, cam.position, 420 * TIERS[tier].far); marks.update(cam.position, cam.aspect);
       fx.parts.light.copy(sky.hemi.color).multiplyScalar(0.55).addScalar(0.02); { const l = sky.sun, i = l.intensity * 0.16; fx.parts.light.r += l.color.r * i; fx.parts.light.g += l.color.g * i; fx.parts.light.b += l.color.b * i; } fx.update(dt, sim, c, trucks.main);
-      const on = c.lights && s.engineOn; if (on !== lastOn) { lastOn = on; head.visible = on; } if (on) { const l = trucks.main.md.lamps[0]; head.position.set(0, l[1] + 0.25, l[2] + 0.05); head.target.position.set(0, l[1] - 2.2, l[2] + 18); head.intensity = 55 * (0.25 + 0.75 * sky.night); }
+      const on = c.lights && s.engineOn; if (on !== lastOn) { lastOn = on; head.visible = on; } if (on) { const l = trucks.main.md.lamps[0]; q.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); tip.set(s.pos.x, s.pos.y, s.pos.z); head.position.set(0, l[1] + 0.45, l[2] + 0.1).applyQuaternion(q).add(tip); head.target.position.set(0, l[1] - 2.4, l[2] + 20).applyQuaternion(q).add(tip); head.intensity = 130 * (0.15 + 0.85 * sky.night); }
       q.set(s.quat.x, s.quat.y, s.quat.z, s.quat.w); fwd.set(0, 0, 1).applyQuaternion(q); { const w = land.u.uWheel.value as THREE.Vector4[], n = s.wheels.length, r = s.spec.axles[0].radius; for (let i = 0; i < 6; i++) { const p = trucks.main.worldWheels[i]; w[i].set(p.x, p.z, r * r * 0.9, i < n && s.wheels[i].contact ? 0.7 : 0); } }
       { const w = river.u.uW.value, n = s.wheels.length, r = s.spec.axles[0].radius; for (let i = 0; i < 6; i++) { const p = trucks.main.worldWheels[i]; w[i].set(p.x, p.z, r, i < n ? Math.min(1, s.wheels[i].water * 4) : 0); } river.u.uMove.value.set(s.vel.x, s.vel.z); }
       land.focus(s.pos.x + fwd.x * 3, s.pos.z + fwd.z * 3); focus.set(s.pos.x + fwd.x * 2, s.pos.y + 0.8, s.pos.z + fwd.z * 2); sky.update(cam.position, focus, TIERS[tier].range, TIERS[tier].shadow);

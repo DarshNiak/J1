@@ -12,7 +12,7 @@ export class OffCams {
   load(R: Region) { this.R = R; this.half = R.size / 2; this.nc = Math.ceil(R.size / G); this.cells = []; for (let i = 0; i < R.trees.length; i += 5) { if (R.trees[i + 4] === 2) continue; const c = this.cell(R.trees[i], R.trees[i + 1]); (this.cells[c] ??= []).push(i); } this.cut(); }
   private cell(x: number, z: number) { const c = (v: number) => clamp(Math.floor((v + this.half) / G), 0, this.nc - 1); return c(z) * this.nc + c(x); }
   set(m: OffCamera) { if (m === this.mode) return; this.bl = this.snap ? 0 : 1; this.bp.copy(this.cam.position); this.bt.copy(this.tgt); this.bf = this.cam.fov; this.mode = m; }
-  cut() { this.snap = true; this.look.chase.yaw = this.look.chase.pitch = 0; }
+  cut() { this.snap = true; this.bl = 0; this.look.chase.yaw = this.look.chase.pitch = 0; }
   cycle() { const o: OffCamera[] = ['chase', 'hood', 'cab', 'orbit']; this.set(o[(o.indexOf(this.mode) + 1) % o.length]); }
   resize(w: number, h: number) { const c = this.cam; c.aspect = w / h; if (w < h) c.setViewOffset(w, h, 0, h * 0.06, w, h); else c.clearViewOffset(); c.updateProjectionMatrix(); }
   private lens(v: number, minH: number) { return clamp(Math.max(v, 2 * Math.atan(Math.tan(minH * Math.PI / 360) / this.cam.aspect) * 180 / Math.PI), v, 76); }

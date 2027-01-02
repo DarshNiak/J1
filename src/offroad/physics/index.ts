@@ -51,12 +51,17 @@ export class OffSimImpl implements OffSim {
     for (let i = 0; i < 40; i++) { const d = i * 0.5, a = i * 2.4, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d; this.ground.gather(x, z, g.reach * 0.75); let clear = true; for (let t = 0; t < this.ground.nt; t++) if (this.region.trees[this.ground.nearT[t] * 5 + 4] !== 2) clear = false; for (let t = 0; t < this.ground.nr; t++) if (this.region.rocks[this.ground.near[t] * 4 + 2] > 0.5) clear = false; for (const q of this.rigs) if (q !== g && Math.hypot(q.x[0] - x, q.x[2] - z) < q.reach + g.reach) clear = false; if (clear) { b = { x, z, yaw: at.yaw }; break; } }
     this.loose.clear(b.x, b.z, g.reach); this.ground.gather(b.x, b.z, g.reach); g.place(b.x, b.z, b.yaw); this.rolled = false; this.down = 0; g.drown = 0; this.safe = { ...b, t: this.time }; this.publish();
   }
+  /** Put a parked vehicle somewhere else, standing on its wheels. */
+  moveVehicle(id: string, at: { x: number; z: number; yaw: number }): boolean {
+    const g = this.rigs.find((q) => q.id === id); if (!g) return false; if (g === this.rig) { this.recover(at); return true; } if (this.winch.other === g) this.releaseWinch(); this.ground.gather(at.x, at.z, g.reach); this.solverTick = 0; g.place(at.x, at.z, at.yaw); g.awake = this.patch.inside(at.x, at.z, 8); this.publish(); return true;
+  }
   setSpec(id: string, s: VehicleSpec): void { const g = this.rigs.find((q) => q.id === id); if (!g) return; g.setSpec(s); g.awake = true; g.quiet = 0; const p = this.vehicles.find((v) => v.id === id); if (p) p.spec = s; if (g === this.rig) this.publish(); }
   setFuel(l: number): void { this.rig.fuel = Math.max(0, Math.min(this.rig.spec.tank, l)); this.state.fuel = this.rig.fuel; }
   setDamage(d: number): void { this.rig.damage = Math.max(0, Math.min(1, d)); this.state.damage = this.rig.damage; }
   addProp(p: PropDef): void { this.loose.add(p); }
   removeProp(id: string): void { if (this.winch.id === id) this.releaseWinch(); this.loose.remove(id); this.publish(); }
-  strap(id: string): boolean { const ok = this.loose.strap(this.rig, id); if (ok) { if (this.winch.id === id) this.releaseWinch(); this.publish(); } return ok; }
+  /** With a vehicle named, straps the thing to that one wherever both are: for putting a saved fleet back together. */
+  strap(id: string, vehicle?: string): boolean { const g = vehicle === undefined ? this.rig : this.rigs.find((q) => q.id === vehicle); if (!g) return false; const ok = this.loose.strap(g, id, vehicle !== undefined); if (ok) { if (this.winch.id === id) this.releaseWinch(); this.publish(); } return ok; }
   unstrap(id: string): void { this.loose.unstrap(id, false); this.publish(); }
   anchors(max = 12): Anchor[] { return this.winch.anchors(max); }
   attachWinch(id: string): boolean { return this.winch.attach(id); }
@@ -130,7 +135,7 @@ export class OffSimImpl implements OffSim {
     this.loose.strain(dt);
   }
   publish(): void {
-    const s = this.state; this.rig.publish(s); s.cargo = this.rig.loads.length === s.cargo.length && this.rig.loads.every((l, i) => l.id === s.cargo[i]) ? s.cargo : this.rig.loads.map((l) => l.id); this.winch.publish(s.winch); this.loose.publish();
+    const s = this.state; this.rig.publish(s); s.cargo = this.rig.loads.length === s.cargo.length && this.rig.loads.every((l, i) => l.id === s.cargo[i]) ? s.cargo : this.rig.loads.map((l) => l.id); this.winch.publish(s.winch); s.cargoStrain = this.rig.loads.length ? Math.min(1, this.loose.strainNow) : 0; this.loose.publish();
     for (const p of this.vehicles) { const q = this.rigs.find((r) => r.id === p.id)!; q.pose(p.pos, p.quat); p.fuel = q.fuel; p.damage = q.damage; if (p.cargo.length !== q.loads.length) p.cargo = q.loads.map((l) => l.id); }
   }
 }

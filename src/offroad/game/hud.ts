@@ -4,7 +4,7 @@ import type { Anchor, RigState } from '../contracts';
 import { PEOPLE, type Say } from './story';
 
 const DEG = 180 / Math.PI, ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l7 17-7-4.5L3 18z"/></svg>';
-export interface HudState { rig: RigState; goal: { x: number; z: number; text: string; title: string } | null; prompt: { text: string; note?: string } | null; mud: number; low: boolean; awd: boolean; lock: boolean }
+export interface HudState { rig: RigState; goal: { x: number; z: number; text: string; title: string } | null; prompt: { text: string; note?: string } | null; mud: number; low: boolean; awd: boolean; lock: boolean; /** how near a strap is to letting go, 0 when there is nothing to say */ strain: number }
 export const headingOf = (q: { x: number; y: number; z: number; w: number }) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 export class OffHud {
   readonly el: HTMLElement;
@@ -12,13 +12,14 @@ export class OffHud {
   private plate: HTMLElement; private speed = h('b', { testid: 'hud-speed' }); private gear = h('b', { class: 'oh-gear', testid: 'hud-gear' }); private modes = h('span', { class: 'oh-modes' });
   private fuel = h('i'); private dmg = h('i'); private fuelBox = h('div', { class: 'oh-bar', testid: 'hud-fuel' }, h('span', {}, 'Fuel'), h('div', {}, this.fuel)); private dmgBox = h('div', { class: 'oh-bar', testid: 'hud-damage' }, h('span', {}, 'Truck'), h('div', {}, this.dmg));
   private tilt = h('div', { class: 'oh-chip', testid: 'hud-tilt', hidden: true }); private wet = h('div', { class: 'oh-chip', testid: 'hud-ground', hidden: true });
+  private strapBar = h('i'); private strapText = h('b'); private strap = h('div', { class: 'oh-strap', role: 'alert', testid: 'hud-strain', hidden: true }, this.strapText, h('div', {}, this.strapBar));
   private msg = h('div', { class: 'oh-msg', role: 'status', 'aria-live': 'polite', testid: 'hud-message' }); private act = h('button', { class: 'b go oh-act', type: 'button', testid: 'btn-action', hidden: true });
   private pick = h('div', { class: 'oh-pick', testid: 'winch-picker', hidden: true, role: 'group', 'aria-label': 'Winch targets' });
   private queue: { s: Say; left: number }[] = []; private acc = 1; private shown: Say | null = null;
   constructor(private d: { action(): void; map(): void; hook(id: string): void; over(id: string): void; cancel(): void; radio(): void }) {
     this.plate = h('button', { class: 'oh-plate', type: 'button', testid: 'hud-goal', 'aria-label': 'Open the map', onclick: () => d.map() }, this.arrow, h('span', { class: 'oh-words' }, this.title, this.step), this.far);
     this.act.addEventListener('click', () => d.action());
-    this.el = h('div', { class: 'hud offhud', testid: 'hud' }, h('div', { class: 'oh-top' }, this.plate, h('div', { class: 'oh-dash' }, h('div', { class: 'oh-speed' }, this.speed, h('span', {}, 'km/h')), h('div', { class: 'oh-g' }, this.gear, this.modes), h('div', { class: 'oh-bars' }, this.fuelBox, this.dmgBox))), h('div', { class: 'oh-chips' }, this.tilt, this.wet), this.msg, this.act, this.pick);
+    this.el = h('div', { class: 'hud offhud', testid: 'hud' }, h('div', { class: 'oh-top' }, this.plate, h('div', { class: 'oh-dash' }, h('div', { class: 'oh-speed' }, this.speed, h('span', {}, 'km/h')), h('div', { class: 'oh-g' }, this.gear, this.modes), h('div', { class: 'oh-bars' }, this.fuelBox, this.dmgBox))), this.strap, h('div', { class: 'oh-chips' }, this.tilt, this.wet), this.msg, this.act, this.pick);
   }
   say(s: Say, urgent = false) { const e = { s, left: 3.4 + s.text.length * 0.055 }; if (urgent) this.queue.unshift(e); else this.queue.push(e); }
   get talking() { return this.queue.length > 0; }
@@ -34,6 +35,7 @@ export class OffHud {
   update(dt: number, s: HudState) {
     this.acc += dt; const q = this.queue[0];
     if (q) { q.left -= dt; if (this.shown !== q.s) { this.shown = q.s; const p = PEOPLE[q.s.who]; this.msg.style.setProperty('--tape', p.tape); this.msg.replaceChildren(h('b', {}, `${p.name}. `), q.s.text); toggle(this.msg, 'on', true); this.d.radio(); } if (q.left <= 0) this.queue.shift(); } else if (this.shown) { this.shown = null; toggle(this.msg, 'on', false); }
+    const loose = s.strain > 0; if (this.strap.hidden === loose) this.strap.hidden = !loose; if (loose) { text(this.strapText, s.strain > 0.6 ? 'Losing the load. Stop' : 'Load slipping. Slow down'); this.strapBar.style.transform = `scaleX(${Math.min(1, s.strain).toFixed(2)})`; toggle(this.strap, 'bad', s.strain > 0.6); }
     if (this.acc < 0.1) return; this.acc = 0; const r = s.rig, g = s.goal;
     toggle(this.plate, 'none', !g); text(this.title, g ? g.title : 'Free roam'); text(this.step, g ? g.text : 'Open the map for work'); let far = '';
     if (g) { const dx = g.x - r.pos.x, dz = g.z - r.pos.z, m = Math.hypot(dx, dz); this.arrow.style.transform = `rotate(${(headingOf(r.quat) - Math.atan2(dx, dz)).toFixed(2)}rad)`; far = m < 10 ? 'Here' : `${Math.round(m / 5) * 5} m`; } text(this.far, far);

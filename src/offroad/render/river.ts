@@ -25,10 +25,10 @@ export class River {
           vec3 sky = mix(uHor, uTop, pow(smoothstep(0., .75, R.y), .62)); vec3 wood = mix(vec3(.022,.036,.018), uHor*.35, .2) * (.25 + 1.2*dot(uLight, vec3(.33))); sky = mix(wood, sky, smoothstep(.02, .26, R.y + (texture2D(tDet, R.xz*.6).b-.5)*.16)); sky += uSunC * pow(max(0., dot(R, uSunDir)), 420.) * 9. * uSunVis;
           vec3 L = uLight + uSunL*max(0., uSunDir.y)*.3; float ab = 1. - exp(-d*2.1); vec3 body = mix(vec3(.085,.080,.045), vec3(.020,.034,.026), smoothstep(.15, 1.15, d)) * L * 1.5; foam = clamp(foam, 0., 1.);
           float al = ab*.97, A = 1. - (1.-F)*(1.-al); vec3 c = sky*F + body*al*(1.-F); vec3 fc = vec3(.72,.74,.70)*L*.85; c = mix(c, fc, foam*.85); A = mix(A, 1., foam*.85);
-          float edge = smoothstep(0., .03, d); c *= edge; A *= edge; float fg = 1. - exp(-uFogD*uFogD*dist*dist); c = mix(c, uFogC*A, fg); gl_FragColor = vec4(c, A);
+          float edge = smoothstep(0., .03, d); c *= edge; A *= edge; float fg = 1. - exp(-uFogD*uFogD*dist*dist); c = mix(c, uFogC*A, fg); gl_FragColor = vec4(c/max(A, .004), A); // curves are for real colours, so cover is applied after them
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          }` });
+          gl_FragColor.rgb *= A; }` });
   }
   load(R: Region) {
     if (this.mesh) { this.mesh.geometry.dispose(); this.mesh.removeFromParent(); this.mesh = null; } const L = this.land.level, n = R.n, half = R.size / 2, id = new Int32Array(n * n).fill(-1), pos: number[] = [], fl: number[] = [], ix: number[] = []; const wet = (q: number) => R.water[q] === R.water[q];
