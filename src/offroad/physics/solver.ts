@@ -1,6 +1,6 @@
 /** Velocity solver shared by every awake vehicle: soft rows with limits, projected Gauss-Seidel, warm started by slot. */
 const R = 420, SC = 9;
-export const NV = 320, SLOTS = 2700;
+export const NV = 320, SLOTS = 3100;
 /** What a row needs to know about a chassis: where its six velocities sit, and how it answers a push. */
 export interface Body { o: number; iM: number; iU: number; ux: number; uy: number; uz: number; iI: Float64Array; x: Float64Array }
 

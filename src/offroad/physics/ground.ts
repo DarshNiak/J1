@@ -3,6 +3,7 @@ import { SOILS, type Soil } from '../../contracts';
 import { SI, SP } from '../../physics/soil';
 import type { Region } from '../contracts';
 import type { PatchImpl } from './patch';
+import { Walls } from './walls';
 export const MUD = SI.mud;
 /** Boulders are half-buried domes: height above the ground around them at distance d from the middle. */
 export const rockTop = (r: number, d: number): number => d < r ? 0.8 * Math.sqrt(r * r - d * d) - 0.1 * r : -99;
@@ -19,10 +20,10 @@ export class Ground {
   private trees: Int32Array[] = []; private rocks: Int32Array[] = []; private ry = new Float32Array(0);
   private seed = 1; rnd(): number { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 0) / 4294967296; }
   nr = 0; near = new Int32Array(64); nt = 0; nearT = new Int32Array(64); gx = 0; gz = 0;
-  readonly fallen = new Set<number>();
+  readonly fallen = new Set<number>(); readonly walls = new Walls();
   constructor(readonly p: PatchImpl) {}
   load(r: Region): void {
-    this.r = r; this.fallen.clear(); const nb = this.nb = Math.ceil(r.size / CELL8);
+    this.r = r; this.walls.load(r); this.fallen.clear(); const nb = this.nb = Math.ceil(r.size / CELL8);
     const bin = (a: Float32Array, step: number) => { const l: number[][] = Array.from({ length: nb * nb }, () => []); for (let i = 0; i * step < a.length; i++) l[this.cell(a[i * step], a[i * step + 1])].push(i); return l.map((x) => Int32Array.from(x)); };
     this.trees = bin(r.trees, 5); this.rocks = bin(r.rocks, 4); this.ry = new Float32Array(r.rocks.length / 4).fill(NaN);
   }
@@ -31,7 +32,7 @@ export class Ground {
   rockY(i: number): number { const a = this.ry; if (a[i] !== a[i]) a[i] = this.p.base(this.r.rocks[i * 4], this.r.rocks[i * 4 + 1]); return a[i]; }
   /** Collect boulders and trees within reach of a vehicle. */
   gather(x: number, z: number, d: number): void {
-    this.nr = this.nt = 0; const K = this.r.rocks, T = this.r.trees;
+    this.walls.gather(x, z, d); this.nr = this.nt = 0; const K = this.r.rocks, T = this.r.trees;
     this.each('rocks', x, z, d + 2, (i) => { const r = K[i * 4 + 2] + d; if (this.nr < 64 && (K[i * 4] - x) ** 2 + (K[i * 4 + 1] - z) ** 2 < r * r) this.near[this.nr++] = i; });
     this.each('trees', x, z, d + 1, (i) => { if (this.nt < 64 && !this.fallen.has(i) && (T[i * 5] - x) ** 2 + (T[i * 5 + 1] - z) ** 2 < (d + 0.5) ** 2) this.nearT[this.nt++] = i; });
   }

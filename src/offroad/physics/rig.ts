@@ -6,12 +6,12 @@
 import { SOILS, type Quat, type V3 } from '../../contracts';
 import { qmat } from '../../physics/props';
 import { SP } from '../../physics/soil';
-import type { OffControls, RigState, VehicleSpec } from '../contracts';
+import type { OffControls, RigState, RigWheel, VehicleSpec } from '../contracts';
 import { DIG, MUD, Q0, QZ, type Ground } from './ground';
 import type { Body, Solver } from './solver';
 
 const G = 9.81, INF = Infinity;
-export const MAXW = 8, DOFS = 6 + 2 * MAXW + 1, MAXP = 40, RSLOTS = 8 * MAXW + 16 + 3 * MAXP + 60;
+export const MAXW = 8, DOFS = 6 + 2 * MAXW + 1, MAXP = 40, MAXC = 14, RSLOTS = 8 * MAXW + 16 + 3 * MAXP + 60 + 3 * MAXC;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** Trunks thinner than this break, at this push at bumper height. */
 export const SNAP = 0.07, snapForce = (r: number): number => 6.5e7 * r * r * r;
@@ -32,6 +32,8 @@ export class Rig implements Body {
   s = new Float64Array(MAXW); steerA = new Float64Array(MAXW); hub = new Float64Array(MAXW * 3); load = new Float64Array(MAXW); slip = new Float64Array(MAXW); sink = new Float64Array(MAXW); con = new Uint8Array(MAXW); kind = new Uint8Array(MAXW); wet = new Float64Array(MAXW); roll = new Float64Array(MAXW);
   private bx = new Float64Array(MAXW); private by = new Float64Array(MAXW); private cp = new Float64Array(MAXW * 3); private cn = new Float64Array(MAXW * 3); private fw = new Float64Array(MAXW * 3); private hc = new Float64Array(MAXW); private fc = new Float64Array(MAXW); private len = new Float64Array(MAXW); private bog = new Float64Array(MAXW); private slipV = new Float64Array(MAXW); private doze = new Float64Array(MAXW);
   private rn = new Int32Array(MAXW); private kx = new Float64Array(MAXW); private ky = new Float64Array(MAXW);
+  /** Outline seen from above: half width, ahead, behind. */
+  wide = 1; fore = 2; aft = 2;
   steer = 0; zc = 0; reach = 3; mudOn = 0; hull = 0; speed = 0; stuck = 0; hitV = 0; readonly hitP: V3 = { x: 0, y: 0, z: 0 }; hitWhat = 0; drown = 0; cargoG = new Float64Array(3);
   // body contact points
   private bp: [number, number, number][] = []; private ba = 0;
@@ -48,6 +50,7 @@ export class Rig implements Body {
     for (let w = 0; w < n; w++) for (let u = 0; u < n; u++) if (u !== w && u % 2 === w % 2 && Math.abs(this.wz[u] - this.wz[w]) < 1.7 && !s.axles[this.ax[w]].steer && !s.axles[this.ax[u]].steer) this.mate[w] = u;
     this.bp.length = 0; s.boxes.forEach((b, i) => { for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) this.bp.push([b.c[0] + sx * b.h[0], b.c[1] + sy * b.h[1], b.c[2] + sz * b.h[2]]); if (!i) for (const sx of [-0.9, 0.9]) for (const sz of [-0.62, -0.2, 0.2, 0.62]) this.bp.push([b.c[0] + sx * b.h[0], b.c[1] - b.h[1], b.c[2] + sz * b.h[2]]); });
     this.bp.length = Math.min(this.bp.length, MAXP); this.ba = 4 * s.boxes[0].h[0] * s.boxes[0].h[2] / 12; this.reach = Math.max(...s.boxes.map((b) => Math.hypot(Math.abs(b.c[2]) + b.h[2], b.h[0]))) + 0.5;
+    this.wide = Math.max(...s.boxes.map((b) => Math.abs(b.c[0]) + b.h[0]), ...s.axles.map((a, i) => a.halfTrack + this.ww[i * 2] / 2)); this.fore = Math.max(...s.boxes.map((b) => b.c[2] + b.h[2])); this.aft = Math.max(...s.boxes.map((b) => b.h[2] - b.c[2]));
     const S = this.S; for (let w = 0; w < n; w++) { S.im[this.o + 6 + w] = 1 / this.mw[w]; S.im[this.o + 6 + MAXW + w] = 1 / (0.45 * this.mw[w] * this.wr[w] ** 2); } S.im[this.o + DOFS - 1] = 1 / (0.0009 * s.engine.torque * (s.class === 'scout' ? 0.9 : 1.3));
     this.weigh();
   }
@@ -83,6 +86,8 @@ export class Rig implements Body {
     S.v.fill(0, this.o, this.o + DOFS - 1); for (const a of [this.s, this.bx, this.by, this.load, this.slip, this.slipV, this.doze]) a.fill(0); this.steer = 0; this.steerA.fill(0); this.awake = true; this.quiet = 0; this.speed = 0; this.stuck = 0; this.hitV = 0; S.v[this.o + DOFS - 1] = this.engineOn ? this.spec.engine.idle * Math.PI / 30 : 0; this.hubs();
   }
   private hubs(): void { const R = this.R, c = this.com; for (let w = 0; w < this.nw; w++) { const a = this.wl[w] - c[0], b = this.wr[w] + this.s[w] - c[1], d = this.wz[w] - c[2]; for (let k = 0; k < 3; k++) this.hub[w * 3 + k] = this.x[k] + R[k * 3] * a + R[k * 3 + 1] * b + R[k * 3 + 2] * d; } }
+  /** Left standing without being worked out: let the wheels at least follow the ground. */
+  settle(): void { const R = this.R; for (let w = 0; w < this.nw; w++) { const h = w * 3, y = this.hub[h + 1] - this.wr[w] * R[4]; this.s[w] = clamp(this.g.at(this.hub[h], this.hub[h + 2]) - y, -0.2, 0.15); this.load[w] = this.st0[w]; this.con[w] = 1; this.sink[w] = 0; this.kind[w] = this.g.p.kindAt(this.hub[h], this.hub[h + 2]); } this.hubs(); }
   get upright(): number { return this.R[4]; }
 
   // ---------- one substep, part 1: forces and rows ----------
@@ -106,7 +111,7 @@ export class Rig implements Body {
       let k = e.torque / (0.42 * mx) * clamp(1.5 * Math.max(we, Math.abs(m * rat)) / mx, 0.25, 1.35); if (sl < 0.16 * mx && Math.abs(m * rat) > 0.3 * mx) k *= 5; if (c.low) k *= 2.2; if (this.shiftT > 0) k *= 0.08; if (!this.engineOn) k *= 0.5;
       const r = S.row(s0 + 7 * MAXW + 9, 0, 1 / (dt * k), -3 * e.torque * dt, 3 * e.torque * dt); S.dof(r, E, 1); for (let w = 0; w < n; w++) if (this.drv[w] === 2) S.dof(r, sw + w, -rat / nA);
     }
-    this.belly(dt, g); this.trees(dt);
+    this.belly(dt, g); this.trees(dt); this.walls(dt);
   }
   private ratio(g: number): number { const s = this.spec, r = s.axles[s.axles.length - 1].radius, mx = s.engine.max * Math.PI / 30; return g > 0 ? mx * r / (s.gears[g - 1] / 3.6) : -mx * r / (s.reverse / 3.6); }
   private engine(dt: number, c: Drive): void {
@@ -220,25 +225,40 @@ export class Rig implements Body {
   tn = 0; tree = new Int32Array(16); trow = new Int32Array(16); tpos = new Float64Array(48);
   treeAt: (i: number, o: Float64Array) => void = () => {};
   private trees(dt: number): void {
-    this.tn = 0; const g = this.g, R = this.R, T = TMP2, L = TMP, sp = this.spec; const s1 = this.s0 + 8 * MAXW + 16 + MAXP * 3;
+    this.tn = 0; const g = this.g, T = TMP2; const s1 = this.s0 + 8 * MAXW + 16 + MAXP * 3;
     for (let q = 0; q < g.nt && this.tn < 10; q++) {
-      this.treeAt(g.nearT[q], T); const rad = T[2], base = T[1], tx = T[0], tz = T[3], high = T[4]; if (Math.abs(R[4]) < 0.05) continue;
-      let best = 0.0, bx = 0, by = 0, bz = 0, nx = 0, nz = 0;
-      const test = (cx: number, cy: number, cz: number, ex: number, ey: number, ez: number) => {
-        // the trunk crosses the level of the box centre here
-        L[0] = cx; L[1] = cy; L[2] = cz; this.world(L, TMP4); const y = TMP4[1]; if (y > base + high || y < base - 0.5) return; const dx = tx - TMP4[0], dz = tz - TMP4[2], a = dx * R[0] + dz * R[6], b = dx * R[1] + dz * R[7], c = dx * R[2] + dz * R[8], k = -b / R[4]; // slide along the trunk to the box's own level
-        const lx = a + k * R[3], lz = c + k * R[5]; void ey; if (Math.abs(lx) > ex + rad || Math.abs(lz) > ez + rad) return; const qx = clamp(lx, -ex, ex), qz = clamp(lz, -ez, ez); let ox = lx - qx, oz = lz - qz, pen: number;
-        const d = Math.hypot(ox, oz); if (d > 1e-6) { pen = rad - d; ox /= d; oz /= d; } else { const ax = ex - Math.abs(lx), az = ez - Math.abs(lz); if (ax < az) { ox = Math.sign(lx) || 1; oz = 0; pen = ax + rad; } else { ox = 0; oz = Math.sign(lz) || 1; pen = az + rad; } }
-        if (pen <= best) return; best = pen; L[0] = cx + qx; L[1] = cy; L[2] = cz + qz; this.world(L, TMP4); bx = TMP4[0]; by = TMP4[1]; bz = TMP4[2]; nx = R[0] * ox + R[2] * oz; nz = R[6] * ox + R[8] * oz;
-      };
-      for (const b of sp.boxes) test(b.c[0], b.c[1], b.c[2], b.h[0], b.h[1], b.h[2]); for (let w = 0; w < this.nw; w++) test(this.wl[w], this.wr[w] + this.s[w], this.wz[w], this.ww[w] / 2, this.wr[w], this.wr[w] * 0.92);
-      if (best <= 0) continue; const l = Math.hypot(nx, nz) || 1; nx /= -l; nz /= -l; this.contact(s1 + this.tn * 3, dt, nx, 0, nz, bx, by, bz, Math.min(best, 0.2), 0.35); const thin = rad < SNAP; if (thin) this.S.hi[this.S.n - 3] = snapForce(rad) * 1.05 * dt; const n = this.tn++; this.tree[n] = g.nearT[q]; this.trow[n] = this.S.n - 3; this.tpos[n * 3] = bx; this.tpos[n * 3 + 1] = by; this.tpos[n * 3 + 2] = bz;
+      this.treeAt(g.nearT[q], T); const rad = T[2], best = this.post1(T[0], T[1], T[3], rad, T[4]); if (best <= 0) continue; const { bx, by, bz, nx, nz } = this.tc; this.contact(s1 + this.tn * 3, dt, nx, 0, nz, bx, by, bz, Math.min(best, 0.2), 0.35); const thin = rad < SNAP; if (thin) this.S.hi[this.S.n - 3] = snapForce(rad) * 1.05 * dt; const n = this.tn++; this.tree[n] = g.nearT[q]; this.trow[n] = this.S.n - 3; this.tpos[n * 3] = bx; this.tpos[n * 3 + 1] = by; this.tpos[n * 3 + 2] = bz;
       this.velAt(bx, by, bz, this.ve); const vn = -(this.ve[0] * nx + this.ve[2] * nz) * (thin ? 0.3 : 1); if (vn > this.hitV && vn > 0.8) { this.hitV = vn; this.hitWhat = 0; this.hitP.x = bx; this.hitP.y = by; this.hitP.z = bz; }
     }
   }
+  private tc = { bx: 0, by: 0, bz: 0, nx: 0, nz: 0 };
+  /** How deep an upright post stands in this vehicle; where, and which way is out, go to tc. */
+  private post1(tx: number, base: number, tz: number, rad: number, high: number): number {
+    const R = this.R, L = TMP, sp = this.spec; if (Math.abs(R[4]) < 0.05) return 0; let best = 0, bx = 0, by = 0, bz = 0, nx = 0, nz = 0;
+    const test = (cx: number, cy: number, cz: number, ex: number, ey: number, ez: number) => {
+      // the trunk crosses the level of the box centre here
+      L[0] = cx; L[1] = cy; L[2] = cz; this.world(L, TMP4); const y = TMP4[1]; if (y > base + high || y < base - 0.5) return; const dx = tx - TMP4[0], dz = tz - TMP4[2], a = dx * R[0] + dz * R[6], b = dx * R[1] + dz * R[7], c = dx * R[2] + dz * R[8], k = -b / R[4]; // slide along the trunk to the box's own level
+      const lx = a + k * R[3], lz = c + k * R[5]; void ey; if (Math.abs(lx) > ex + rad || Math.abs(lz) > ez + rad) return; const qx = clamp(lx, -ex, ex), qz = clamp(lz, -ez, ez); let ox = lx - qx, oz = lz - qz, pen: number;
+      const d = Math.hypot(ox, oz); if (d > 1e-6) { pen = rad - d; ox /= d; oz /= d; } else { const ax = ex - Math.abs(lx), az = ez - Math.abs(lz); if (ax < az) { ox = Math.sign(lx) || 1; oz = 0; pen = ax + rad; } else { ox = 0; oz = Math.sign(lz) || 1; pen = az + rad; } }
+      if (pen <= best) return; best = pen; L[0] = cx + qx; L[1] = cy; L[2] = cz + qz; this.world(L, TMP4); bx = TMP4[0]; by = TMP4[1]; bz = TMP4[2]; nx = R[0] * ox + R[2] * oz; nz = R[6] * ox + R[8] * oz;
+    };
+    for (const b of sp.boxes) test(b.c[0], b.c[1], b.c[2], b.h[0], b.h[1], b.h[2]); for (let w = 0; w < this.nw; w++) test(this.wl[w], this.wr[w] + this.s[w], this.wz[w], this.ww[w] / 2, this.wr[w], this.wr[w] * 0.92);
+    if (best > 0) { const l = -(Math.hypot(nx, nz) || 1), t = this.tc; t.bx = bx; t.by = by; t.bz = bz; t.nx = nx / l; t.nz = nz / l; } return best;
+  }
+  /** Buildings: our corners in their walls, and their corners in our sides. */
+  private walls(dt: number): void {
+    const near = this.g.walls.near; if (!near.length) return; const G2 = this.g.walls, s1 = this.s0 + 8 * MAXW + 16 + MAXP * 3 + 60, P = TMP4, L = TMP; let n = 0;
+    const hit = (nx: number, ny: number, nz: number, x: number, y: number, z: number, pen: number) => { this.contact(s1 + n++ * 3, dt, nx, ny, nz, x, y, z, Math.min(pen, 0.25), 0.3, undefined, 2.6); this.velAt(x, y, z, this.ve); const vn = -(this.ve[0] * nx + this.ve[1] * ny + this.ve[2] * nz); if (vn > this.hitV && vn > 0.8) { this.hitV = vn; this.hitWhat = 2; this.hitP.x = x; this.hitP.y = y; this.hitP.z = z; } };
+    for (const w of near) {
+      const a = Math.hypot(w.x - this.x[0], w.z - this.x[2]); if (a > this.reach + w.hx + w.hz) continue;
+      for (let q = 0; q < 4 && n < MAXC; q++) { const u = q & 1 ? w.hx : -w.hx, v = q & 2 ? w.hz : -w.hz, pen = this.post1(w.x + w.c * u + w.s * v, w.y, w.z - w.s * u + w.c * v, 0.02, w.top - w.y); if (pen > 0) { const t = this.tc; hit(t.nx, 0, t.nz, t.bx, t.by, t.bz, pen); } }
+      for (const b of this.spec.boxes) for (let i = 0; i < 8 && n < MAXC; i++) { L[0] = b.c[0] + (i & 1 ? b.h[0] : -b.h[0]); L[1] = b.c[1] + (i & 2 ? b.h[1] : -b.h[1]); L[2] = b.c[2] + (i & 4 ? b.h[2] : -b.h[2]); this.world(L, P); if (G2.inside(w, P[0], P[1], P[2])) hit(G2.nx, G2.ny, G2.nz, P[0], P[1], P[2], G2.pen); }
+      for (let k = 0; k < this.nw; k++) for (let i = 0; i < 2 && n < MAXC; i++) { L[0] = this.wl[k] + Math.sign(this.wl[k]) * this.ww[k] / 2; L[1] = this.wr[k] + this.s[k]; L[2] = this.wz[k] + (i ? 0.9 : -0.9) * this.wr[k]; this.world(L, P); if (G2.inside(w, P[0], P[1], P[2])) hit(G2.nx, G2.ny, G2.nz, P[0], P[1], P[2], G2.pen); }
+    }
+  }
   /** Firm contact pushing this body along n at p, with friction. */
-  contact(slot: number, dt: number, nx: number, ny: number, nz: number, x: number, y: number, z: number, pen: number, mu: number, other?: Rig): void {
-    const S = this.S, m = other ? 1 / (this.iM + other.iM) : this.mass, r = S.spring(slot, dt, m * 300, m * 28, -Math.max(0, pen - 0.01), 0, INF); let tx = -nz, tz = nx; const l = Math.hypot(tx, tz); if (l < 0.1) { tx = 1; tz = 0; } else { tx /= l; tz /= l; } const ux = ny * tz, uy = nz * tx - nx * tz, uz = -ny * tx;
+  contact(slot: number, dt: number, nx: number, ny: number, nz: number, x: number, y: number, z: number, pen: number, mu: number, other?: Rig, firm = 1): void {
+    const S = this.S, m = other ? 1 / (this.iM + other.iM) : this.mass, r = S.spring(slot, dt, m * 300 * firm, m * 28 * firm, -Math.max(0, pen - 0.01), 0, INF); let tx = -nz, tz = nx; const l = Math.hypot(tx, tz); if (l < 0.1) { tx = 1; tz = 0; } else { tx /= l; tz /= l; } const ux = ny * tz, uy = nz * tx - nx * tz, uz = -ny * tx;
     const a = S.row(slot + 1, 0, 0, -INF, INF), b = S.row(slot + 2, 0, 0, -INF, INF); S.body(r, this, nx, ny, nz, x, y, z); S.body(a, this, tx, 0, tz, x, y, z); S.body(b, this, ux, uy, uz, x, y, z); if (other) { S.body(r, other, -nx, -ny, -nz, x, y, z, true); S.body(a, other, -tx, 0, -tz, x, y, z, true); S.body(b, other, -ux, -uy, -uz, x, y, z, true); } S.pair(a, r, mu, 0);
   }
 
@@ -269,9 +289,12 @@ export class Rig implements Body {
   }
   finite(): boolean { let s = 0; for (let i = 0; i < DOFS; i++) s += this.S.v[this.o + i]; for (let k = 0; k < 3; k++) s += this.x[k]; for (let w = 0; w < this.nw; w++) s += this.s[w] + this.load[w] + this.bx[w]; return Number.isFinite(s); }
   pose(p: V3, q: Quat): void { const R = this.R, c = this.com; qmat(this.q[0], this.q[1], this.q[2], this.q[3], R, 0); p.x = this.x[0] - R[0] * c[0] - R[1] * c[1] - R[2] * c[2]; p.y = this.x[1] - R[3] * c[0] - R[4] * c[1] - R[5] * c[2]; p.z = this.x[2] - R[6] * c[0] - R[7] * c[1] - R[8] * c[2]; q.x = this.q[0]; q.y = this.q[1]; q.z = this.q[2]; q.w = this.q[3]; }
+  wheels(l: RigWheel[]): void {
+    const v = this.S.v, o = this.o; for (let w = 0; w < this.nw; w++) { const t = l[w]; t.pos.x = this.wl[w]; t.pos.y = this.wr[w] + this.s[w]; t.pos.z = this.wz[w]; t.steer = this.steerA[w]; t.spin = v[o + 6 + MAXW + w]; t.load = this.load[w]; t.slip = this.slip[w]; t.sink = this.con[w] ? this.sink[w] : 0; t.contact = !!this.con[w]; t.surface = SOILS[this.kind[w]]; t.water = this.wet[w]; }
+  }
   publish(s: RigState): void {
     s.spec = this.spec; this.pose(s.pos, s.quat); const v = this.S.v, o = this.o, R = this.R; s.vel.x = v[o]; s.vel.y = v[o + 1]; s.vel.z = v[o + 2]; s.speed = v[o] * R[2] + v[o + 1] * R[5] + v[o + 2] * R[8];
-    for (let w = 0; w < this.nw; w++) { const t = s.wheels[w]; t.pos.x = this.wl[w]; t.pos.y = this.wr[w] + this.s[w]; t.pos.z = this.wz[w]; t.steer = this.steerA[w]; t.spin = v[o + 6 + MAXW + w]; t.load = this.load[w]; t.slip = this.slip[w]; t.sink = this.con[w] ? this.sink[w] : 0; t.contact = !!this.con[w]; t.surface = SOILS[this.kind[w]]; t.water = this.wet[w]; }
+    this.wheels(s.wheels);
     s.rpm = this.rpmW * 30 / Math.PI; s.engineLoad = this.engineLoad; s.engineOn = this.engineOn; s.gear = this.gear; s.fuel = this.fuel; s.damage = this.damage; s.tilt.pitch = Math.asin(clamp(R[5], -1, 1)); s.tilt.roll = Math.asin(clamp(R[3], -1, 1)); s.water = Math.max(0, this.hull); s.mudOn = this.mudOn; s.stuck = this.stuck;
   }
   drive(c: OffControls): Drive { return { throttle: c.throttle, brake: c.brake, steer: c.steer, dir: c.direction, low: c.range === 'low', awd: c.awd, lock: c.diffLock, hand: c.handbrake, on: c.engineOn, parked: false }; }

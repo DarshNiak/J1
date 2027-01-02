@@ -3,7 +3,7 @@ import type { Place, Region } from '../contracts';
 /** Local frame of a place: origin at its centre, +z towards the road it is served from, +x to the left of that. Boxes: x, z, half width, half depth, height. */
 export const SOLIDS: Record<string, [number, number, number, number, number][]> = {
   garage: [[0, -11.5, 7, 3.6, 5], [9.6, -7.5, 1.3, 2.6, 2.2]], fuel: [[5.5, -6.5, 2.4, 2, 3], [-2.6, -1, 0.45, 0.45, 4.6], [-2.6, -5, 0.45, 0.45, 4.6]],
-  depot: [[0, -10.5, 5, 3.2, 5], [9, -7, 1.25, 3, 2.6]], sawmill: [[0, -12, 7.5, 3, 5], [11, -5, 1.5, 3.2, 1.8], [-11, -6, 1.5, 3.2, 1.8]], camp: [[-7, -8, 2.2, 1.8, 2.3], [0, -10.5, 2.2, 1.8, 2.3], [7.5, -7.5, 1.3, 2.9, 2.5]], farm: [[0, -11, 6, 4, 6.5], [9.5, -9, 2, 2, 8.5]],
+  depot: [[0, -10.5, 5, 3.2, 5], [9, -7, 1.25, 3, 2.6]], sawmill: [[0, -12, 7.5, 3, 5], [11, -5, 1.5, 3.2, 1.8], [-11, -6, 1.5, 3.2, 1.8]], camp: [[-11, -5, 2.2, 1.8, 2.3], [1.5, -10.5, 2.2, 1.8, 2.3], [7.5, -7.5, 1.3, 2.9, 2.5]], farm: [[0, -11, 6, 4, 6.5], [9.5, -9, 2, 2, 8.5]],
   watchtower: [[0, -6.5, 1.9, 1.9, 9]], sign: [],
 };
 export const styleOf = (p: Place) => p.id === 'farm' ? 'farm' : p.id === 'depot' ? 'depot' : p.id === 'camp' ? 'camp' : p.kind === 'pickup' ? 'sawmill' : p.kind === 'dropoff' ? 'camp' : p.kind === 'vehicle' ? 'none' : p.kind;
