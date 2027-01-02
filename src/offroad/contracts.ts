@@ -69,7 +69,7 @@ export interface OffEvents {
 export interface OffBus { on<K extends keyof OffEvents>(t: K, f: (e: OffEvents[K]) => void): () => void; emit<K extends keyof OffEvents>(t: K, e: OffEvents[K]): void }
 
 // ---------- modules ----------
-export interface ParkedVehicle { id: string; spec: VehicleSpec; pos: V3; quat: Quat; fuel: number; damage: number; cargo: string[] }
+export interface ParkedVehicle { id: string; spec: VehicleSpec; pos: V3; quat: Quat; fuel: number; damage: number; cargo: string[]; mudOn?: number; /** in the truck's own frame, as in RigState */ wheels?: RigWheel[] }
 export interface OffSim {
   readonly region: Region; readonly patch: Patch; readonly state: RigState; readonly props: PropState[]; readonly vehicles: ParkedVehicle[]; // the others
   readonly clods: { count: number; max: number; pos: Float32Array; radius: Float32Array; soil: Uint8Array };

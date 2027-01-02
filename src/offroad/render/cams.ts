@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { OffCamera, OffSim, Region } from '../contracts';
 import { clamp, lerp } from '../../render/geo';
+import { placeSolids } from './layout';
 
 const V = () => new THREE.Vector3(), P = V(), F = V(), A = V(), T = V(), B = V(), UP = V(), Y = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), q1 = new THREE.Quaternion(), M = new THREE.Matrix4();
 const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, G = 8;
@@ -9,7 +10,8 @@ export class OffCams {
   cam = new THREE.PerspectiveCamera(50, 1, 0.15, 3200); mode: OffCamera = 'chase'; shake = 0; private snap = true; private pos = V(); private tgt = V(); private base = V(); private look: Record<OffCamera, { yaw: number; pitch: number; zoom: number }>;
   private head = 0; private rise = 0; private idle = 9; private t = 0; private fov = 50; private bl = 0; private bp = V(); private bt = V(); private bf = 50; private lift = 0; private cells: (number[] | undefined)[] = []; private nc = 1; private half = 320; private R: Region | null = null; fallen: ReadonlySet<number> = new Set();
   constructor() { const d = () => ({ yaw: 0, pitch: 0, zoom: 1 }); this.look = { chase: d(), cab: d(), hood: d(), orbit: { yaw: 0.8, pitch: 0.16, zoom: 1 }, menu: d() }; }
-  load(R: Region) { this.R = R; this.half = R.size / 2; this.nc = Math.ceil(R.size / G); this.cells = []; for (let i = 0; i < R.trees.length; i += 5) { if (R.trees[i + 4] === 2) continue; const c = this.cell(R.trees[i], R.trees[i + 1]); (this.cells[c] ??= []).push(i); } this.cut(); }
+  private solids: ReturnType<typeof placeSolids> = [];
+  load(R: Region) { this.R = R; this.solids = placeSolids(R); this.half = R.size / 2; this.nc = Math.ceil(R.size / G); this.cells = []; for (let i = 0; i < R.trees.length; i += 5) { if (R.trees[i + 4] === 2) continue; const c = this.cell(R.trees[i], R.trees[i + 1]); (this.cells[c] ??= []).push(i); } this.cut(); }
   private cell(x: number, z: number) { const c = (v: number) => clamp(Math.floor((v + this.half) / G), 0, this.nc - 1); return c(z) * this.nc + c(x); }
   set(m: OffCamera) { if (m === this.mode) return; this.bl = this.snap ? 0 : 1; this.bp.copy(this.cam.position); this.bt.copy(this.tgt); this.bf = this.cam.fov; this.mode = m; }
   cut() { this.snap = true; this.bl = 0; this.look.chase.yaw = this.look.chase.pitch = 0; }
@@ -18,7 +20,8 @@ export class OffCams {
   private lens(v: number, minH: number) { return clamp(Math.max(v, 2 * Math.atan(Math.tan(minH * Math.PI / 360) / this.cam.aspect) * 180 / Math.PI), v, 76); }
   /** Push a point out of any trunk near it. */
   private clear(p: THREE.Vector3) {
-    const R = this.R; if (!R) return; for (let pass = 0; pass < 2; pass++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.cells[this.cell(p.x + a * G, p.z + b * G)]; if (!l) continue; for (const i of l) { if (this.fallen.has(i / 5)) continue; const dx = p.x - R.trees[i], dz = p.z - R.trees[i + 1], r = R.trees[i + 2] + 0.55, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { p.x = R.trees[i] + dx / d * r; p.z = R.trees[i + 1] + dz / d * r; } } }
+    const R = this.R; if (!R) return; for (const b of this.solids) { const dx = p.x - b.x, dz = p.z - b.z; if (dx * dx + dz * dz > 120) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw); let lx = c * dx - s * dz, lz = s * dx + c * dz; const ax = b.hx + 0.5 - Math.abs(lx), az = b.hz + 0.5 - Math.abs(lz); if (ax <= 0 || az <= 0 || p.y > b.y + b.h + 0.6) continue; if (ax < az) lx += lx < 0 ? -ax : ax; else lz += lz < 0 ? -az : az; p.x = b.x + c * lx + s * lz; p.z = b.z - s * lx + c * lz; }
+    for (let pass = 0; pass < 2; pass++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.cells[this.cell(p.x + a * G, p.z + b * G)]; if (!l) continue; for (const i of l) { if (this.fallen.has(i / 5)) continue; const dx = p.x - R.trees[i], dz = p.z - R.trees[i + 1], r = R.trees[i + 2] + 0.55, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { p.x = R.trees[i] + dx / d * r; p.z = R.trees[i + 1] + dz / d * r; } } }
   }
   update(dt: number, sim: OffSim, hood: readonly number[], look: { dx: number; dy: number; zoom: number; cycleCamera: boolean }) {
     if (look.cycleCamera && this.mode !== 'menu') this.cycle(); this.t += dt; this.fallen = sim.fallen;

@@ -47,7 +47,7 @@ export class Trucks {
     const s = sim.state; this.main.build(s.spec); this.main.pose(s.pos, s.quat, s.wheels, s.mudOn, dt, cab, false); this.main.show(true); this.main.cast(true);
     for (let i = 0; i < Math.max(this.pool.length, sim.vehicles.length); i++) { const p: ParkedVehicle | undefined = sim.vehicles[i]; let r = this.pool[i]; if (!p) { r.show(false); continue; } if (!r) this.pool.push((r = this.make())); r.build(p.spec); const d = Math.hypot(p.pos.x - cam.x, p.pos.z - cam.z); r.show(d < 300); r.cast(d < 30); if (d < 300) r.pose(p.pos, p.quat, null, 0.35, 0, false, d > 40); const e = r.mat.u.uEm.value; for (let k = 1; k < 8; k++) e[k].setRGB(0, 0, 0); }
     const e = this.main.mat.u.uEm.value, on = c.lights && s.engineOn, L = this.lampK = on ? 1 : 0; e[1].setRGB(1, 0.94, 0.82).multiplyScalar(L * lerp(2.2, 5, night)); e[2].setRGB(1, 0.96, 0.9).multiplyScalar(L * lerp(1.8, 4.5, night)); e[3].setRGB(1, 0.42, 0.05).multiplyScalar(L * 0.9); e[4].setRGB(1, 0.015, 0.008).multiplyScalar(c.brake > 0.05 && s.engineOn ? 3.2 : L * 0.7); e[5].setRGB(1, 1, 0.95).multiplyScalar(s.gear < 0 && s.engineOn ? 2.4 : 0); e[6].setRGB(0.9, 0.85, 0.7).multiplyScalar(0.05 + night * 0.35);
-    this.strap(sim); this.winch(dt, s, sim);
+    this.strap(sim); this.winch(dt, s, sim, cam);
   }
   /** Two webbing loops over each strapped load. */
   private strap(sim: OffSim) {
@@ -55,8 +55,8 @@ export class Trucks {
     for (const id of s.cargo) { const p = sim.props.find((o) => o.def.id === id); if (!p || n > 29) continue; const h = PROPS[p.def.kind].half; q.set(p.quat.x, p.quat.y, p.quat.z, p.quat.w); u.set(p.pos.x, p.pos.y, p.pos.z); const along = h[2] >= h[0], hx = along ? h[0] : h[2], hl = along ? h[2] : h[0]; for (const k of [-0.55, 0.55]) { const l = hl * k, y = h[1] * 2; if (along) { put(0, y + 0.012, l, hx * 2 + 0.05, 0.02, 0.07); put(hx + 0.02, h[1], l, 0.02, y, 0.07); put(-hx - 0.02, h[1], l, 0.02, y, 0.07); } else { put(l, y + 0.012, 0, 0.07, 0.02, hx * 2 + 0.05); put(l, h[1], hx + 0.02, 0.07, y, 0.02); put(l, h[1], -hx - 0.02, 0.07, y, 0.02); } } }
     this.straps.visible = n > 0; if (n || this.straps.count) { this.straps.count = n; this.straps.instanceMatrix.needsUpdate = true; }
   }
-  private winch(dt: number, s: RigState, sim: OffSim) {
-    const W = s.winch; this.rope.visible = W.on; if (!W.on) return; const a = v.set(W.from.x, W.from.y, W.from.z), b = w.set(W.to.x, W.to.y, W.to.z), d = a.distanceTo(b), slack = Math.max(0, W.length - d), ten = clamp(W.tension / 9000), sag = Math.min(d * 0.35, Math.sqrt(slack * d * 0.375) + d * 0.02 * (1 - ten)); this.sway += dt * 38; const hum = ten * 0.006 * Math.sin(this.sway), n = 28, sd = 5, r = 0.014; u.subVectors(b, a).normalize(); const sx = -u.z, sz = u.x, sl = Math.hypot(sx, sz) || 1;
+  private winch(dt: number, s: RigState, sim: OffSim, cam: THREE.Vector3) {
+    const W = s.winch; this.rope.visible = W.on; if (!W.on) return; const a = v.set(W.from.x, W.from.y, W.from.z), b = w.set(W.to.x, W.to.y, W.to.z), d = a.distanceTo(b), slack = Math.max(0, W.length - d), ten = clamp(W.tension / 9000), sag = Math.min(d * 0.35, Math.sqrt(slack * d * 0.375) + d * 0.02 * (1 - ten)); this.sway += dt * 38; const hum = ten * 0.006 * Math.sin(this.sway), n = 28, sd = 5, r = 0.014 + Math.min(0.03, Math.max(0, cam.distanceTo(a) - 4) * 0.0012); u.subVectors(b, a).normalize(); const sx = -u.z, sz = u.x, sl = Math.hypot(sx, sz) || 1;
     for (let i = 0; i <= n; i++) { const t = i / n, k = 4 * t * (1 - t), x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t); let y = lerp(a.y, b.y, t) - k * sag + k * hum; if (sag > 0.15) y = Math.max(y, sim.patch.heightAt(x, z) + 0.02); for (let j = 0; j < sd; j++) { const g = j / sd * 6.2832, c = Math.cos(g) * r, o = (i * sd + j) * 3; this.rp[o] = x + sx / sl * c; this.rp[o + 1] = y + Math.sin(g) * r; this.rp[o + 2] = z + sz / sl * c; } } this.rope.geometry.attributes.position.needsUpdate = true;
   }
 }
